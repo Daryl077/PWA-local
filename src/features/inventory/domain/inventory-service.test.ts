@@ -229,7 +229,7 @@ describe('receiveLot', () => {
     const { storage, service } = await createContext()
 
     const result = await service.receiveLot({
-      productId: PRODUCT.id,
+      productId: 'producto-inexistente',
       quantity: 5,
       expiryDate: '2026-02-30',
       unitCostCents: 800,
@@ -247,9 +247,9 @@ describe('receiveLot', () => {
     const { storage, service } = await createContext()
 
     const result = await service.receiveLot({
-      productId: PRODUCT.id,
+      productId: 'producto-inexistente',
       quantity: 0,
-      expiryDate: '2026-12-10',
+      expiryDate: '2026-02-30',
       unitCostCents: 800,
       userId: OWNER,
     })
@@ -258,6 +258,64 @@ describe('receiveLot', () => {
     if (result.ok) return
     expect(result.error.code).toBe('INVALID_LOT_QUANTITY')
     expect(storage.lots.putCalls).toBe(0)
+    expect(storage.transactionCalls).toBe(0)
+  })
+
+  it('rechaza productos inexistentes antes de comprobar si el lote está vencido', async () => {
+    const { storage, service } = await createContext()
+
+    const result = await service.receiveLot({
+      productId: 'producto-inexistente',
+      quantity: 5,
+      expiryDate: '2026-11-15',
+      unitCostCents: 800,
+      userId: OWNER,
+    })
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe('PRODUCT_NOT_FOUND')
+    expect(await storage.repositories.lots.list()).toEqual([])
+    expect(await storage.repositories.stockMovements.list()).toEqual([])
+    expect(storage.transactionCalls).toBe(0)
+  })
+
+  it('rechaza lotes vencidos si no se confirma su ingreso', async () => {
+    const { storage, service } = await createContext()
+
+    const result = await service.receiveLot({
+      productId: PRODUCT.id,
+      quantity: 5,
+      expiryDate: '2026-11-15',
+      unitCostCents: 800,
+      userId: OWNER,
+    })
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe('LOT_ALREADY_EXPIRED')
+    expect(await storage.repositories.lots.list()).toEqual([])
+    expect(await storage.repositories.stockMovements.list()).toEqual([])
+    expect(storage.transactionCalls).toBe(0)
+  })
+
+  it('acepta lotes vencidos cuando se confirma explícitamente su ingreso', async () => {
+    const { storage, service } = await createContext()
+
+    const result = await service.receiveLot({
+      productId: PRODUCT.id,
+      quantity: 5,
+      expiryDate: '2026-11-15',
+      unitCostCents: 800,
+      userId: OWNER,
+      acceptExpired: true,
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(await storage.repositories.lots.list()).toEqual([result.value])
+    expect(await storage.repositories.stockMovements.list()).toHaveLength(1)
+    expect(storage.transactionCalls).toBe(1)
   })
 
   it('rechaza al Vendedor con NOT_AUTHORIZED en receiveLot (RF-SEG-02)', async () => {
