@@ -307,6 +307,10 @@ describe('allocateForSale', () => {
     expect(result.error.code).toBe('INSUFFICIENT_STOCK')
     expect(result.error.why).toBe('Quedan 7 unidades y quieres vender 8.')
     expect(storage.stockMovements.addCalls).toBe(2)
+    expect((await storage.repositories.stockMovements.list()).map((movement) => movement.type)).toEqual([
+      'receipt',
+      'receipt',
+    ])
   })
 
   it('no ofrece lotes vencidos para la venta (R-02)', async () => {
@@ -401,7 +405,7 @@ describe('listExpiringLots', () => {
 
 describe('registerWaste', () => {
   it('registra la merma con motivo y pérdida calculada (R-06)', async () => {
-    const { service } = await createContext()
+    const { storage, service } = await createContext()
     const lot = await receive(service, { quantity: 5, expiryDate: '2026-12-10' })
 
     const result = await service.registerWaste({
@@ -424,6 +428,9 @@ describe('registerWaste', () => {
       occurredAt: NOW,
     })
     expect(await service.getStock(PRODUCT.id, TODAY)).toBe(3)
+    const movements = await storage.repositories.stockMovements.list()
+    expect(movements).toHaveLength(2)
+    expect(movements[1]).toEqual(result.value)
   })
 
   it('registra la merma en una sola transacción (RF-INV-05)', async () => {
@@ -459,7 +466,7 @@ describe('registerWaste', () => {
   })
 
   it('rechaza un lote que no existe', async () => {
-    const { service } = await createContext()
+    const { storage, service } = await createContext()
 
     const result = await service.registerWaste({
       lotId: 'lot-inexistente',
@@ -471,6 +478,7 @@ describe('registerWaste', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error.code).toBe('LOT_NOT_FOUND')
+    expect(await storage.repositories.stockMovements.list()).toEqual([])
   })
 
   it('rechaza al Vendedor con NOT_AUTHORIZED en registerWaste (RF-SEG-02)', async () => {
@@ -504,7 +512,7 @@ describe('registerWaste', () => {
 
 describe('adjustStock', () => {
   it('registra el ajuste con su delta y motivo (RF-INV-05)', async () => {
-    const { service } = await createContext()
+    const { storage, service } = await createContext()
     const lot = await receive(service, { quantity: 5, expiryDate: '2026-12-10' })
 
     const result = await service.adjustStock({
@@ -526,6 +534,9 @@ describe('adjustStock', () => {
       occurredAt: NOW,
     })
     expect(await service.getStock(PRODUCT.id, TODAY)).toBe(3)
+    const movements = await storage.repositories.stockMovements.list()
+    expect(movements).toHaveLength(2)
+    expect(movements[1]).toEqual(result.value)
   })
 
   it('registra el ajuste en una sola transacción (RF-INV-05)', async () => {
