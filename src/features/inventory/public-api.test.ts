@@ -11,7 +11,7 @@ import publicApiSource from './index.ts?raw'
 
 describe('API pública del módulo de inventario (INV-003)', () => {
   it('expone solo el servicio, el fake y sus tipos esenciales', () => {
-    expect(Object.keys(publicApi).sort()).toEqual(['createInventoryFake', 'fakeInventoryService'])
+    expect(Object.keys(publicApi).sort()).toEqual(['createInventoryFake'])
     expect(publicApi).not.toHaveProperty('default')
   })
 
@@ -22,11 +22,10 @@ describe('API pública del módulo de inventario (INV-003)', () => {
   })
 
   it('entrega un fake que implementa InventoryService', async () => {
-    const fromFactory: InventoryService = publicApi.createInventoryFake()
-    const shared: InventoryService = publicApi.fakeInventoryService
+    const inventory: InventoryService = publicApi.createInventoryFake()
 
-    await expect(fromFactory.getStock('producto-1', '2026-11-08')).resolves.toBe(0)
-    await expect(shared.listCategories()).resolves.toEqual([])
+    await expect(inventory.getStock('producto-1', '2026-11-08')).resolves.toBe(0)
+    await expect(inventory.listCategories()).resolves.toEqual([])
   })
 
   it('no filtra archivos internos ni usa exportaciones comodín', () => {
