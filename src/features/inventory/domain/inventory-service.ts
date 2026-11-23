@@ -1,5 +1,5 @@
 import type { AppError, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
-import type { Lot, Role, StockMovement } from '../../../contracts/entities'
+import type { Lot, Role, StockMovement, WasteReason } from '../../../contracts/entities'
 import type { ExpiringLot, InventoryService, LotAllocation } from '../../../contracts/services'
 import type { Storage } from '../../../contracts/storage'
 import { createLot } from './lot'
@@ -157,7 +157,7 @@ export class LotInventoryServiceImpl implements LotInventoryService {
   async registerWaste(input: {
     lotId: Id
     quantity: number
-    reason: 'expired' | 'broken' | 'other'
+    reason: WasteReason
     userId: Id
   }): Promise<Result<StockMovement>> {
     const parsedQuantity = positiveQuantitySchema.safeParse(input.quantity)
@@ -168,30 +168,32 @@ export class LotInventoryServiceImpl implements LotInventoryService {
       }
     }
 
-    const lot = await this.storage.repositories.lots.get(input.lotId)
-    if (!lot) return { ok: false, error: lotNotFoundError(input.lotId) }
+    return await this.storage.transaction(async (repositories) => {
+      const lot = await repositories.lots.get(input.lotId)
+      if (!lot) return { ok: false, error: lotNotFoundError(input.lotId) }
 
-    const available = Math.max(
-      0,
-      getLotStock(await this.storage.repositories.stockMovements.list(), lot.id),
-    )
-    if (parsedQuantity.data > available) {
-      return { ok: false, error: insufficientWasteError(available, parsedQuantity.data) }
-    }
+      const available = Math.max(
+        0,
+        getLotStock(await repositories.stockMovements.list(), lot.id),
+      )
+      if (parsedQuantity.data > available) {
+        return { ok: false, error: insufficientWasteError(available, parsedQuantity.data) }
+      }
 
-    const movementResult = createWasteMovement({
-      id: this.newId(),
-      lot,
-      quantity: parsedQuantity.data,
-      reason: input.reason,
-      userId: input.userId,
-      occurredAt: this.now(),
+      const movementResult = createWasteMovement({
+        id: this.newId(),
+        lot,
+        quantity: parsedQuantity.data,
+        reason: input.reason,
+        userId: input.userId,
+        occurredAt: this.now(),
+      })
+      if (!movementResult.ok) return movementResult
+
+      await repositories.stockMovements.add(movementResult.value)
+
+      return { ok: true, value: movementResult.value }
     })
-    if (!movementResult.ok) return movementResult
-
-    await this.storage.repositories.stockMovements.add(movementResult.value)
-
-    return { ok: true, value: movementResult.value }
   }
 
   /** Ajuste de inventario con delta y motivo; nunca deja stock negativo (RF-INV-05). */
@@ -201,31 +203,33 @@ export class LotInventoryServiceImpl implements LotInventoryService {
     reason: string
     userId: Id
   }): Promise<Result<StockMovement>> {
-    const lot = await this.storage.repositories.lots.get(input.lotId)
-    if (!lot) return { ok: false, error: lotNotFoundError(input.lotId) }
+    return await this.storage.transaction(async (repositories) => {
+      const lot = await repositories.lots.get(input.lotId)
+      if (!lot) return { ok: false, error: lotNotFoundError(input.lotId) }
 
-    const movementResult = createAdjustmentMovement({
-      id: this.newId(),
-      lot,
-      delta: input.delta,
-      reason: input.reason,
-      userId: input.userId,
-      occurredAt: this.now(),
+      const movementResult = createAdjustmentMovement({
+        id: this.newId(),
+        lot,
+        delta: input.delta,
+        reason: input.reason,
+        userId: input.userId,
+        occurredAt: this.now(),
+      })
+      if (!movementResult.ok) return movementResult
+
+      const currentStock = Math.max(
+        0,
+        getLotStock(await repositories.stockMovements.list(), lot.id),
+      )
+      const delta = movementResult.value.delta
+      if (currentStock + delta < 0) {
+        return { ok: false, error: insufficientAdjustmentError(currentStock, delta) }
+      }
+
+      await repositories.stockMovements.add(movementResult.value)
+
+      return { ok: true, value: movementResult.value }
     })
-    if (!movementResult.ok) return movementResult
-
-    const currentStock = Math.max(
-      0,
-      getLotStock(await this.storage.repositories.stockMovements.list(), lot.id),
-    )
-    const delta = movementResult.value.delta
-    if (currentStock + delta < 0) {
-      return { ok: false, error: insufficientAdjustmentError(currentStock, delta) }
-    }
-
-    await this.storage.repositories.stockMovements.add(movementResult.value)
-
-    return { ok: true, value: movementResult.value }
   }
 
   private async loadInventory(): Promise<[Lot[], StockMovement[]]> {

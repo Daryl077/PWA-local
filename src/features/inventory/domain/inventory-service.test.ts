@@ -405,6 +405,21 @@ describe('registerWaste', () => {
     expect(await service.getStock(PRODUCT.id, TODAY)).toBe(3)
   })
 
+  it('registra la merma en una sola transacción (RF-INV-05)', async () => {
+    const { storage, service } = await createContext()
+    const lot = await receive(service, { quantity: 5, expiryDate: '2026-12-10' })
+    const callsBefore = storage.transactionCalls
+
+    await service.registerWaste({
+      lotId: lot.id,
+      quantity: 2,
+      reason: 'expired',
+      userId: OWNER,
+    })
+
+    expect(storage.transactionCalls - callsBefore).toBe(1)
+  })
+
   it('rechaza una merma mayor al stock del lote', async () => {
     const { storage, service } = await createContext()
     const lot = await receive(service, { quantity: 5, expiryDate: '2026-12-10' })
@@ -462,6 +477,21 @@ describe('adjustStock', () => {
       occurredAt: NOW,
     })
     expect(await service.getStock(PRODUCT.id, TODAY)).toBe(3)
+  })
+
+  it('registra el ajuste en una sola transacción (RF-INV-05)', async () => {
+    const { storage, service } = await createContext()
+    const lot = await receive(service, { quantity: 5, expiryDate: '2026-12-10' })
+    const callsBefore = storage.transactionCalls
+
+    await service.adjustStock({
+      lotId: lot.id,
+      delta: -2,
+      reason: 'Conteo físico del turno',
+      userId: OWNER,
+    })
+
+    expect(storage.transactionCalls - callsBefore).toBe(1)
   })
 
   it('rechaza un ajuste que dejaría el lote con stock negativo', async () => {
