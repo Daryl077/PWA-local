@@ -13,6 +13,7 @@ describe('API pública del módulo de inventario (INV-003)', () => {
   it('expone solo el servicio, el fake y sus tipos esenciales', () => {
     expect(Object.keys(publicApi).sort()).toEqual([
       'LotInventoryServiceImpl',
+      'LotScreen',
       'createInventoryFake',
     ])
     expect(publicApi).not.toHaveProperty('default')
@@ -42,6 +43,7 @@ describe('API pública del módulo de inventario (INV-003)', () => {
       '../../contracts/services',
       './domain/inventory-service',
       './fake',
+      './ui/LotScreen',
     ])
     expect(publicApiSource).not.toMatch(/export\s+\*/)
     expect(publicApiSource).not.toMatch(/featureNotReady/)

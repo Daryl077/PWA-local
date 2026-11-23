@@ -238,7 +238,7 @@ function LotScreenBody({
   onClearActionError,
 }: LotScreenBodyProps) {
   return (
-    <main className="min-h-dvh bg-stone-100 px-4 py-6">
+    <div className="w-full">
       <section className="mx-auto max-w-3xl space-y-5">
         <header>
           <p className="text-sm font-semibold tracking-wide text-amber-700 uppercase">Inventario</p>
@@ -309,7 +309,7 @@ function LotScreenBody({
           />
         ) : null}
       </section>
-    </main>
+    </div>
   )
 }
 

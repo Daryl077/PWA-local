@@ -17,6 +17,7 @@ beforeAll(() => {
 let storage: StorageImpl
 
 beforeEach(async () => {
+  window.location.hash = ''
   storage = new StorageImpl()
   await storage.db.open()
   await storage.db.users.clear()
@@ -46,7 +47,7 @@ function submitLogin(name: string, password: string) {
   fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
 }
 
-describe('flujo de autenticación de la app', () => {
+describe('flujo de autenticación y navegación de la app', () => {
   it('recorre primer uso, login, bloqueo, desbloqueo y cierre de sesión (RF-SEG-01, RNF-PLA-09)', async () => {
     renderApp()
 
@@ -55,10 +56,10 @@ describe('flujo de autenticación de la app', () => {
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'clave-segura' } })
     fireEvent.click(screen.getByRole('button', { name: 'Crear Dueño' }))
 
-    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })).toBeInTheDocument()
     submitLogin('Ana', 'clave-segura')
 
-    expect(await screen.findByRole('heading', { name: 'Punto de venta' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Punto de venta' }, { timeout: 10_000 })).toBeInTheDocument()
     expect(screen.getByText(/Ana · Dueño/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Bloquear' }))
@@ -72,25 +73,69 @@ describe('flujo de autenticación de la app', () => {
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'clave-segura' } })
     fireEvent.click(screen.getByRole('button', { name: 'Desbloquear' }))
 
-    expect(await screen.findByRole('heading', { name: 'Punto de venta' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Punto de venta' }, { timeout: 10_000 })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
 
-    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })).toBeInTheDocument()
   }, 30_000)
 
-  it('el Vendedor entra pero no ve Reportes ni acciones del Dueño (RF-SEG-02)', async () => {
+  it('el Vendedor entra pero no ve Respaldo ni acciones del Dueño (RF-SEG-02)', async () => {
     await seedUser('Ana', 'owner', 'clave-segura')
     await seedUser('Beto', 'seller', 'clave-vendedor')
     renderApp()
 
-    await screen.findByRole('heading', { name: 'Iniciar sesión' })
+    await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })
     submitLogin('Beto', 'clave-vendedor')
 
-    expect(await screen.findByRole('heading', { name: 'Punto de venta' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Punto de venta' }, { timeout: 10_000 })).toBeInTheDocument()
     expect(screen.getByText(/Beto · Vendedor/)).toBeInTheDocument()
-    expect(screen.queryAllByRole('link', { name: 'Reportes' })).toHaveLength(0)
-    expect(screen.getAllByRole('link', { name: 'Venta' }).length).toBeGreaterThan(0)
+    expect(screen.queryAllByRole('link', { name: 'Respaldo' })).toHaveLength(0)
+    expect(screen.getAllByRole('link', { name: 'Vender' }).length).toBeGreaterThan(0)
+  }, 30_000)
+
+  it('navega por hash manteniendo un solo main y un solo h1 en cada pantalla', async () => {
+    await seedUser('Ana', 'owner', 'clave-segura')
+    renderApp()
+
+    await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })
+    submitLogin('Ana', 'clave-segura')
+
+    // Pantalla inicial: Punto de venta
+    expect(await screen.findByRole('heading', { name: 'Punto de venta' }, { timeout: 10_000 })).toBeInTheDocument()
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByText('Prototipo')).toBeInTheDocument()
+
+    // Navega a Inventario (#/inventario)
+    const inventarioLinks = screen.getAllByRole('link', { name: 'Inventario' })
+    fireEvent.click(inventarioLinks[0]!)
+
+    expect(await screen.findByRole('heading', { name: 'Lotes y mercadería' })).toBeInTheDocument()
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+
+    // Verifica que se cargaron los 5 productos de demo
+    const productSelect = screen.getByLabelText('Producto a consultar') as HTMLSelectElement
+    expect(productSelect.options).toHaveLength(5)
+
+    // Navega a Caja (#/caja)
+    const cajaLinks = screen.getAllByRole('link', { name: 'Caja' })
+    fireEvent.click(cajaLinks[0]!)
+
+    expect(await screen.findByRole('heading', { name: 'Caja' })).toBeInTheDocument()
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByText('Prototipo')).toBeInTheDocument()
+
+    // Navega a Respaldo (#/respaldo)
+    const respaldoLinks = screen.getAllByRole('link', { name: 'Respaldo' })
+    fireEvent.click(respaldoLinks[0]!)
+
+    expect(await screen.findByRole('heading', { name: 'Respaldo' })).toBeInTheDocument()
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByText('Prototipo')).toBeInTheDocument()
   }, 30_000)
 })

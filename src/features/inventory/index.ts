@@ -4,4 +4,5 @@
 
 export { createInventoryFake } from './fake'
 export { LotInventoryServiceImpl } from './domain/inventory-service'
+export { LotScreen, type LotScreenProps } from './ui/LotScreen'
 export type { ExpiringLot, InventoryService, LotAllocation } from '../../contracts/services'
