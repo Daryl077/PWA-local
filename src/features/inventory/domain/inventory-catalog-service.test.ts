@@ -5,7 +5,7 @@ import type { AppError, Result } from '../../../contracts/common'
 import type { Product, StockMovement, UserInfo } from '../../../contracts/entities'
 import type { Action, AuthService } from '../../../contracts/services'
 import { StorageImpl } from '../../../storage/storage'
-import { InventoryServiceImpl } from './inventoryService'
+import { InventoryServiceImpl } from './inventory-catalog-service'
 import type { ProductInput } from './schemas'
 
 function stubNotImplemented(): AppError {

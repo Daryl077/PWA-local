@@ -6,7 +6,7 @@ import type { AppError } from '../../../contracts/common'
 import type { Category, Product } from '../../../contracts/entities'
 import type { Action, AuthService } from '../../../contracts/services'
 import { StorageImpl } from '../../../storage/storage'
-import { InventoryServiceImpl } from '../domain/inventoryService'
+import { InventoryServiceImpl } from '../domain/inventory-catalog-service'
 import { CategoryScreen, type CategoryInventoryService } from './CategoryScreen'
 
 const unavailableError: AppError = {
