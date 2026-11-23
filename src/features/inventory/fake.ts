@@ -1,77 +1,145 @@
-import type { AppError, Result } from '../../contracts/common'
-import type { Category, Lot, Product, StockMovement } from '../../contracts/entities'
-import type { ExpiringLot, InventoryService, LotAllocation } from '../../contracts/services'
+import type { Id, IsoDate, IsoDateTime, Result } from '../../contracts/common'
+import type {
+  Category,
+  Lot,
+  Product,
+  StockMovement,
+  WasteReason,
+} from '../../contracts/entities'
+import type {
+  AuthService,
+  ExpiringLot,
+  InventoryService,
+  LotAllocation,
+} from '../../contracts/services'
+import { InventoryServiceImpl } from './domain/inventory-catalog-service'
+import { LotInventoryServiceImpl } from './domain/inventory-service'
+import { MemoryStorage } from './testing/memory-storage'
 
-/** Error común mientras el fake solo cubre el contrato. */
-function featureNotReady(action: string): AppError {
+/** AuthService permisivo para el fake en memoria: el Dueño puede todo. */
+function createPermissiveAuth(): AuthService {
+  const user = { id: 'fake-user', name: 'Fake', role: 'owner' as const, active: true }
   return {
-    code: 'INVENTORY_FAKE_NOT_IMPLEMENTED',
-    what: `El inventario simulado todavía no puede ${action}.`,
-    why: 'Esta versión en memoria solo existe para probar los contratos entre módulos.',
-    how: 'Usa la implementación real cuando esté lista o amplía el fake en la tarea correspondiente.',
+    currentUser: () => user,
+    login: async () => ({ ok: true, value: user }),
+    logout: () => {},
+    lock: () => {},
+    can: () => true,
+    createSeller: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    setSellerActive: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    listSellers: async () => [],
   }
 }
 
 /**
- * Versión en memoria de InventoryService (INV-001 e INV-002). No usa Dexie ni
- * implementa PEPS, stock, alertas, catálogo, mermas ni ajustes reales.
+ * Versión en memoria de InventoryService construida sobre los servicios reales
+ * (`LotInventoryServiceImpl` para lotes/stock y `InventoryServiceImpl` para
+ * catálogo) y un `MemoryStorage` compartido. Sirve para probar los contratos
+ * entre módulos sin depender de Dexie.
  */
-export function createInventoryFake(): InventoryService {
+export function createInventoryFake(options?: {
+  now?: () => IsoDateTime
+  newId?: () => Id
+}): InventoryService {
+  const storage = new MemoryStorage()
+  const auth = createPermissiveAuth()
+
+  const lotService = new LotInventoryServiceImpl(storage, auth, options)
+  const catalogService = new InventoryServiceImpl(storage, auth)
+
   return {
-    async getStock(): Promise<number> {
-      return 0
+    async getStock(productId: Id, today: IsoDate): Promise<number> {
+      return lotService.getStock(productId, today)
     },
-
-    async allocateForSale(): Promise<Result<LotAllocation[]>> {
-      return { ok: false, error: featureNotReady('asignar lotes para una venta') }
+    async allocateForSale(
+      productId: Id,
+      quantity: number,
+      today: IsoDate,
+    ): Promise<Result<LotAllocation[]>> {
+      return lotService.allocateForSale(productId, quantity, today)
     },
-
-    async listExpiringLots(): Promise<ExpiringLot[]> {
-      return []
+    async listExpiringLots(
+      today: IsoDate,
+      viewerRole: 'owner' | 'seller',
+    ): Promise<ExpiringLot[]> {
+      return lotService.listExpiringLots(today, viewerRole)
     },
 
     async listCategories(): Promise<Category[]> {
-      return []
+      return catalogService.listCategories()
     },
-
-    async createCategory(): Promise<Result<Category>> {
-      return { ok: false, error: featureNotReady('crear una categoría') }
+    async createCategory(input: {
+      name: string
+      expiryAlertDays: number
+    }): Promise<Result<Category>> {
+      return catalogService.createCategory(input)
     },
-
-    async updateCategory(): Promise<Result<Category>> {
-      return { ok: false, error: featureNotReady('editar una categoría') }
+    async updateCategory(input: {
+      id: Id
+      name?: string
+      expiryAlertDays?: number
+    }): Promise<Result<Category>> {
+      return catalogService.updateCategory(input)
     },
-
-    async deleteCategory(): Promise<Result<void>> {
-      return { ok: false, error: featureNotReady('eliminar una categoría') }
+    async deleteCategory(id: Id): Promise<Result<void>> {
+      return catalogService.deleteCategory(id)
     },
 
     async listProducts(): Promise<Product[]> {
-      return []
+      return catalogService.listProducts()
+    },
+    async createProduct(input: {
+      name: string
+      categoryId: Id
+      priceCents: number
+      costCents: number
+      minStock: number
+      isFavorite: boolean
+      active: boolean
+    }): Promise<Result<Product>> {
+      return catalogService.createProduct(input)
+    },
+    async updateProduct(input: {
+      id: Id
+      name?: string
+      categoryId?: Id
+      priceCents?: number
+      costCents?: number
+      minStock?: number
+      isFavorite?: boolean
+      active?: boolean
+    }): Promise<Result<Product>> {
+      return catalogService.updateProduct(input)
+    },
+    async deleteProduct(id: Id): Promise<Result<void>> {
+      return catalogService.deleteProduct(id)
     },
 
-    async createProduct(): Promise<Result<Product>> {
-      return { ok: false, error: featureNotReady('crear un producto') }
+    async registerWaste(input: {
+      lotId: Id
+      quantity: number
+      reason: WasteReason
+      userId: Id
+    }): Promise<Result<StockMovement>> {
+      return lotService.registerWaste(input)
     },
-
-    async updateProduct(): Promise<Result<Product>> {
-      return { ok: false, error: featureNotReady('editar un producto') }
+    async receiveLot(input: {
+      productId: Id
+      quantity: number
+      expiryDate: IsoDate
+      unitCostCents: number
+      userId: Id
+      acceptExpired?: boolean
+    }): Promise<Result<Lot>> {
+      return lotService.receiveLot(input)
     },
-
-    async deleteProduct(): Promise<Result<void>> {
-      return { ok: false, error: featureNotReady('eliminar un producto') }
-    },
-
-    async registerWaste(): Promise<Result<StockMovement>> {
-      return { ok: false, error: featureNotReady('registrar una merma') }
-    },
-
-    async receiveLot(): Promise<Result<Lot>> {
-      return { ok: false, error: featureNotReady('recibir un lote') }
-    },
-
-    async adjustStock(): Promise<Result<StockMovement>> {
-      return { ok: false, error: featureNotReady('ajustar el stock') }
+    async adjustStock(input: {
+      lotId: Id
+      delta: number
+      reason: string
+      userId: Id
+    }): Promise<Result<StockMovement>> {
+      return lotService.adjustStock(input)
     },
   }
 }
