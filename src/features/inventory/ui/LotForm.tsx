@@ -26,7 +26,8 @@ const buttonClasses =
 
 export function LotForm({ products, onSubmit }: Props) {
   const activeProducts = products.filter((product) => product.active)
-  const [productId, setProductId] = useState(() => activeProducts[0]?.id ?? '')
+  const [chosenProductId, setChosenProductId] = useState<Id | null>(null)
+  const productId = chosenProductId ?? activeProducts[0]?.id ?? ''
   const [quantityText, setQuantityText] = useState('')
   const [expiryDate, setExpiryDate] = useState('')
   const [costText, setCostText] = useState('')
@@ -104,7 +105,7 @@ export function LotForm({ products, onSubmit }: Props) {
             id="lot-form-product"
             className={fieldClasses}
             value={productId}
-            onChange={(event) => setProductId(event.target.value)}
+            onChange={(event) => setChosenProductId(event.target.value)}
           >
             {activeProducts.map((product) => (
               <option key={product.id} value={product.id}>
