@@ -12,6 +12,7 @@ import type {
   StockMovement,
   UserRecord,
 } from '../../../contracts/entities'
+import type { Action, AuthService } from '../../../contracts/services'
 import type {
   AppendOnlyRepository,
   Repositories,
@@ -23,6 +24,36 @@ import { LotInventoryServiceImpl, type LotInventoryService } from './inventory-s
 const TODAY = '2026-11-20'
 const NOW = '2026-11-20T12:00:00.000Z'
 const OWNER = 'user-owner'
+
+/** AuthService permisivo para pruebas de Dueño. */
+function createOwnerAuth(): AuthService {
+  const ownerUser = { id: OWNER, name: 'Dueño', role: 'owner' as const, active: true }
+  return {
+    currentUser: () => ownerUser,
+    login: async () => ({ ok: true, value: ownerUser }),
+    logout: () => {},
+    lock: () => {},
+    can: () => true,
+    createSeller: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    setSellerActive: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    listSellers: async () => [],
+  }
+}
+
+/** AuthService que deniega acciones de inventario (simula Vendedor). */
+function createSellerAuth(): AuthService {
+  const sellerUser = { id: 'user-seller', name: 'Vendedor', role: 'seller' as const, active: true }
+  return {
+    currentUser: () => sellerUser,
+    login: async () => ({ ok: true, value: sellerUser }),
+    logout: () => {},
+    lock: () => {},
+    can: (action: Action) => action === 'sell' || action === 'view_stock' || action === 'open_own_cash',
+    createSeller: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    setSellerActive: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    listSellers: async () => [],
+  }
+}
 
 const CATEGORY: Category = {
   id: 'cat-cervezas',
@@ -119,13 +150,13 @@ type TestContext = {
   service: LotInventoryService
 }
 
-async function createContext(): Promise<TestContext> {
+async function createContext(auth: AuthService = createOwnerAuth()): Promise<TestContext> {
   const storage = new MemoryStorage()
   await storage.repositories.categories.put(CATEGORY)
   await storage.repositories.products.put(PRODUCT)
 
   let lastId = 0
-  const service = new LotInventoryServiceImpl(storage, {
+  const service = new LotInventoryServiceImpl(storage, auth, {
     now: () => NOW,
     newId: () => `id-${++lastId}`,
   })
@@ -226,6 +257,26 @@ describe('receiveLot', () => {
     if (result.ok) return
     expect(result.error.code).toBe('INVALID_LOT_QUANTITY')
     expect(storage.lots.putCalls).toBe(0)
+  })
+
+  it('rechaza al Vendedor con NOT_AUTHORIZED en receiveLot (RF-SEG-02)', async () => {
+    const { storage, service } = await createContext(createSellerAuth())
+
+    const result = await service.receiveLot({
+      productId: PRODUCT.id,
+      quantity: 5,
+      expiryDate: '2026-12-10',
+      unitCostCents: 800,
+      userId: 'user-seller',
+    })
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe('NOT_AUTHORIZED')
+    expect(result.error.what).toBe('No se pudo recibir el lote.')
+    expect(storage.lots.putCalls).toBe(0)
+    expect(storage.stockMovements.addCalls).toBe(0)
+    expect(storage.transactionCalls).toBe(0)
   })
 })
 
@@ -451,6 +502,34 @@ describe('registerWaste', () => {
     if (result.ok) return
     expect(result.error.code).toBe('LOT_NOT_FOUND')
   })
+
+  it('rechaza al Vendedor con NOT_AUTHORIZED en registerWaste (RF-SEG-02)', async () => {
+    const { storage } = await createContext()
+    const ownerService = new LotInventoryServiceImpl(storage, createOwnerAuth(), {
+      now: () => NOW,
+      newId: () => globalThis.crypto.randomUUID(),
+    })
+    const lot = await receive(ownerService, { quantity: 5, expiryDate: '2026-12-10' })
+
+    const sellerService = new LotInventoryServiceImpl(storage, createSellerAuth(), {
+      now: () => NOW,
+      newId: () => globalThis.crypto.randomUUID(),
+    })
+    const callsBefore = storage.transactionCalls
+
+    const result = await sellerService.registerWaste({
+      lotId: lot.id,
+      quantity: 2,
+      reason: 'expired',
+      userId: 'user-seller',
+    })
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe('NOT_AUTHORIZED')
+    expect(result.error.what).toBe('No se pudo registrar la merma.')
+    expect(storage.transactionCalls - callsBefore).toBe(0) // no se ejecutó transacción
+  })
 })
 
 describe('adjustStock', () => {
@@ -530,5 +609,33 @@ describe('adjustStock', () => {
 
     expect(zeroDelta.ok).toBe(false)
     expect(blankReason.ok).toBe(false)
+  })
+
+  it('rechaza al Vendedor con NOT_AUTHORIZED en adjustStock (RF-SEG-02)', async () => {
+    const { storage } = await createContext()
+    const ownerService = new LotInventoryServiceImpl(storage, createOwnerAuth(), {
+      now: () => NOW,
+      newId: () => globalThis.crypto.randomUUID(),
+    })
+    const lot = await receive(ownerService, { quantity: 5, expiryDate: '2026-12-10' })
+
+    const sellerService = new LotInventoryServiceImpl(storage, createSellerAuth(), {
+      now: () => NOW,
+      newId: () => globalThis.crypto.randomUUID(),
+    })
+    const callsBefore = storage.transactionCalls
+
+    const result = await sellerService.adjustStock({
+      lotId: lot.id,
+      delta: -2,
+      reason: 'Conteo físico del turno',
+      userId: 'user-seller',
+    })
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe('NOT_AUTHORIZED')
+    expect(result.error.what).toBe('No se pudo ajustar el stock.')
+    expect(storage.transactionCalls - callsBefore).toBe(0) // no se ejecutó transacción
   })
 })

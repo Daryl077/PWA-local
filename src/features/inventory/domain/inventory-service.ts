@@ -1,6 +1,6 @@
 import type { AppError, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
 import type { Lot, Role, StockMovement, WasteReason } from '../../../contracts/entities'
-import type { ExpiringLot, InventoryService, LotAllocation } from '../../../contracts/services'
+import type { AuthService, ExpiringLot, InventoryService, LotAllocation } from '../../../contracts/services'
 import type { Storage } from '../../../contracts/storage'
 import { createLot } from './lot'
 import { allocateLotsForSale, getAvailableStock, getLotStock } from './stock-logic'
@@ -45,10 +45,18 @@ export class LotInventoryServiceImpl implements LotInventoryService {
 
   constructor(
     private readonly storage: Storage,
+    private readonly auth: AuthService,
     options: InventoryServiceOptions = {},
   ) {
     this.now = options.now ?? (() => new Date().toISOString())
     this.newId = options.newId ?? (() => globalThis.crypto.randomUUID())
+  }
+
+  private checkPermission(action: 'receive_lot' | 'register_waste' | 'adjust_stock'): AppError | null {
+    if (!this.auth.can(action)) {
+      return notAuthorizedError(action)
+    }
+    return null
   }
 
   /** Stock disponible del producto, sin contar lotes vencidos (RF-INV-02, R-02). */
@@ -119,6 +127,9 @@ export class LotInventoryServiceImpl implements LotInventoryService {
     unitCostCents: number
     userId: Id
   }): Promise<Result<Lot>> {
+    const permError = this.checkPermission('receive_lot')
+    if (permError) return { ok: false, error: permError }
+
     const parsedQuantity = positiveQuantitySchema.safeParse(input.quantity)
     if (!parsedQuantity.success) {
       return { ok: false, error: invalidLotQuantityError(parsedQuantity.error.issues[0]?.message) }
@@ -160,6 +171,9 @@ export class LotInventoryServiceImpl implements LotInventoryService {
     reason: WasteReason
     userId: Id
   }): Promise<Result<StockMovement>> {
+    const permError = this.checkPermission('register_waste')
+    if (permError) return { ok: false, error: permError }
+
     const parsedQuantity = positiveQuantitySchema.safeParse(input.quantity)
     if (!parsedQuantity.success) {
       return {
@@ -203,6 +217,9 @@ export class LotInventoryServiceImpl implements LotInventoryService {
     reason: string
     userId: Id
   }): Promise<Result<StockMovement>> {
+    const permError = this.checkPermission('adjust_stock')
+    if (permError) return { ok: false, error: permError }
+
     return await this.storage.transaction(async (repositories) => {
       const lot = await repositories.lots.get(input.lotId)
       if (!lot) return { ok: false, error: lotNotFoundError(input.lotId) }
@@ -292,5 +309,33 @@ function insufficientAdjustmentError(currentStock: number, delta: number): AppEr
     what: 'No se pudo ajustar el stock.',
     why: `El lote tiene ${currentStock} unidades y el ajuste de ${delta} dejaría el stock en ${currentStock + delta}.`,
     how: 'Revisa el conteo físico y vuelve a intentarlo.',
+  }
+}
+
+function notAuthorizedError(action: 'receive_lot' | 'register_waste' | 'adjust_stock'): AppError {
+  const messages: Record<'receive_lot' | 'register_waste' | 'adjust_stock', { what: string; why: string; how: string }> = {
+    receive_lot: {
+      what: 'No se pudo recibir el lote.',
+      why: 'Solo el Dueño con la sesión activa puede ingresar lotes al inventario.',
+      how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
+    },
+    register_waste: {
+      what: 'No se pudo registrar la merma.',
+      why: 'Solo el Dueño con la sesión activa puede registrar mermas de inventario.',
+      how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
+    },
+    adjust_stock: {
+      what: 'No se pudo ajustar el stock.',
+      why: 'Solo el Dueño con la sesión activa puede ajustar el inventario.',
+      how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
+    },
+  }
+
+  const msg = messages[action]
+  return {
+    code: 'NOT_AUTHORIZED',
+    what: msg.what,
+    why: msg.why,
+    how: msg.how,
   }
 }
