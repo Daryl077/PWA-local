@@ -89,6 +89,23 @@ describe('LotForm', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Revisa la fecha y vuelve a intentarlo.')
   })
 
+  it('elige el primer producto activo cuando llega después del primer render', async () => {
+    const onSubmit = vi.fn(async (): Promise<Result<Lot>> => ({ ok: true, value: LOT }))
+    const { rerender } = render(<LotForm products={[]} onSubmit={onSubmit} />)
+
+    expect(
+      screen.getByText('No hay productos activos para registrar un ingreso.'),
+    ).toBeInTheDocument()
+
+    rerender(<LotForm products={[PRODUCT]} onSubmit={onSubmit} />)
+    fillForm()
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar ingreso' }))
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ productId: PRODUCT.id }),
+    )
+  })
+
   it('tiene etiquetas accesibles para todos los campos', () => {
     render(<LotForm products={[PRODUCT]} onSubmit={vi.fn()} />)
 

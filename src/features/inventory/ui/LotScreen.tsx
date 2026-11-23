@@ -64,9 +64,8 @@ const dateFormatter = new Intl.DateTimeFormat('es-BO', {
 
 export function LotScreen({ inventoryService, auth, products, today, loadLots }: LotScreenProps) {
   const availableProducts = products.filter((product) => product.active)
-  const [selectedProductId, setSelectedProductId] = useState(
-    () => availableProducts[0]?.id ?? '',
-  )
+  const [chosenProductId, setChosenProductId] = useState<Id | null>(null)
+  const selectedProductId = chosenProductId ?? availableProducts[0]?.id ?? ''
   const [stock, setStock] = useState<number | null>(null)
   const [lots, setLots] = useState<Lot[] | null>(null)
   const [expiringLotIds, setExpiringLotIds] = useState<ReadonlySet<Id>>(new Set())
@@ -110,7 +109,7 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
   }, [inventoryService, loadLots, selectedProductId, today, viewerRole])
 
   function handleProductChange(productId: Id) {
-    setSelectedProductId(productId)
+    setChosenProductId(productId)
     setStock(null)
     setLots(null)
     setExpiringLotIds(new Set())

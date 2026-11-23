@@ -262,6 +262,37 @@ describe('LotScreen', () => {
     )
   })
 
+  it('consulta el primer producto activo cuando llega después del primer render', async () => {
+    const getStock = vi.fn(async () => 5)
+    const inventoryService = createInventory({ getStock })
+    const loadLots = vi.fn(async () => [LOT])
+    const auth = createAuth(OWNER, ['receive_lot', 'view_costs'])
+    const { rerender } = render(
+      <LotScreen
+        inventoryService={inventoryService}
+        auth={auth}
+        products={[]}
+        today="2026-11-20"
+        loadLots={loadLots}
+      />,
+    )
+
+    expect(screen.getByText('No hay productos activos para consultar.')).toBeInTheDocument()
+
+    rerender(
+      <LotScreen
+        inventoryService={inventoryService}
+        auth={auth}
+        products={[PRODUCT]}
+        today="2026-11-20"
+        loadLots={loadLots}
+      />,
+    )
+
+    expect(await screen.findByText('Stock disponible: 5 unidades')).toBeInTheDocument()
+    expect(getStock).toHaveBeenCalledWith(PRODUCT.id, '2026-11-20')
+  })
+
   it('muestra estado vacío cuando el producto no tiene lotes', async () => {
     renderScreen({ loadsLots: [] })
 
