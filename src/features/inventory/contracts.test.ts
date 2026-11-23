@@ -152,7 +152,11 @@ describe('permiso register_waste', () => {
 
 describe('fake en memoria de InventoryService', () => {
   it('implementa el contrato y responde sin depender de Dexie', async () => {
-    const fake: InventoryService = createInventoryFake()
+    let nextId = 0
+    const fake: InventoryService = createInventoryFake({
+      now: () => '2026-11-20T12:00:00.000Z',
+      newId: () => `fake-id-${++nextId}`,
+    })
 
     // Stock de producto inexistente es 0
     await expect(fake.getStock('producto-inexistente', '2026-11-07')).resolves.toBe(0)
