@@ -2,7 +2,8 @@ import type { AppError, Id, IsoDate, IsoDateTime, Result } from '../../../contra
 import type { Lot, Role, StockMovement, WasteReason } from '../../../contracts/entities'
 import type { AuthService, ExpiringLot, InventoryService, LotAllocation } from '../../../contracts/services'
 import type { Storage } from '../../../contracts/storage'
-import { createLot } from './lot'
+import { todayInLaPaz } from '../../../shared/dates'
+import { createLot, isoDateSchema, invalidLotError } from './lot'
 import { allocateLotsForSale, getAvailableStock, getLotStock } from './stock-logic'
 import {
   createAdjustmentMovement,
@@ -57,6 +58,33 @@ export class LotInventoryServiceImpl implements LotInventoryService {
       return notAuthorizedError(action)
     }
     return null
+  }
+
+  private async validateReceiveLotInput(input: {
+    quantity: number
+    productId: Id
+    expiryDate: IsoDate
+    acceptExpired?: boolean
+  }): Promise<Result<{ quantity: number }>> {
+    const parsedQuantity = positiveQuantitySchema.safeParse(input.quantity)
+    if (!parsedQuantity.success) {
+      return { ok: false, error: invalidLotQuantityError(parsedQuantity.error.issues[0]?.message) }
+    }
+
+    const parsedDate = isoDateSchema.safeParse(input.expiryDate)
+    if (!parsedDate.success) {
+      return { ok: false, error: invalidLotError(parsedDate.error.issues[0]?.message) }
+    }
+
+    const product = await this.storage.repositories.products.get(input.productId)
+    if (!product) return { ok: false, error: productNotFoundError(input.productId) }
+
+    const today = todayInLaPaz(new Date(this.now()))
+    if (input.expiryDate < today && !input.acceptExpired) {
+      return { ok: false, error: lotAlreadyExpiredError(input.expiryDate, today) }
+    }
+
+    return { ok: true, value: { quantity: parsedQuantity.data } }
   }
 
   /** Stock disponible del producto, sin contar lotes vencidos (RF-INV-02, R-02). */
@@ -126,14 +154,14 @@ export class LotInventoryServiceImpl implements LotInventoryService {
     expiryDate: IsoDate
     unitCostCents: number
     userId: Id
+    /** Confirma explícitamente el ingreso de un lote ya vencido (RF-INV-02). */
+    acceptExpired?: boolean
   }): Promise<Result<Lot>> {
     const permError = this.checkPermission('receive_lot')
     if (permError) return { ok: false, error: permError }
 
-    const parsedQuantity = positiveQuantitySchema.safeParse(input.quantity)
-    if (!parsedQuantity.success) {
-      return { ok: false, error: invalidLotQuantityError(parsedQuantity.error.issues[0]?.message) }
-    }
+    const inputResult = await this.validateReceiveLotInput(input)
+    if (!inputResult.ok) return inputResult
 
     const receivedAt = this.now()
     const lotResult = createLot({
@@ -149,7 +177,7 @@ export class LotInventoryServiceImpl implements LotInventoryService {
     const movementResult = createReceiptMovement({
       id: this.newId(),
       lot,
-      quantity: parsedQuantity.data,
+      quantity: inputResult.value.quantity,
       userId: input.userId,
       occurredAt: receivedAt,
     })
@@ -337,5 +365,23 @@ function notAuthorizedError(action: 'receive_lot' | 'register_waste' | 'adjust_s
     what: msg.what,
     why: msg.why,
     how: msg.how,
+  }
+}
+
+function productNotFoundError(productId: Id): AppError {
+  return {
+    code: 'PRODUCT_NOT_FOUND',
+    what: 'No se encontró el producto.',
+    why: `El producto ${productId} no existe en este dispositivo.`,
+    how: 'Crea el producto primero y luego intenta recibir el lote.',
+  }
+}
+
+function lotAlreadyExpiredError(expiryDate: IsoDate, today: string): AppError {
+  return {
+    code: 'LOT_ALREADY_EXPIRED',
+    what: 'No se puede recibir un lote ya vencido.',
+    why: `El lote vence el ${expiryDate} y hoy es ${today}.`,
+    how: 'Si estás seguro de que quieres ingresarlo igual, confírmalo explícitamente.',
   }
 }

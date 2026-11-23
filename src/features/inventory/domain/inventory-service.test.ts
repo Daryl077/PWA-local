@@ -166,7 +166,7 @@ async function createContext(auth: AuthService = createOwnerAuth()): Promise<Tes
 
 async function receive(
   service: LotInventoryService,
-  options: { quantity: number; expiryDate: string; unitCostCents?: number },
+  options: { quantity: number; expiryDate: string; unitCostCents?: number; acceptExpired?: boolean },
 ): Promise<Lot> {
   const result = await service.receiveLot({
     productId: PRODUCT.id,
@@ -174,6 +174,7 @@ async function receive(
     expiryDate: options.expiryDate,
     unitCostCents: options.unitCostCents ?? 800,
     userId: OWNER,
+    acceptExpired: options.acceptExpired,
   })
 
   if (!result.ok) throw new Error(result.error.why)
@@ -357,7 +358,7 @@ describe('listExpiringLots', () => {
     const { storage, service } = await createContext()
     const expiringLot = await receive(service, { quantity: 5, expiryDate: '2026-12-10' })
     const farLot = await receive(service, { quantity: 5, expiryDate: '2027-02-01' })
-    const expiredLot = await receive(service, { quantity: 2, expiryDate: '2026-11-15' })
+    const expiredLot = await receive(service, { quantity: 2, expiryDate: '2026-11-15', acceptExpired: true })
 
     const zeroStockLot: Lot = {
       id: 'lot-zero',
