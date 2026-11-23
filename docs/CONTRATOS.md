@@ -1,13 +1,13 @@
 # CONTRATOS.md - Acuerdo entre módulos
 
-Este archivo es el acuerdo entre las dos personas[cite: 3]. Cada módulo se desarrolla contra estos contratos, y el código vive en `src/contracts/`[cite: 3]. Lo que está aquí se escribe en TypeScript tal cual, y cualquier cambio necesita el acuerdo de ambas personas[cite: 3].
+Este archivo es el acuerdo entre las dos personas. Cada módulo se desarrolla contra estos contratos, y el código vive en `src/contracts/`. Lo que está aquí se escribe en TypeScript tal cual, y cualquier cambio necesita el acuerdo de ambas personas.
 
 ## Reglas
-- Un módulo usa a otro solo por su servicio de este archivo, nunca por sus archivos internos[cite: 3].
-- Cada servicio tiene un `fake.ts` en memoria[cite: 3]. Los módulos que dependen de él se prueban con el fake mientras la versión real no existe[cite: 3].
-- Un cambio de contrato va en un PR aparte, que solo toca `docs/CONTRATOS.md`, `src/contracts/` y los fakes afectados[cite: 3].
-- Las funciones reciben la fecha de hoy (`today`) como parámetro[cite: 3]. No llaman a `Date.now()`[cite: 3].
-- Los servicios devuelven `Result` en vez de lanzar errores por casos del negocio (stock insuficiente, caja ya abierta)[cite: 3].
+- Un módulo usa a otro solo por su servicio de este archivo, nunca por sus archivos internos.
+- Cada servicio tiene un `fake.ts` en memoria. Los módulos que dependen de él se prueban con el fake mientras la versión real no existe.
+- Un cambio de contrato va en un PR aparte, que solo toca `docs/CONTRATOS.md`, `src/contracts/` y los fakes afectados.
+- Las funciones reciben la fecha de hoy (`today`) como parámetro. No llaman a `Date.now()`.
+- Los servicios devuelven `Result` en vez de lanzar errores por casos del negocio (stock insuficiente, caja ya abierta).
 
 ## Tipos base
 ```ts
@@ -117,7 +117,7 @@ interface InventoryService {
 }
 
 interface CashService {
-  getOpenSession(sellerId: Id): Promise<CashSession null |>;
+  getOpenSession(sellerId: Id): Promise<CashSession | null>;
   openSession(sellerId: Id, openingFloatCents: Cents): Promise<Result<CashSession>>;
   addExpense(input: { cashSessionId: Id; amountCents: Cents; description: string }): Promise<Result<CashExpense>>;
   closeSession(input: { cashSessionId: Id; countedCents: Cents; explanation?: string }): Promise<Result<CashSession>>;
@@ -138,7 +138,7 @@ interface SalesService {
 
 interface BackupService {
   exportBackup(): Promise<Blob>;
-  importBackup(file: File): Promise<Result<{ number restoredTables: }>>;
+  importBackup(file: File): Promise<Result<{ restoredTables: number }>>;
 }
 ```
 
