@@ -59,12 +59,12 @@ describe('flujo de autenticación y navegación de la app', () => {
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })).toBeInTheDocument()
     submitLogin('Ana', 'clave-segura')
 
-    expect(await screen.findByRole('heading', { name: 'Punto de venta' }, { timeout: 10_000 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })).toBeInTheDocument()
     expect(screen.getByText(/Ana · Dueño/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Bloquear' }))
     expect(await screen.findByRole('dialog', { name: 'Pantalla bloqueada' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Punto de venta' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Vender' })).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'incorrecta' } })
     fireEvent.click(screen.getByRole('button', { name: 'Desbloquear' }))
@@ -73,7 +73,7 @@ describe('flujo de autenticación y navegación de la app', () => {
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'clave-segura' } })
     fireEvent.click(screen.getByRole('button', { name: 'Desbloquear' }))
 
-    expect(await screen.findByRole('heading', { name: 'Punto de venta' }, { timeout: 10_000 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
@@ -89,7 +89,7 @@ describe('flujo de autenticación y navegación de la app', () => {
     await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })
     submitLogin('Beto', 'clave-vendedor')
 
-    expect(await screen.findByRole('heading', { name: 'Punto de venta' }, { timeout: 10_000 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })).toBeInTheDocument()
     expect(screen.getByText(/Beto · Vendedor/)).toBeInTheDocument()
     expect(screen.queryAllByRole('link', { name: 'Respaldo' })).toHaveLength(0)
     expect(screen.getAllByRole('link', { name: 'Vender' }).length).toBeGreaterThan(0)
@@ -102,11 +102,12 @@ describe('flujo de autenticación y navegación de la app', () => {
     await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })
     submitLogin('Ana', 'clave-segura')
 
-    // Pantalla inicial: Punto de venta
-    expect(await screen.findByRole('heading', { name: 'Punto de venta' }, { timeout: 10_000 })).toBeInTheDocument()
+    // Pantalla inicial: Vender (SalesScreen)
+    expect(await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })).toBeInTheDocument()
     expect(screen.getAllByRole('main')).toHaveLength(1)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByText('Prototipo')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Productos' })).toBeInTheDocument()
 
     // Navega a Inventario (#/inventario)
     const inventarioLinks = screen.getAllByRole('link', { name: 'Inventario' })
@@ -128,6 +129,7 @@ describe('flujo de autenticación y navegación de la app', () => {
     expect(screen.getAllByRole('main')).toHaveLength(1)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByText('Prototipo')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Caja cerrada' })).toBeInTheDocument()
 
     // Navega a Respaldo (#/respaldo)
     const respaldoLinks = screen.getAllByRole('link', { name: 'Respaldo' })

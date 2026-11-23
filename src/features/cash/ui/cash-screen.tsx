@@ -101,7 +101,7 @@ export function CashScreen() {
   ] as const
 
   return (
-    <main className="mx-auto min-h-dvh max-w-lg bg-stone-100 px-4 py-6">
+    <div className="mx-auto max-w-lg">
       <header className="mb-6 flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold tracking-wide text-amber-700 uppercase">Licorería</p>
@@ -170,6 +170,6 @@ export function CashScreen() {
           </form>
         </section>
       ) : null}
-    </main>
+    </div>
   )
 }

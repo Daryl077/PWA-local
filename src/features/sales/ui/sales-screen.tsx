@@ -52,7 +52,7 @@ export function SalesScreen() {
   }
 
   return (
-    <main className="min-h-screen bg-stone-100 px-4 py-6 text-stone-900 sm:px-6">
+    <div className="text-stone-900">
       <div className="mx-auto max-w-6xl">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -142,6 +142,6 @@ export function SalesScreen() {
           </section>
         </div>
       </div>
-    </main>
+    </div>
   )
 }
