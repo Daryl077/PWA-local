@@ -75,10 +75,14 @@ function createAuth(user: UserInfo, actions: Action[]): TestAuth {
   }
 }
 
-function createInventory(overrides: Partial<InventoryService> = {}): InventoryService {
-  const inventory: InventoryService = {
+type ScreenInventory = Pick<
+  InventoryService,
+  'getStock' | 'listExpiringLots' | 'receiveLot' | 'registerWaste' | 'adjustStock'
+>
+
+function createInventory(overrides: Partial<ScreenInventory> = {}): ScreenInventory {
+  const inventory: ScreenInventory = {
     getStock: async () => 5,
-    allocateForSale: async () => ({ ok: true, value: [] }),
     listExpiringLots: async () => [],
     registerWaste: async () => ({ ok: true, value: WASTE }),
     receiveLot: async () => ({ ok: true, value: NEW_LOT }),
@@ -90,7 +94,7 @@ function createInventory(overrides: Partial<InventoryService> = {}): InventorySe
 
 function renderScreen(options: {
   auth?: TestAuth
-  inventoryService?: InventoryService
+  inventoryService?: ScreenInventory
   loadsLots?: Lot[]
   loadLots?: (productId: string) => Promise<Lot[]>
 } = {}) {
@@ -99,7 +103,7 @@ function renderScreen(options: {
   render(
     <LotScreen
       inventoryService={options.inventoryService ?? createInventory()}
-      auth={options.auth ?? createAuth(OWNER, ['receive_lot', 'adjust_stock', 'registerwaste', 'view_costs'])}
+      auth={options.auth ?? createAuth(OWNER, ['receive_lot', 'adjust_stock', 'register_waste', 'view_costs'])}
       products={[PRODUCT]}
       today="2026-11-20"
       loadLots={loadLots}
@@ -113,7 +117,14 @@ describe('LotScreen', () => {
   it('carga stock, lotes y próximos vencimientos del producto (RF-INV-02, RF-INV-04)', async () => {
     const getStock = vi.fn(async () => 5)
     const listExpiringLots = vi.fn(async () => [
-      { lot: LOT, daysLeft: 20, productName: PRODUCT.name },
+      {
+        lotId: LOT.id,
+        productId: PRODUCT.id,
+        productName: PRODUCT.name,
+        expiryDate: LOT.expiryDate,
+        daysLeft: 20,
+        unitCostCents: LOT.unitCostCents,
+      },
     ])
     const inventoryService = createInventory({ getStock, listExpiringLots })
     const { loadLots } = renderScreen({ inventoryService })
@@ -123,7 +134,7 @@ describe('LotScreen', () => {
     expect(screen.getByText('Por vencer')).toBeInTheDocument()
     expect(loadLots).toHaveBeenCalledWith(PRODUCT.id)
     expect(getStock).toHaveBeenCalledWith(PRODUCT.id, '2026-11-20')
-    expect(listExpiringLots).toHaveBeenCalledWith('2026-11-20')
+    expect(listExpiringLots).toHaveBeenCalledWith('2026-11-20', 'owner')
   })
 
   it('el Dueño ve el ingreso, la merma y el ajuste', async () => {
@@ -143,6 +154,27 @@ describe('LotScreen', () => {
     expect(screen.queryByRole('button', { name: 'Registrar ingreso' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Merma/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Ajuste/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Costo unitario/)).not.toBeInTheDocument()
+  })
+
+  it('pide las alertas con el rol del Vendedor y no muestra costos (RF-SEG-02)', async () => {
+    const listExpiringLots = vi.fn(async () => [
+      {
+        lotId: LOT.id,
+        productId: PRODUCT.id,
+        productName: PRODUCT.name,
+        expiryDate: LOT.expiryDate,
+        daysLeft: 20,
+        unitCostCents: null,
+      },
+    ])
+    renderScreen({
+      auth: createAuth(SELLER, ['view_stock']),
+      inventoryService: createInventory({ listExpiringLots }),
+    })
+
+    expect(await screen.findByText('Stock disponible: 5 unidades')).toBeInTheDocument()
+    expect(listExpiringLots).toHaveBeenCalledWith('2026-11-20', 'seller')
     expect(screen.queryByText(/Costo unitario/)).not.toBeInTheDocument()
   })
 

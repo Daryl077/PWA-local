@@ -2,18 +2,23 @@ import { useEffect, useState, type FormEvent } from 'react'
 
 import type { AppError, Id, IsoDate, Result } from '../../../contracts/common'
 import type { Lot, Product, WasteReason } from '../../../contracts/entities'
-import type { Action, AuthService, InventoryService } from '../../../contracts/services'
+import type { Action, AuthService, ExpiringLot, InventoryService } from '../../../contracts/services'
 import { LotForm, type NewLotInput } from './LotForm'
 import { LotList } from './LotList'
 
 // El contrato vigente usa estos nombres (docs/CONTRATOS.md).
 const RECEIVE_LOT: Action = 'receive_lot'
-const REGISTER_WASTE: Action = 'registerwaste'
+const REGISTER_WASTE: Action = 'register_waste'
 const ADJUST_STOCK: Action = 'adjust_stock'
 const VIEW_COSTS: Action = 'view_costs'
 
+export type LotScreenInventory = Pick<
+  InventoryService,
+  'getStock' | 'listExpiringLots' | 'receiveLot' | 'registerWaste' | 'adjustStock'
+>
+
 export type LotScreenProps = {
-  inventoryService: InventoryService
+  inventoryService: LotScreenInventory
   auth: Pick<AuthService, 'can' | 'currentUser'>
   products: Product[]
   today: IsoDate
@@ -70,10 +75,14 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
   const [actionError, setActionError] = useState<AppError | null>(null)
 
   const selectedProduct = availableProducts.find((product) => product.id === selectedProductId)
-  const isLoading = isInventoryLoading(selectedProduct, stock, lots, loadError)
+  const viewerRole = auth.currentUser()?.role
+  const visibleLoadError = viewerRole
+    ? loadError
+    : notAuthenticatedError('No se pudo cargar el inventario.')
+  const isLoading = isInventoryLoading(selectedProduct, stock, lots, visibleLoadError)
 
   useEffect(() => {
-    if (!selectedProductId) return
+    if (!selectedProductId || !viewerRole) return
 
     let active = true
 
@@ -81,7 +90,7 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
       try {
         const [nextStock, expiringLots, productLots] = await Promise.all([
           inventoryService.getStock(selectedProductId, today),
-          inventoryService.listExpiringLots(today),
+          inventoryService.listExpiringLots(today, viewerRole),
           loadLots(selectedProductId),
         ])
 
@@ -98,7 +107,7 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
     return () => {
       active = false
     }
-  }, [inventoryService, loadLots, selectedProductId, today])
+  }, [inventoryService, loadLots, selectedProductId, today, viewerRole])
 
   function handleProductChange(productId: Id) {
     setSelectedProductId(productId)
@@ -111,10 +120,12 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
   }
 
   async function refreshSummary(productId: Id): Promise<void> {
+    if (!viewerRole) return
+
     try {
       const [nextStock, expiringLots] = await Promise.all([
         inventoryService.getStock(productId, today),
-        inventoryService.listExpiringLots(today),
+        inventoryService.listExpiringLots(today, viewerRole),
       ])
 
       if (productId !== selectedProductId) return
@@ -182,7 +193,7 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
       lots={lots}
       expiringLotIds={expiringLotIds}
       isLoading={isLoading}
-      loadError={loadError}
+      loadError={visibleLoadError}
       canReceive={auth.can(RECEIVE_LOT)}
       canWaste={auth.can(REGISTER_WASTE)}
       canAdjust={auth.can(ADJUST_STOCK)}
@@ -559,14 +570,11 @@ function isInventoryLoading(
   return selectedProduct !== undefined && stock === null && lots === null && loadError === null
 }
 
-function expiringIdsFor(
-  expiringLots: Array<{ lot: Lot }>,
-  productId: Id,
-): ReadonlySet<Id> {
+function expiringIdsFor(expiringLots: ExpiringLot[], productId: Id): ReadonlySet<Id> {
   return new Set(
     expiringLots
-      .filter((item) => item.lot.productId === productId)
-      .map((item) => item.lot.id),
+      .filter((item) => item.productId === productId)
+      .map((item) => item.lotId),
   )
 }
 
@@ -607,10 +615,10 @@ function saveMovementError(): AppError {
   }
 }
 
-function notAuthenticatedError(): AppError {
+function notAuthenticatedError(what = 'No se pudo guardar el cambio.'): AppError {
   return {
     code: 'NOT_AUTHENTICATED',
-    what: 'No se pudo guardar el cambio.',
+    what,
     why: 'No hay una sesión abierta.',
     how: 'Entra con tu usuario y vuelve a intentarlo.',
   }
