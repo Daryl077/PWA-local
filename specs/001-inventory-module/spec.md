@@ -84,7 +84,7 @@ El Dueño debe ser notificado sobre lotes próximos a vencerse según el umbral 
 
 1. **Given** una categoría con `expiryAlertDays` de N días, **When** se crea o actualiza un lote cuyo `expiryDate` está a menos de N días de la fecha actual, **Then** el lote aparece en la lista devuelta por `listExpiringLots`.
 2. **Given** un lote ya vencido, **When** se visualiza la lista de alertas, **Then** el lote se muestra marcado como "Vencido".
-3. **Given** que el Vendedor visualiza la pantalla de alertas, **When** el módulo muestra la lista, **Then** la vista está vacía (las alertas son solo para el Dueño).
+3. **Given** que el Vendedor visualiza la pantalla de alertas, **When** el módulo muestra la lista, **Then** la vista está vacía (la pantalla de alertas es solo para el Dueño). El Vendedor puede consultar `listExpiringLots` para conocer el estado de los lotes, pero recibe `unitCostCents: null` y no ve la sección de alertas ni información de márgenes.
 
 ---
 

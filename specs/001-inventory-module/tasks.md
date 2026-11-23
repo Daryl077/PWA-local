@@ -101,7 +101,7 @@ description: "Task list for Inventory Module feature implementation"
 
 ## Phase 5: User Story 3 - Alertas de vencimiento (Priority: P2)
 
-**Goal**: Owner receives alerts for lots nearing expiry; Seller sees no alerts.
+**Goal**: El Dueño recibe alertas de lotes por vencer. El Vendedor puede consultar `listExpiringLots` para conocer el estado de los lotes, pero recibe `unitCostCents: null` y no ve la pantalla de alertas ni información de márgenes.
 
 **Independent Test**: Configure `expiryAlertDays`, create a lot within the window, verify it appears in alert list; verify expired lot is flagged.
 
