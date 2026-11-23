@@ -152,62 +152,121 @@ describe('permiso register_waste', () => {
 
 describe('fake en memoria de InventoryService', () => {
   it('implementa el contrato y responde sin depender de Dexie', async () => {
-    const fake: InventoryService = createInventoryFake()
+    let nextId = 0
+    const fake: InventoryService = createInventoryFake({
+      now: () => '2026-11-20T12:00:00.000Z',
+      newId: () => `fake-id-${++nextId}`,
+    })
 
-    const categories = await fake.listCategories()
-    const products = await fake.listProducts()
-
-    await expect(fake.getStock('product-1', '2026-11-07')).resolves.toBe(0)
+    // Stock de producto inexistente es 0
+    await expect(fake.getStock('producto-inexistente', '2026-11-07')).resolves.toBe(0)
     await expect(fake.listExpiringLots('2026-11-07', 'seller')).resolves.toEqual([])
 
-    const allocation = await fake.allocateForSale('product-1', 1, '2026-11-07')
-    const receipt = await fake.receiveLot({
-      productId: 'product-1',
-      quantity: 1,
-      expiryDate: '2026-12-31',
-      unitCostCents: 800,
-      userId: 'user-1',
-      acceptExpired: true,
+    // Crear categoría y producto para poder recibir lotes
+    const category = await fake.createCategory({
+      name: 'Cervezas',
+      expiryAlertDays: 30,
     })
-    const waste = await fake.registerWaste({
-      lotId: 'lot-1',
-      quantity: 1,
-      reason: 'broken',
-      userId: 'user-1',
-    })
-    const adjustment = await fake.adjustStock({
-      lotId: 'lot-1',
-      delta: 1,
-      reason: 'Conteo físico',
-      userId: 'user-1',
-    })
-    const category = await fake.createCategory({ name: 'Cervezas', expiryAlertDays: 30 })
-    const updatedCategory = await fake.updateCategory({ id: 'category-1', name: 'Vinos' })
-    const deletedCategory = await fake.deleteCategory('category-1')
+    expect(category.ok).toBe(true)
+    if (!category.ok) return
+
     const product = await fake.createProduct({
       name: 'Cerveza 620 ml',
-      categoryId: 'category-1',
+      categoryId: category.value.id,
       priceCents: 1500,
       costCents: 900,
       minStock: 6,
       isFavorite: true,
       active: true,
     })
-    const updatedProduct = await fake.updateProduct({ id: 'product-1', active: false })
-    const deletedProduct = await fake.deleteProduct('product-1')
+    expect(product.ok).toBe(true)
+    if (!product.ok) return
 
-    expect(categories).toEqual([])
-    expect(products).toEqual([])
-    expect(allocation.ok).toBe(false)
-    expect(receipt.ok).toBe(false)
-    expect(waste.ok).toBe(false)
-    expect(adjustment.ok).toBe(false)
-    expect(category.ok).toBe(false)
-    expect(updatedCategory.ok).toBe(false)
-    expect(deletedCategory.ok).toBe(false)
-    expect(product.ok).toBe(false)
-    expect(updatedProduct.ok).toBe(false)
-    expect(deletedProduct.ok).toBe(false)
+    // Recibir dos lotes con fechas diferentes para probar PEPS
+    const loteA = await fake.receiveLot({
+      productId: product.value.id,
+      quantity: 5,
+      expiryDate: '2026-12-10',
+      unitCostCents: 800,
+      userId: 'user-1',
+    })
+    expect(loteA.ok).toBe(true)
+    if (!loteA.ok) return
+
+    const loteB = await fake.receiveLot({
+      productId: product.value.id,
+      quantity: 2,
+      expiryDate: '2026-12-05',
+      unitCostCents: 900,
+      userId: 'user-1',
+    })
+    expect(loteB.ok).toBe(true)
+    if (!loteB.ok) return
+
+    // El stock total es 7 (ninguno vencido a 2026-11-20)
+    const stock = await fake.getStock(product.value.id, '2026-11-20')
+    expect(stock).toBe(7)
+
+    // PEPS: asigna primero el lote que vence antes (loteB)
+    const allocation = await fake.allocateForSale(product.value.id, 3, '2026-11-20')
+    expect(allocation.ok).toBe(true)
+    if (!allocation.ok) return
+    expect(allocation.value).toHaveLength(2)
+    expect(allocation.value[0]!.lotId).toBe(loteB.value.id)
+    expect(allocation.value[0]!.quantity).toBe(2)
+    expect(allocation.value[1]!.lotId).toBe(loteA.value.id)
+    expect(allocation.value[1]!.quantity).toBe(1)
+
+    // Registrar merma en el lote que vence antes
+    const waste = await fake.registerWaste({
+      lotId: loteB.value.id,
+      quantity: 1,
+      reason: 'broken',
+      userId: 'user-1',
+    })
+    expect(waste.ok).toBe(true)
+    if (!waste.ok) return
+
+    // Ajuste de stock
+    const adjustment = await fake.adjustStock({
+      lotId: loteA.value.id,
+      delta: -1,
+      reason: 'Conteo físico',
+      userId: 'user-1',
+    })
+    expect(adjustment.ok).toBe(true)
+    if (!adjustment.ok) return
+
+    // Stock después de merma y ajuste: 7 - 1 - 1 = 5
+    const stockFinal = await fake.getStock(product.value.id, '2026-11-20')
+    expect(stockFinal).toBe(5)
+
+    // CRUD de categorías y productos funciona
+    const updatedCategory = await fake.updateCategory({
+      id: category.value.id,
+      name: 'Vinos',
+    })
+    expect(updatedCategory.ok).toBe(true)
+
+    const updatedProduct = await fake.updateProduct({
+      id: product.value.id,
+      active: false,
+    })
+    expect(updatedProduct.ok).toBe(true)
+
+    const deletedProduct = await fake.deleteProduct(product.value.id)
+    expect(deletedProduct.ok).toBe(true)
+
+    // Categoría sin productos se puede eliminar
+    const emptyCategory = await fake.createCategory({
+      name: 'Vacía',
+      expiryAlertDays: 30,
+    })
+    expect(emptyCategory.ok).toBe(true)
+    if (!emptyCategory.ok) return
+
+    const deletedCategory = await fake.deleteCategory(emptyCategory.value.id)
+    expect(deletedCategory.ok).toBe(true)
   })
 
   it('no importa Dexie', () => {

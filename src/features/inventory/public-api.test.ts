@@ -11,7 +11,10 @@ import publicApiSource from './index.ts?raw'
 
 describe('API pública del módulo de inventario (INV-003)', () => {
   it('expone solo el servicio, el fake y sus tipos esenciales', () => {
-    expect(Object.keys(publicApi).sort()).toEqual(['createInventoryFake'])
+    expect(Object.keys(publicApi).sort()).toEqual([
+      'LotInventoryServiceImpl',
+      'createInventoryFake',
+    ])
     expect(publicApi).not.toHaveProperty('default')
   })
 
@@ -35,7 +38,11 @@ describe('API pública del módulo de inventario (INV-003)', () => {
       (match) => match[1],
     ).sort()
 
-    expect(exportSources).toEqual(['../../contracts/services', './fake'])
+    expect(exportSources).toEqual([
+      '../../contracts/services',
+      './domain/inventory-service',
+      './fake',
+    ])
     expect(publicApiSource).not.toMatch(/export\s+\*/)
     expect(publicApiSource).not.toMatch(/featureNotReady/)
   })
