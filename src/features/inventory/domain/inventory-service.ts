@@ -23,12 +23,23 @@ export type InventoryServiceOptions = {
   newId?: () => Id
 }
 
+/** Parte del contrato que cubre este servicio: lotes, stock y sus movimientos. */
+export type LotInventoryService = Pick<
+  InventoryService,
+  | 'getStock'
+  | 'allocateForSale'
+  | 'listExpiringLots'
+  | 'registerWaste'
+  | 'receiveLot'
+  | 'adjustStock'
+>
+
 /**
  * Inventario real sobre las interfaces de almacenamiento (RF-INV-02 a RF-INV-06).
  * Calcula con las reglas puras del dominio y guarda lotes con `Repository` y
  * movimientos con `AppendOnlyRepository`.
  */
-export class InventoryServiceImpl implements InventoryService {
+export class LotInventoryServiceImpl implements LotInventoryService {
   private readonly now: () => IsoDateTime
   private readonly newId: () => Id
 

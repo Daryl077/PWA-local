@@ -12,14 +12,13 @@ import type {
   StockMovement,
   UserRecord,
 } from '../../../contracts/entities'
-import type { InventoryService } from '../../../contracts/services'
 import type {
   AppendOnlyRepository,
   Repositories,
   Repository,
   Storage,
 } from '../../../contracts/storage'
-import { InventoryServiceImpl } from './inventory-service'
+import { LotInventoryServiceImpl, type LotInventoryService } from './inventory-service'
 
 const TODAY = '2026-11-20'
 const NOW = '2026-11-20T12:00:00.000Z'
@@ -60,6 +59,11 @@ class MemoryRepository<T extends { id: Id }> implements Repository<T> {
     const index = this.items.findIndex((existing) => existing.id === item.id)
     if (index === -1) this.items.push(item)
     else this.items[index] = item
+  }
+
+  async delete(id: Id): Promise<void> {
+    const index = this.items.findIndex((item) => item.id === id)
+    if (index !== -1) this.items.splice(index, 1)
   }
 }
 
@@ -112,7 +116,7 @@ class MemoryStorage implements Storage {
 
 type TestContext = {
   storage: MemoryStorage
-  service: InventoryService
+  service: LotInventoryService
 }
 
 async function createContext(): Promise<TestContext> {
@@ -121,7 +125,7 @@ async function createContext(): Promise<TestContext> {
   await storage.repositories.products.put(PRODUCT)
 
   let lastId = 0
-  const service = new InventoryServiceImpl(storage, {
+  const service = new LotInventoryServiceImpl(storage, {
     now: () => NOW,
     newId: () => `id-${++lastId}`,
   })
@@ -130,7 +134,7 @@ async function createContext(): Promise<TestContext> {
 }
 
 async function receive(
-  service: InventoryService,
+  service: LotInventoryService,
   options: { quantity: number; expiryDate: string; unitCostCents?: number },
 ): Promise<Lot> {
   const result = await service.receiveLot({
@@ -145,11 +149,11 @@ async function receive(
   return result.value
 }
 
-describe('InventoryServiceImpl: contrato', () => {
-  it('implementa InventoryService sin cambiar el contrato', async () => {
+describe('LotInventoryServiceImpl: contrato', () => {
+  it('implementa su parte del contrato sin cambiarlo', async () => {
     const { service } = await createContext()
 
-    expectTypeOf(service).toMatchTypeOf<InventoryService>()
+    expectTypeOf(service).toMatchTypeOf<LotInventoryService>()
   })
 })
 
