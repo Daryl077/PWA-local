@@ -317,22 +317,47 @@ describe('listExpiringLots', () => {
     }
     await storage.repositories.lots.put(zeroStockLot)
 
-    const expiring = await service.listExpiringLots(TODAY)
+    const expiring = await service.listExpiringLots(TODAY, 'owner')
 
-    expect(expiring.map((item) => item.lot.id)).not.toContain(farLot.id)
-    expect(expiring.map((item) => item.lot.id)).not.toContain(zeroStockLot.id)
+    expect(expiring.map((item) => item.lotId)).not.toContain(farLot.id)
+    expect(expiring.map((item) => item.lotId)).not.toContain(zeroStockLot.id)
     expect(expiring).toEqual([
       {
-        lot: expiredLot,
-        daysLeft: -5,
+        lotId: expiredLot.id,
+        productId: PRODUCT.id,
         productName: PRODUCT.name,
+        expiryDate: expiredLot.expiryDate,
+        daysLeft: -5,
+        unitCostCents: 800,
       },
       {
-        lot: expiringLot,
-        daysLeft: 20,
+        lotId: expiringLot.id,
+        productId: PRODUCT.id,
         productName: PRODUCT.name,
+        expiryDate: expiringLot.expiryDate,
+        daysLeft: 20,
+        unitCostCents: 800,
       },
     ])
+  })
+
+  it('oculta el costo unitario al Vendedor pero mantiene la alerta (RF-SEG-02)', async () => {
+    const { service } = await createContext()
+    await receive(service, { quantity: 5, expiryDate: '2026-12-10' })
+
+    const expiring = await service.listExpiringLots(TODAY, 'seller')
+
+    expect(expiring).toHaveLength(1)
+    expect(expiring[0]?.unitCostCents).toBeNull()
+  })
+
+  it('muestra el costo unitario real al Dueño (RF-SEG-02)', async () => {
+    const { service } = await createContext()
+    await receive(service, { quantity: 5, expiryDate: '2026-12-10', unitCostCents: 950 })
+
+    const expiring = await service.listExpiringLots(TODAY, 'owner')
+
+    expect(expiring[0]?.unitCostCents).toBe(950)
   })
 
   it('usa el umbral configurado en cada categoría (R-03)', async () => {
@@ -340,7 +365,7 @@ describe('listExpiringLots', () => {
     await storage.repositories.categories.put({ ...CATEGORY, expiryAlertDays: 10 })
     await receive(service, { quantity: 5, expiryDate: '2026-12-10' })
 
-    expect(await service.listExpiringLots(TODAY)).toEqual([])
+    expect(await service.listExpiringLots(TODAY, 'owner')).toEqual([])
   })
 
   it('omite lotes cuyo producto ya no existe', async () => {
@@ -349,7 +374,7 @@ describe('listExpiringLots', () => {
     await storage.repositories.products.put({ ...PRODUCT, id: 'otro-producto' })
     await storage.products.items.splice(0, 1)
 
-    expect(await service.listExpiringLots(TODAY)).toEqual([])
+    expect(await service.listExpiringLots(TODAY, 'owner')).toEqual([])
   })
 })
 

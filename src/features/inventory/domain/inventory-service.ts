@@ -1,5 +1,5 @@
 import type { AppError, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
-import type { Lot, StockMovement } from '../../../contracts/entities'
+import type { Lot, Role, StockMovement } from '../../../contracts/entities'
 import type { ExpiringLot, InventoryService, LotAllocation } from '../../../contracts/services'
 import type { Storage } from '../../../contracts/storage'
 import { createLot } from './lot'
@@ -70,7 +70,7 @@ export class LotInventoryServiceImpl implements LotInventoryService {
   }
 
   /** Lotes con stock que vencen dentro del umbral de su categoría (RF-INV-04, R-03). */
-  async listExpiringLots(today: IsoDate): Promise<ExpiringLot[]> {
+  async listExpiringLots(today: IsoDate, viewerRole: Role): Promise<ExpiringLot[]> {
     const [lots, movements, products, categories] = await Promise.all([
       this.storage.repositories.lots.list(),
       this.storage.repositories.stockMovements.list(),
@@ -93,14 +93,21 @@ export class LotInventoryServiceImpl implements LotInventoryService {
       if (daysLeft > alertDays) continue
       if (getLotStock(movements, lot.id) <= 0) continue
 
-      expiringLots.push({ lot, daysLeft, productName: product.name })
+      expiringLots.push({
+        lotId: lot.id,
+        productId: lot.productId,
+        productName: product.name,
+        expiryDate: lot.expiryDate,
+        daysLeft,
+        unitCostCents: viewerRole === 'owner' ? lot.unitCostCents : null,
+      })
     }
 
     return expiringLots.sort(
       (left, right) =>
         left.daysLeft - right.daysLeft ||
         left.productName.localeCompare(right.productName) ||
-        left.lot.id.localeCompare(right.lot.id),
+        left.lotId.localeCompare(right.lotId),
     )
   }
 
