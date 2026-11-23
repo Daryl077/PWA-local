@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { getStorageEstimate, requestPersistentStorage, type StorageStatus } from '../domain/storage'
+import { getStorageEstimate, type StorageStatus } from '../domain/storage'
 
 export default function SystemStatus() {
   const [status, setStatus] = useState<StorageStatus | null>(null)
@@ -8,7 +8,6 @@ export default function SystemStatus() {
   useEffect(() => {
     async function init() {
       try {
-        await requestPersistentStorage()
         const estimate = await getStorageEstimate()
         setStatus(estimate)
       } catch {
@@ -26,7 +25,7 @@ export default function SystemStatus() {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
   }
 
-  if (error) return <div className="p,text-red-600">{error}</div>
+  if (error) return <div className="p-4 text-red-600">{error}</div>
   if (!status) return <div className="p-4">Cargando estado del sistema...</div>
 
   return (
