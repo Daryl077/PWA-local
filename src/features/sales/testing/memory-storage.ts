@@ -44,9 +44,7 @@ export class MemoryRepository<T extends { id: Id }> implements Repository<T> {
   }
 }
 
-export class MemoryAppendOnlyRepository<T extends { id: Id }>
-  implements AppendOnlyRepository<T>
-{
+export class MemoryAppendOnlyRepository<T extends { id: Id }> implements AppendOnlyRepository<T> {
   readonly items: T[] = []
   failOnAdd = false
 

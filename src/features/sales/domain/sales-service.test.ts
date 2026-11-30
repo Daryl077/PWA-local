@@ -69,7 +69,9 @@ async function createContext(
     now: () => NOW,
     newId,
   })
-  const cash = createCashFake(options.openSession === undefined ? OPEN_SESSION : options.openSession)
+  const cash = createCashFake(
+    options.openSession === undefined ? OPEN_SESSION : options.openSession,
+  )
   const sales = new SalesServiceImpl(storage, inventory, cash, { now: () => NOW, newId })
 
   return { storage, inventory, sales }
@@ -421,14 +423,12 @@ describe('listSales', () => {
   it('filtra por rango de fechas', async () => {
     const { sales } = await seedSales()
 
-    expect((await sales.listSales({ from: '2026-12-01T11:00:00.000Z' })).map((sale) => sale.id)).toEqual([
-      'sale-2',
-      'sale-3',
-    ])
-    expect((await sales.listSales({ to: '2026-12-01T13:00:00.000Z' })).map((sale) => sale.id)).toEqual([
-      'sale-1',
-      'sale-2',
-    ])
+    expect(
+      (await sales.listSales({ from: '2026-12-01T11:00:00.000Z' })).map((sale) => sale.id),
+    ).toEqual(['sale-2', 'sale-3'])
+    expect(
+      (await sales.listSales({ to: '2026-12-01T13:00:00.000Z' })).map((sale) => sale.id),
+    ).toEqual(['sale-1', 'sale-2'])
   })
 
   it('combina los filtros y devuelve todas las ventas sin filtros', async () => {

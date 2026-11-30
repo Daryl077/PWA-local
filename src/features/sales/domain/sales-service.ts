@@ -2,7 +2,12 @@ import { z } from 'zod'
 
 import type { AppError, Cents, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
 import type { Payment, Sale, SaleLine, StockMovement } from '../../../contracts/entities'
-import type { CashService, InventoryService, NewSale, SalesService } from '../../../contracts/services'
+import type {
+  CashService,
+  InventoryService,
+  NewSale,
+  SalesService,
+} from '../../../contracts/services'
 import type { Storage } from '../../../contracts/storage'
 import { formatCents } from './money'
 
@@ -67,11 +72,13 @@ export class SalesServiceImpl implements SalesService {
   }
 
   /** Historial de ventas con filtros opcionales por turno y rango de fechas. */
-  async listSales(filter: {
-    cashSessionId?: Id
-    from?: IsoDateTime
-    to?: IsoDateTime
-  } = {}): Promise<Sale[]> {
+  async listSales(
+    filter: {
+      cashSessionId?: Id
+      from?: IsoDateTime
+      to?: IsoDateTime
+    } = {},
+  ): Promise<Sale[]> {
     const sales = await this.storage.repositories.sales.list()
     const { cashSessionId, from, to } = filter
 
@@ -134,11 +141,7 @@ export class SalesServiceImpl implements SalesService {
       const product = await this.storage.repositories.products.get(requested.productId)
       if (!product) return { ok: false, error: productNotFoundError(requested.productId) }
 
-      const allocation = await this.inventory.allocateForSale(
-        product.id,
-        requested.quantity,
-        today,
-      )
+      const allocation = await this.inventory.allocateForSale(product.id, requested.quantity, today)
       if (!allocation.ok) return allocation
 
       for (const assigned of allocation.value) {
@@ -192,10 +195,7 @@ export class SalesServiceImpl implements SalesService {
 }
 
 /** Valida el cobro y calcula el vuelto en efectivo (R-05). */
-export function resolvePayment(
-  payment: NewSale['payment'],
-  totalCents: Cents,
-): Result<Payment> {
+export function resolvePayment(payment: NewSale['payment'], totalCents: Cents): Result<Payment> {
   if (payment.type === 'qr') {
     if (!payment.receiptConfirmed) return { ok: false, error: invalidPaymentError() }
     return { ok: true, value: { type: 'qr', receiptConfirmed: true } }
