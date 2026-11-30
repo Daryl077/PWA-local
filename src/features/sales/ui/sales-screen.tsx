@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import type { AppError, Cents, Id, IsoDate } from '../../../contracts/common'
 import type { Product } from '../../../contracts/entities'
@@ -53,6 +53,7 @@ export function SalesScreen({
   const [qrConfirmed, setQrConfirmed] = useState(false)
   const cashStatus = useCashStatus(cashService, sellerId)
   const [pendingSaleId, setPendingSaleId] = useState<Id | null>(null)
+  const checkoutInFlight = useRef(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<ScreenMessage | null>(null)
 
@@ -105,6 +106,7 @@ export function SalesScreen({
   }
 
   async function checkout() {
+    if (checkoutInFlight.current) return
     if (!salesService || !sellerId) return
 
     const payment = buildPayment(paymentMethod, receivedInput, qrConfirmed)
@@ -114,6 +116,7 @@ export function SalesScreen({
     }
 
     const saleId = pendingSaleId ?? globalThis.crypto.randomUUID()
+    checkoutInFlight.current = true
     setPendingSaleId(saleId)
     setSaving(true)
     setMessage(null)
@@ -145,6 +148,7 @@ export function SalesScreen({
     } catch {
       setMessage({ tone: 'error', text: describeError(storageError()) })
     } finally {
+      checkoutInFlight.current = false
       setSaving(false)
     }
   }
