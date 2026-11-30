@@ -46,4 +46,17 @@ describe('ProductScreen', () => {
     expect(screen.queryByRole('button', { name: 'Nuevo producto' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
   })
+
+  it('rechaza importes vacíos en vez de guardarlos como cero', async () => {
+    const storage = new MemoryStorage()
+    await storage.categories.put({ id: 'cat-1', name: 'Cervezas', expiryAlertDays: 20 })
+    render(<ProductScreen inventoryService={new InventoryServiceImpl(storage, createAuth(['manage_products']))} auth={createAuth(['manage_products'])} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo producto' }))
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Cerveza rubia' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('entero en centavos')
+    await expect(storage.products.list()).resolves.toEqual([])
+  })
 })

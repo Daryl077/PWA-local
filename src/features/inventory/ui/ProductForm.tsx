@@ -22,6 +22,10 @@ type Props = {
 
 const fieldClasses = 'mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 text-base'
 
+function parseInteger(value: string): number {
+  return value.trim() === '' ? Number.NaN : Number(value)
+}
+
 function createInitialValues(product: Product | null | undefined, categories: readonly Category[]): FormValues {
   if (product) {
     return {
@@ -103,7 +107,9 @@ export function ProductForm({ categories, initialProduct, onSubmit, onCancel }: 
     event.preventDefault()
     const parsed = productInputSchema.safeParse({
       ...values,
-      priceCents: Number(values.priceCents), costCents: Number(values.costCents), minStock: Number(values.minStock),
+      priceCents: parseInteger(values.priceCents),
+      costCents: parseInteger(values.costCents),
+      minStock: parseInteger(values.minStock),
     })
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Revisa los datos del producto y vuelve a intentar.')
