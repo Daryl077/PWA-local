@@ -1,0 +1,270 @@
+import { z } from 'zod'
+
+import type { AppError, Cents, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
+import type { Payment, Sale, SaleLine, StockMovement } from '../../../contracts/entities'
+import type { CashService, InventoryService, NewSale, SalesService } from '../../../contracts/services'
+import type { Storage } from '../../../contracts/storage'
+import { formatCents } from './money'
+
+/** Reloj e identificadores inyectables para que las pruebas sean deterministas. */
+export type SalesServiceOptions = {
+  now?: () => IsoDateTime
+  newId?: () => Id
+}
+
+/** Partes del contrato que necesita una venta: lotes PEPS y la caja del turno. */
+export type SalesServiceInventory = Pick<InventoryService, 'allocateForSale'>
+export type SalesServiceCash = Pick<CashService, 'getOpenSession'>
+
+const nonEmptyId = z.string().trim().min(1, 'El identificador no puede estar vacío.')
+
+const saleLineSchema = z.object({
+  productId: nonEmptyId,
+  quantity: z
+    .number()
+    .int('La cantidad debe ser un entero.')
+    .positive('La cantidad debe ser mayor que cero.'),
+})
+
+const paymentSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('cash'),
+    receivedCents: z
+      .number()
+      .int('El monto recibido debe ser un entero en centavos.')
+      .nonnegative('El monto recibido no puede ser negativo.'),
+  }),
+  z.object({
+    type: z.literal('qr'),
+    receiptConfirmed: z.literal(true, 'Debes confirmar el comprobante del QR.'),
+  }),
+])
+
+const newSaleSchema = z.object({
+  id: nonEmptyId,
+  sellerId: nonEmptyId,
+  lines: z.array(saleLineSchema).min(1, 'Agrega al menos un producto a la venta.'),
+  payment: paymentSchema,
+})
+
+/**
+ * Ventas reales sobre las interfaces de almacenamiento (RF-POS-01 a RF-POS-04).
+ * La venta, sus movimientos de stock y el cobro se guardan en una sola
+ * transacción; si la venta ya existe por su `id`, se devuelve sin duplicarla.
+ */
+export class SalesServiceImpl implements SalesService {
+  private readonly now: () => IsoDateTime
+  private readonly newId: () => Id
+
+  constructor(
+    private readonly storage: Storage,
+    private readonly inventory: SalesServiceInventory,
+    private readonly cash: SalesServiceCash,
+    options: SalesServiceOptions = {},
+  ) {
+    this.now = options.now ?? (() => new Date().toISOString())
+    this.newId = options.newId ?? (() => globalThis.crypto.randomUUID())
+  }
+
+  /** Historial de ventas con filtros opcionales por turno y rango de fechas. */
+  async listSales(filter: {
+    cashSessionId?: Id
+    from?: IsoDateTime
+    to?: IsoDateTime
+  } = {}): Promise<Sale[]> {
+    const sales = await this.storage.repositories.sales.list()
+    const { cashSessionId, from, to } = filter
+
+    return sales
+      .filter((sale) => cashSessionId === undefined || sale.cashSessionId === cashSessionId)
+      .filter((sale) => from === undefined || sale.createdAt >= from)
+      .filter((sale) => to === undefined || sale.createdAt <= to)
+      .sort(
+        (left, right) =>
+          left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id),
+      )
+  }
+
+  async registerSale(input: NewSale, today: IsoDate): Promise<Result<Sale>> {
+    const existing = await this.findSale(input.id)
+    if (existing) return { ok: true, value: existing }
+
+    const parsed = newSaleSchema.safeParse(input)
+    if (!parsed.success) {
+      return { ok: false, error: invalidSaleError(parsed.error.issues[0]?.message) }
+    }
+
+    const sale = parsed.data
+    const session = await this.cash.getOpenSession(sale.sellerId)
+    if (!session) return { ok: false, error: noOpenCashSessionError() }
+
+    const prepared = await this.prepareLines(sale, today)
+    if (!prepared.ok) return prepared
+
+    const payment = resolvePayment(sale.payment, prepared.value.totalCents)
+    if (!payment.ok) return payment
+
+    const savedSale: Sale = {
+      id: sale.id,
+      cashSessionId: session.id,
+      sellerId: sale.sellerId,
+      lines: prepared.value.lines,
+      totalCents: prepared.value.totalCents,
+      payment: payment.value,
+      createdAt: this.now(),
+    }
+
+    return await this.saveSale(savedSale)
+  }
+
+  private async findSale(id: Id): Promise<Sale | undefined> {
+    const sales = await this.storage.repositories.sales.list()
+    return sales.find((sale) => sale.id === id)
+  }
+
+  /** Convierte cada línea pedida en líneas reales por lote, sin vencidos (R-01, R-02). */
+  private async prepareLines(
+    sale: NewSale,
+    today: IsoDate,
+  ): Promise<Result<{ lines: SaleLine[]; totalCents: Cents }>> {
+    const lines: SaleLine[] = []
+    let totalCents = 0
+
+    for (const requested of sale.lines) {
+      const product = await this.storage.repositories.products.get(requested.productId)
+      if (!product) return { ok: false, error: productNotFoundError(requested.productId) }
+
+      const allocation = await this.inventory.allocateForSale(
+        product.id,
+        requested.quantity,
+        today,
+      )
+      if (!allocation.ok) return allocation
+
+      for (const assigned of allocation.value) {
+        lines.push({
+          productId: product.id,
+          lotId: assigned.lotId,
+          quantity: assigned.quantity,
+          unitPriceCents: product.priceCents,
+          unitCostCents: assigned.unitCostCents,
+        })
+        totalCents += assigned.quantity * product.priceCents
+      }
+    }
+
+    return { ok: true, value: { lines, totalCents } }
+  }
+
+  /** Guarda la venta y un movimiento por lote en una sola transacción (RNF-PLA-02). */
+  private async saveSale(sale: Sale): Promise<Result<Sale>> {
+    try {
+      return await this.storage.transaction(async (repositories) => {
+        const duplicate = (await repositories.sales.list()).find(
+          (existing) => existing.id === sale.id,
+        )
+        if (duplicate) return { ok: true, value: duplicate }
+
+        for (const line of sale.lines) {
+          await repositories.stockMovements.add(this.createSaleMovement(line, sale))
+        }
+        await repositories.sales.add(sale)
+
+        return { ok: true, value: sale }
+      })
+    } catch {
+      return { ok: false, error: storageError() }
+    }
+  }
+
+  private createSaleMovement(line: SaleLine, sale: Sale): StockMovement {
+    return {
+      id: this.newId(),
+      type: 'sale',
+      productId: line.productId,
+      lotId: line.lotId,
+      quantity: line.quantity,
+      saleId: sale.id,
+      occurredAt: sale.createdAt,
+      userId: sale.sellerId,
+    }
+  }
+}
+
+/** Valida el cobro y calcula el vuelto en efectivo (R-05). */
+export function resolvePayment(
+  payment: NewSale['payment'],
+  totalCents: Cents,
+): Result<Payment> {
+  if (payment.type === 'qr') {
+    if (!payment.receiptConfirmed) return { ok: false, error: invalidPaymentError() }
+    return { ok: true, value: { type: 'qr', receiptConfirmed: true } }
+  }
+
+  if (payment.receivedCents < totalCents) {
+    return { ok: false, error: insufficientCashError(totalCents - payment.receivedCents) }
+  }
+
+  return {
+    ok: true,
+    value: {
+      type: 'cash',
+      receivedCents: payment.receivedCents,
+      changeCents: payment.receivedCents - totalCents,
+    },
+  }
+}
+
+function invalidSaleError(detail: string | undefined): AppError {
+  return {
+    code: 'INVALID_SALE',
+    what: 'No se pudo registrar la venta.',
+    why: detail ?? 'Los datos de la venta no son válidos.',
+    how: 'Revisa los productos, las cantidades y el método de pago.',
+  }
+}
+
+function invalidPaymentError(): AppError {
+  return {
+    code: 'INVALID_PAYMENT',
+    what: 'No se pudo cobrar la venta.',
+    why: 'Falta confirmar el comprobante del QR.',
+    how: 'Confirma el comprobante recibido o elige el cobro en efectivo.',
+  }
+}
+
+function noOpenCashSessionError(): AppError {
+  return {
+    code: 'NO_OPEN_CASH_SESSION',
+    what: 'No se pudo registrar la venta.',
+    why: 'No tienes una caja abierta para este turno.',
+    how: 'Abre tu caja y vuelve a intentar la venta.',
+  }
+}
+
+function insufficientCashError(missingCents: Cents): AppError {
+  return {
+    code: 'INSUFFICIENT_PAYMENT',
+    what: 'No se pudo cobrar la venta.',
+    why: `Falta ${formatCents(missingCents)} para completar el cobro.`,
+    how: 'Pide el monto completo o elige otro método de pago.',
+  }
+}
+
+function productNotFoundError(productId: Id): AppError {
+  return {
+    code: 'PRODUCT_NOT_FOUND',
+    what: 'No se pudo registrar la venta.',
+    why: `El producto ${productId} no existe en este dispositivo.`,
+    how: 'Actualiza la lista de productos y vuelve a intentarlo.',
+  }
+}
+
+function storageError(): AppError {
+  return {
+    code: 'STORAGE_ERROR',
+    what: 'No se pudo guardar la venta.',
+    why: 'La venta no se guardó porque falló el almacenamiento del dispositivo.',
+    how: 'Vuelve a intentarlo. Si el problema continúa, reinicia la aplicación.',
+  }
+}
