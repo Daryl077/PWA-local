@@ -1,8 +1,9 @@
 import type { AppError, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
-import type { Lot, Role, StockMovement, WasteReason } from '../../../contracts/entities'
+import type { Category, Lot, Product, Role, StockMovement, WasteReason } from '../../../contracts/entities'
 import type { AuthService, ExpiringLot, InventoryService, LotAllocation } from '../../../contracts/services'
 import type { Storage } from '../../../contracts/storage'
 import { todayInLaPaz } from '../../../shared/dates'
+import { InventoryServiceImpl as InventoryCatalogServiceImpl } from './inventory-catalog-service'
 import { createLot, isoDateSchema, invalidLotError } from './lot'
 import { allocateLotsForSale, getAvailableStock, getLotStock } from './stock-logic'
 import {
@@ -282,6 +283,71 @@ export class LotInventoryServiceImpl implements LotInventoryService {
       this.storage.repositories.lots.list(),
       this.storage.repositories.stockMovements.list(),
     ])
+  }
+}
+
+/** Implementación completa del contrato de inventario sobre el almacenamiento local. */
+export class InventoryServiceImpl extends LotInventoryServiceImpl implements InventoryService {
+  private readonly catalog: InventoryCatalogServiceImpl
+
+  constructor(storage: Storage, auth: AuthService, options: InventoryServiceOptions = {}) {
+    super(storage, auth, options)
+    this.catalog = new InventoryCatalogServiceImpl(storage, auth)
+    this.repositoriesStorage = storage
+  }
+
+  private readonly repositoriesStorage: Storage
+
+  listCategories(): Promise<Category[]> {
+    return this.catalog.listCategories()
+  }
+
+  createCategory(input: Parameters<InventoryService['createCategory']>[0]) {
+    return this.catalog.createCategory(input)
+  }
+
+  updateCategory(input: Parameters<InventoryService['updateCategory']>[0]) {
+    return this.catalog.updateCategory(input)
+  }
+
+  deleteCategory(id: Id) {
+    return this.catalog.deleteCategory(id)
+  }
+
+  listProducts(): Promise<Product[]> {
+    return this.catalog.listProducts()
+  }
+
+  listLots(productId?: Id): Promise<Lot[]> {
+    return this.repositoriesStorage.repositories.lots.list().then((lots) =>
+      productId === undefined ? lots : lots.filter((lot) => lot.productId === productId),
+    )
+  }
+
+  async listMovements(filter?: {
+    productId?: Id
+    from?: IsoDateTime
+    to?: IsoDateTime
+  }): Promise<StockMovement[]> {
+    const movements = await this.repositoriesStorage.repositories.stockMovements.list()
+    return movements.filter((movement) => {
+      if (filter?.productId && movement.productId !== filter.productId) return false
+      if (filter?.from && movement.occurredAt < filter.from) return false
+      if (filter?.to && movement.occurredAt > filter.to) return false
+      return true
+    })
+  }
+
+  createProduct(input: Parameters<InventoryService['createProduct']>[0]) {
+    return this.catalog.createProduct(input)
+  }
+
+  updateProduct(input: Parameters<InventoryService['updateProduct']>[0]) {
+    return this.catalog.updateProduct(input)
+  }
+
+  deleteProduct(id: Id) {
+    return this.catalog.deleteProduct(id)
   }
 }
 
