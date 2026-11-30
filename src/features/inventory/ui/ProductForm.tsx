@@ -3,6 +3,16 @@ import { useState, type FormEvent } from 'react'
 import type { Category, Product } from '../../../contracts/entities'
 import { productInputSchema, type ProductInput } from '../domain/schemas'
 
+type FormValues = {
+  name: string
+  categoryId: string
+  priceCents: string
+  costCents: string
+  minStock: string
+  isFavorite: boolean
+  active: boolean
+}
+
 type Props = {
   categories: readonly Category[]
   initialProduct?: Product | null
@@ -12,101 +22,104 @@ type Props = {
 
 const fieldClasses = 'mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 text-base'
 
-type FieldsProps = {
-  categories: readonly Category[]
-  initialProduct?: Product | null
-  name: string
-  categoryId: string
-  priceCents: string
-  costCents: string
-  minStock: string
-  isFavorite: boolean
-  active: boolean
-  setName: (value: string) => void
-  setCategoryId: (value: string) => void
-  setPriceCents: (value: string) => void
-  setCostCents: (value: string) => void
-  setMinStock: (value: string) => void
-  setIsFavorite: (value: boolean) => void
-  setActive: (value: boolean) => void
+function createInitialValues(product: Product | null | undefined, categories: readonly Category[]): FormValues {
+  if (product) {
+    return {
+      name: product.name, categoryId: product.categoryId, priceCents: String(product.priceCents),
+      costCents: String(product.costCents), minStock: String(product.minStock),
+      isFavorite: product.isFavorite, active: product.active,
+    }
+  }
+  return { name: '', categoryId: categories[0]?.id ?? '', priceCents: '', costCents: '', minStock: '0', isFavorite: false, active: true }
 }
 
-function ProductFields(props: FieldsProps) {
-  return (
-    <>
-      <label className="block text-sm font-medium text-stone-800">Nombre
-        <input className={fieldClasses} value={props.name} onChange={(event) => props.setName(event.target.value)} />
-      </label>
-      <label className="block text-sm font-medium text-stone-800">Categoría
-        <select className={fieldClasses} value={props.categoryId} onChange={(event) => props.setCategoryId(event.target.value)}>
-          {props.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-        </select>
-      </label>
-      <label className="block text-sm font-medium text-stone-800">Precio (centavos de Bs)
-        <input className={fieldClasses} type="number" min="0" step="1" value={props.priceCents} onChange={(event) => props.setPriceCents(event.target.value)} />
-      </label>
-      <label className="block text-sm font-medium text-stone-800">Costo (centavos de Bs)
-        <input className={fieldClasses} type="number" min="0" step="1" value={props.costCents} onChange={(event) => props.setCostCents(event.target.value)} />
-      </label>
-      <label className="block text-sm font-medium text-stone-800">Stock mínimo
-        <input className={fieldClasses} type="number" min="0" step="1" value={props.minStock} onChange={(event) => props.setMinStock(event.target.value)} />
-      </label>
-      <label className="flex min-h-11 items-center gap-3 text-sm text-stone-800">
-        <input type="checkbox" checked={props.isFavorite} onChange={(event) => props.setIsFavorite(event.target.checked)} /> Producto favorito
-      </label>
-      {props.initialProduct ? <label className="flex min-h-11 items-center gap-3 text-sm text-stone-800">
-        <input type="checkbox" checked={props.active} onChange={(event) => props.setActive(event.target.checked)} /> Producto activo
-      </label> : null}
-    </>
-  )
+function ProductFields({ values, categories, editing, onChange }: {
+  values: FormValues
+  categories: readonly Category[]
+  editing: boolean
+  onChange: (key: keyof FormValues, value: string | boolean) => void
+}) {
+  return <>
+    <label className="block text-sm font-medium text-stone-800">Nombre
+      <input className={fieldClasses} value={values.name} onChange={(event) => onChange('name', event.target.value)} />
+    </label>
+    <label className="block text-sm font-medium text-stone-800">Categoría
+      <select className={fieldClasses} value={values.categoryId} onChange={(event) => onChange('categoryId', event.target.value)}>
+        {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+      </select>
+    </label>
+    <label className="block text-sm font-medium text-stone-800">Precio (centavos de Bs)
+      <input className={fieldClasses} type="number" min="0" step="1" value={values.priceCents} onChange={(event) => onChange('priceCents', event.target.value)} />
+    </label>
+    <label className="block text-sm font-medium text-stone-800">Costo (centavos de Bs)
+      <input className={fieldClasses} type="number" min="0" step="1" value={values.costCents} onChange={(event) => onChange('costCents', event.target.value)} />
+    </label>
+    <label className="block text-sm font-medium text-stone-800">Stock mínimo
+      <input className={fieldClasses} type="number" min="0" step="1" value={values.minStock} onChange={(event) => onChange('minStock', event.target.value)} />
+    </label>
+    <label className="flex min-h-11 items-center gap-3 text-sm text-stone-800">
+      <input type="checkbox" checked={values.isFavorite} onChange={(event) => onChange('isFavorite', event.target.checked)} /> Producto favorito
+    </label>
+    {editing ? <label className="flex min-h-11 items-center gap-3 text-sm text-stone-800">
+      <input type="checkbox" checked={values.active} onChange={(event) => onChange('active', event.target.checked)} /> Producto activo
+    </label> : null}
+  </>
+}
+
+function ProductFormView({ values, categories, editing, error, saving, onChange, onCancel, onSubmit }: {
+  values: FormValues
+  categories: readonly Category[]
+  editing: boolean
+  error: string | null
+  saving: boolean
+  onChange: (key: keyof FormValues, value: string | boolean) => void
+  onCancel: () => void
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+}) {
+  return <section className="mt-5 rounded-2xl bg-white p-5 shadow-sm">
+    <h2 className="text-lg font-semibold text-stone-900">{editing ? 'Editar producto' : 'Nuevo producto'}</h2>
+    <form className="mt-4 space-y-4" onSubmit={onSubmit} noValidate>
+      <ProductFields values={values} categories={categories} editing={editing} onChange={onChange} />
+      {error ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p> : null}
+      <div className="flex gap-3">
+        <button type="button" className="min-h-11 flex-1 rounded-lg border border-stone-300 px-4 font-medium" onClick={onCancel} disabled={saving}>Cancelar</button>
+        <button type="submit" className="min-h-11 flex-1 rounded-lg bg-amber-600 px-4 font-medium text-white disabled:opacity-60" disabled={saving || categories.length === 0}>{saving ? 'Guardando…' : 'Guardar producto'}</button>
+      </div>
+    </form>
+  </section>
 }
 
 export function ProductForm({ categories, initialProduct, onSubmit, onCancel }: Props) {
-  const [name, setName] = useState(initialProduct?.name ?? '')
-  const [categoryId, setCategoryId] = useState(initialProduct?.categoryId ?? categories[0]?.id ?? '')
-  const [priceCents, setPriceCents] = useState(String(initialProduct?.priceCents ?? ''))
-  const [costCents, setCostCents] = useState(String(initialProduct?.costCents ?? ''))
-  const [minStock, setMinStock] = useState(String(initialProduct?.minStock ?? 0))
-  const [isFavorite, setIsFavorite] = useState(initialProduct?.isFavorite ?? false)
-  const [active, setActive] = useState(initialProduct?.active ?? true)
+  const [values, setValues] = useState(() => createInitialValues(initialProduct, categories))
   const [error, setError] = useState<string | null>(null)
-  const [isSaving, setIsSaving] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const editing = initialProduct !== null && initialProduct !== undefined
+
+  function changeValue(key: keyof FormValues, value: string | boolean) {
+    setValues((current) => ({ ...current, [key]: value }))
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setError(null)
     const parsed = productInputSchema.safeParse({
-      name, categoryId, priceCents: Number(priceCents), costCents: Number(costCents),
-      minStock: Number(minStock), isFavorite, active,
+      ...values,
+      priceCents: Number(values.priceCents), costCents: Number(values.costCents), minStock: Number(values.minStock),
     })
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Revisa los datos del producto y vuelve a intentar.')
       return
     }
-    setIsSaving(true)
+    setError(null)
+    setSaving(true)
     try {
       await onSubmit(parsed.data)
     } catch {
       // El mensaje del servicio se muestra en la pantalla.
     } finally {
-      setIsSaving(false)
+      setSaving(false)
     }
   }
 
-  return (
-    <section className="mt-5 rounded-2xl bg-white p-5 shadow-sm">
-      <h2 className="text-lg font-semibold text-stone-900">{initialProduct ? 'Editar producto' : 'Nuevo producto'}</h2>
-      <form className="mt-4 space-y-4" onSubmit={handleSubmit} noValidate>
-        <ProductFields categories={categories} initialProduct={initialProduct} name={name} categoryId={categoryId}
-          priceCents={priceCents} costCents={costCents} minStock={minStock} isFavorite={isFavorite} active={active}
-          setName={setName} setCategoryId={setCategoryId} setPriceCents={setPriceCents} setCostCents={setCostCents}
-          setMinStock={setMinStock} setIsFavorite={setIsFavorite} setActive={setActive} />
-        {error ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p> : null}
-        <div className="flex gap-3">
-          <button type="button" className="min-h-11 flex-1 rounded-lg border border-stone-300 px-4 font-medium" onClick={onCancel} disabled={isSaving}>Cancelar</button>
-          <button type="submit" className="min-h-11 flex-1 rounded-lg bg-amber-600 px-4 font-medium text-white disabled:opacity-60" disabled={isSaving || categories.length === 0}>{isSaving ? 'Guardando…' : 'Guardar producto'}</button>
-        </div>
-      </form>
-    </section>
-  )
+  return <ProductFormView values={values} categories={categories} editing={editing} error={error}
+    saving={saving} onChange={changeValue} onCancel={onCancel} onSubmit={(event) => { void handleSubmit(event) }} />
 }

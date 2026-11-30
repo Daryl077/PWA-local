@@ -41,8 +41,25 @@ export function ProductScreen({ inventoryService, auth }: Props) {
   }, [inventoryService])
 
   useEffect(() => {
-    void reload()
-  }, [reload])
+    let active = true
+    async function loadProducts() {
+      try {
+        const [nextProducts, nextCategories] = await Promise.all([
+          inventoryService.listProducts(), inventoryService.listCategories(),
+        ])
+        if (active) {
+          setProducts(nextProducts)
+          setCategories(nextCategories)
+        }
+      } catch {
+        if (active) setError(loadError())
+      } finally {
+        if (active) setIsLoading(false)
+      }
+    }
+    void loadProducts()
+    return () => { active = false }
+  }, [inventoryService])
 
   async function saveProduct(input: ProductInput) {
     const result = editingProduct

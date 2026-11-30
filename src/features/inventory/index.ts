@@ -3,6 +3,12 @@
 // `domain/` y `ui/` son internos hasta que una tarea agregue algo público.
 
 export { createInventoryFake } from './fake'
-export { LotInventoryServiceImpl } from './domain/inventory-service'
+export { InventoryServiceImpl, LotInventoryServiceImpl } from './domain/inventory-service'
+export { CategoryScreen } from './ui/CategoryScreen'
+export { ExpirationAlerts } from './ui/ExpirationAlerts'
+export { InventoryScreen } from './ui/InventoryScreen'
 export { LotScreen, type LotScreenProps } from './ui/LotScreen'
+export { ProductForm } from './ui/ProductForm'
+export { ProductList } from './ui/ProductList'
+export { ProductScreen } from './ui/ProductScreen'
 export type { ExpiringLot, InventoryService, LotAllocation } from '../../contracts/services'
