@@ -24,6 +24,8 @@ type Result<T> = { ok: true; value: T } | { ok: false; error: AppError };
 ```ts
 type Role = 'owner' | 'seller';
 type UserInfo = { id: Id; name: string; role: Role; active: boolean };
+// Solo lo usa el módulo auth y el almacenamiento:
+type UserRecord = UserInfo & { passwordHash: string };
 
 type Category = { id: Id; name: string; expiryAlertDays: number };
 type Product = {
@@ -57,6 +59,25 @@ type CashSession = {
   closedAt?: IsoDateTime; closing?: CashClosing;
 };
 type CashExpense = { id: Id; cashSessionId: Id; amountCents: Cents; description: string; createdAt: IsoDateTime };
+
+type Setting = { id: Id; value: unknown };
+
+type Supplier = {
+  id: Id; name: string; phone: string; orderChannel: string; notes: string; active: boolean;
+};
+type PurchasePaymentTerm = 'cash' | 'credit';
+type PurchaseLine = {
+  productId: Id; lotId: Id; quantity: number; unitCostCents: Cents; expiryDate: IsoDate;
+};
+type Purchase = {
+  id: Id; supplierId: Id; paymentTerm: PurchasePaymentTerm;
+  dueDate?: IsoDate; lines: PurchaseLine[]; totalCents: Cents; paidCents: Cents;
+  notes: string; userId: Id; createdAt: IsoDateTime;
+};
+type SupplierPayment = {
+  id: Id; purchaseId: Id; supplierId: Id;
+  amountCents: Cents; note: string; userId: Id; paidAt: IsoDateTime;
+};
 ```
 
 ## Servicios
@@ -66,7 +87,7 @@ type Action =
   | 'sell' | 'view_stock' | 'open_own_cash'
   | 'view_costs' | 'edit_prices' | 'adjust_stock' | 'manage_sellers'
   | 'view_reports' | 'make_backup' | 'receive_lot' | 'register_waste'
-  | 'manage_categories' | 'manage_products';
+  | 'manage_categories' | 'manage_products' | 'manage_purchases';
 
 interface AuthService {
   currentUser(): UserInfo | null;
@@ -98,6 +119,8 @@ interface InventoryService {
   deleteCategory(id: Id): Promise<Result<void>>;
 
   listProducts(): Promise<Product[]>;
+  listLots(productId?: Id): Promise<Lot[]>;
+  listMovements(filter?: { productId?: Id; from?: IsoDateTime; to?: IsoDateTime }): Promise<StockMovement[]>;
   createProduct(input: {
     name: string; categoryId: Id; priceCents: Cents; costCents: Cents;
     minStock: number; isFavorite: boolean; active: boolean;
@@ -116,10 +139,21 @@ interface InventoryService {
   adjustStock(input: { lotId: Id; delta: number; reason: string; userId: Id }): Promise<Result<StockMovement>>;
 }
 
+type CashSessionSummary = {
+  session: CashSession;
+  cashSalesCents: Cents;
+  qrSalesCents: Cents;
+  totalSalesCents: Cents;
+  expensesCents: Cents;
+  expectedCashCents: Cents;
+};
+
 interface CashService {
   getOpenSession(sellerId: Id): Promise<CashSession | null>;
   openSession(sellerId: Id, openingFloatCents: Cents): Promise<Result<CashSession>>;
   addExpense(input: { cashSessionId: Id; amountCents: Cents; description: string }): Promise<Result<CashExpense>>;
+  listExpenses(cashSessionId: Id): Promise<CashExpense[]>;
+  getSessionSummary(cashSessionId: Id): Promise<Result<CashSessionSummary>>;
   closeSession(input: { cashSessionId: Id; countedCents: Cents; explanation?: string }): Promise<Result<CashSession>>;
 }
 
@@ -134,11 +168,63 @@ type NewSale = {
 interface SalesService {
   // SalesService asigna lotes con InventoryService.allocateForSale, crea los StockMovement ('sale') y guarda la venta en una sola transacción.
   registerSale(sale: NewSale, today: IsoDate): Promise<Result<Sale>>;
+  listSales(filter?: { cashSessionId?: Id; from?: IsoDateTime; to?: IsoDateTime }): Promise<Sale[]>;
 }
 
 interface BackupService {
   exportBackup(): Promise<Blob>;
   importBackup(file: File): Promise<Result<{ restoredTables: number }>>;
+}
+
+type NewPurchaseLine = {
+  productId: Id; quantity: number; expiryDate: IsoDate; unitCostCents: Cents; acceptExpired?: boolean;
+};
+type NewPurchase = {
+  supplierId: Id; paymentTerm: PurchasePaymentTerm; dueDate?: IsoDate;
+  initialPaidCents?: Cents; notes?: string; lines: NewPurchaseLine[]; userId: Id;
+};
+
+interface PurchasesService {
+  listSuppliers(): Promise<Supplier[]>;
+  createSupplier(input: {
+    name: string; phone: string; orderChannel: string; notes?: string; active?: boolean;
+  }): Promise<Result<Supplier>>;
+  updateSupplier(input: {
+    id: Id; name?: string; phone?: string; orderChannel?: string; notes?: string; active?: boolean;
+  }): Promise<Result<Supplier>>;
+  listPurchases(supplierId?: Id): Promise<Purchase[]>;
+  registerPurchase(input: NewPurchase): Promise<Result<Purchase>>;
+  listSupplierPayments(purchaseId?: Id): Promise<SupplierPayment[]>;
+  registerSupplierPayment(input: {
+    purchaseId: Id; amountCents: Cents; note?: string; userId: Id;
+  }): Promise<Result<SupplierPayment>>;
+}
+
+type DailyShiftReport = {
+  sessionId: Id; sellerId: Id; sellerName: string;
+  openedAt: IsoDateTime; closedAt?: IsoDateTime; openingFloatCents: Cents;
+  cashSalesCents: Cents; qrSalesCents: Cents; totalSalesCents: Cents;
+  expensesCents: Cents; expectedCashCents: Cents;
+  countedCents?: Cents; differenceCents?: Cents;
+};
+type ProductProfitReport = {
+  productId: Id; productName: string; unitsSold: number;
+  revenueCents: Cents; costCents: Cents; profitCents: Cents; marginPercent: number;
+};
+type WasteReportEntry = {
+  movementId: Id; productId: Id; productName: string; lotId: Id;
+  quantity: number; reason: WasteReason; lossCents: Cents; occurredAt: IsoDateTime;
+};
+type WasteAndExpiryReport = {
+  wastes: WasteReportEntry[];
+  totalWasteLossCents: Cents;
+  expiringLots: ExpiringLot[];
+};
+
+interface ReportsService {
+  getDailyShiftSummary(date: IsoDate): Promise<Result<DailyShiftReport[]>>;
+  getProductProfits(from: IsoDate, to: IsoDate): Promise<Result<ProductProfitReport[]>>;
+  getWasteAndExpiryReport(from: IsoDate, to: IsoDate, today: IsoDate): Promise<Result<WasteAndExpiryReport>>;
 }
 ```
 
@@ -165,6 +251,9 @@ type Repositories = {
   cashSessions: Repository<CashSession>;
   cashExpenses: AppendOnlyRepository<CashExpense>;
   settings: Repository<{ id: Id; value: unknown }>;
+  suppliers: Repository<Supplier>;
+  purchases: Repository<Purchase>;
+  supplierPayments: AppendOnlyRepository<SupplierPayment>;
 };
 
 interface Storage {

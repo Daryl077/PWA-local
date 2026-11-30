@@ -28,8 +28,9 @@ Mensaje de error: "Stock insuficiente. Quedan X unidades y quieres vender Y. Rev
 
 Ejemplo: stock 7, venta de 8. Mensaje: "Stock insuficiente. Quedan 7 unidades y quieres vender 8. Revisa el inventario o pide un ajuste al dueño."
 
-## R-05 Cobro en efectivo y vuelto (RF-POS-03)
-Vuelto = recibido menos total. Si el recibido es menor al total, no se permite cobrar.
+## R-05 Cobro en efectivo y vuelto (RF-POS-03, RF-POS-04)
+Solo se aceptan pagos en efectivo (`cash`) o por QR con confirmación manual (`qr`). No existe cobro con tarjeta ni integración bancaria.
+En efectivo: vuelto = recibido menos total. Si el recibido es menor al total, no se permite cobrar.
 
 Ejemplos:
 - Total Bs 87,50 (8750 centavos). Recibido Bs 100,00. Vuelto Bs 12,50.
@@ -46,7 +47,9 @@ Cada lote guarda el costo con el que ingresó. El costo de una venta es el costo
 Ejemplo: precio Bs 15,00 y costo Bs 9,00. Ganancia Bs 6,00. Margen 40%.
 
 ## R-08 Caja por turno y arqueo (RF-CAJ-01, RF-CAJ-02, RF-CAJ-03)
-Solo se puede vender con una caja abierta. Si el dinero contado difiere del esperado (`differenceCents !== 0`), la explicación es estrictamente obligatoria.
+Solo se puede vender con una caja abierta. Máximo un turno abierto por vendedor.
+Esperado en efectivo = fondo inicial + ventas en efectivo - gastos de caja. Las ventas por QR se informan aparte y no suman al efectivo físico esperado.
+Si el dinero contado difiere del esperado (`differenceCents !== 0`), la explicación es estrictamente obligatoria.
 
 Ejemplo:
 - Fondo inicial Bs 200,00. Ventas en efectivo Bs 1.350,00. Gastos pagados Bs 45,00.
@@ -56,13 +59,19 @@ Ejemplo:
 ## R-09 Relevo de turno (RF-CAJ-04)
 El vendedor saliente cierra su caja con arqueo. El entrante abre la suya con un fondo igual al efectivo contado que se le traspasa.
 
-## R-10 Ventas a crédito y precios especiales (Fase 8)
-Las ventas a crédito (RF-RPT-03) y los precios especiales para clientes frecuentes (RF-POS-05) se implementarán conceptualmente en la Fase 8. Por ahora, toda venta requiere pago inmediato (efectivo o QR).
+## R-10 Ventas a crédito a clientes y precios especiales (Fase 8)
+Las ventas a crédito a clientes (RF-RPT-03) y los precios especiales para clientes frecuentes (RF-POS-05) se implementarán conceptualmente en la Fase 8. Por ahora, toda venta en POS requiere pago inmediato (`cash` o `qr`).
 
-Ejemplo: compra de Bs 2.000,00 el 2026-11-01 a 30 días. Vence el 2026-12-01. Se paga Bs 500,00. Saldo: Bs 1.500,00.
+## R-11 Compras a proveedores y compras a crédito (RF-COM-01, RF-COM-03, RF-COM-07)
+Solo el Dueño registra proveedores, compras y abonos (`manage_purchases`).
+Toda compra ingresa uno o más lotes mediante `InventoryService.receiveLot`, dejando trazabilidad de `lotId` en cada línea.
+En compras al contado (`paymentTerm: 'cash'`), `paidCents` es igual a `totalCents`.
+En compras a crédito (`paymentTerm: 'credit'`), se exige fecha de vencimiento (`dueDate`), se registra `initialPaidCents` (puede ser 0) y los abonos posteriores se guardan como registros inmutables en `supplierPayments` sin superar el saldo pendiente (`totalCents - paidCents`).
+
+Ejemplo: compra a crédito de Bs 2.000,00 el 2026-11-01 a 30 días. Vence el 2026-12-01. Abono inicial Bs 500,00. Saldo pendiente: Bs 1.500,00.
 
 ## Pendientes por definir con el dueño
-- Cómo se registra una venta a crédito y las cuentas por cobrar (RF-RPT-03).
-- Valores de umbral de vencimiento por categoría.
+- Cómo se registra una venta a crédito a clientes y las cuentas por cobrar (RF-RPT-03).
+- Valores definitivos de umbral de vencimiento por categoría.
 - Quién autoriza un precio especial y cómo se aplica (RF-POS-05).
-- Qué hacer cuando se vende más que el stock registrado (R-04).
+- Confirmación de regla R-04 (rechazo total ante stock insuficiente).

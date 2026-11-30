@@ -1,6 +1,6 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
@@ -75,6 +75,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
+    exclude: [...configDefaults.exclude, '.kilo/**', '.worktrees/**'],
     // PBKDF2 consume CPU y con varios archivos en paralelo agota el timeout
     // de 5 s. Se ejecuta un archivo a la vez y se deja margen para equipos lentos.
     fileParallelism: false,

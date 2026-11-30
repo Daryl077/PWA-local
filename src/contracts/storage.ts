@@ -6,9 +6,12 @@ import type {
   Category,
   Lot,
   Product,
+  Purchase,
   Sale,
   Setting,
   StockMovement,
+  Supplier,
+  SupplierPayment,
   UserRecord,
 } from './entities'
 
@@ -38,6 +41,9 @@ export type Repositories = {
   cashSessions: Repository<CashSession>
   cashExpenses: AppendOnlyRepository<CashExpense>
   settings: Repository<Setting>
+  suppliers: Repository<Supplier>
+  purchases: Repository<Purchase>
+  supplierPayments: AppendOnlyRepository<SupplierPayment>
 }
 
 export interface Storage {

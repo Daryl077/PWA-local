@@ -1,14 +1,18 @@
 // Servicios que los módulos usan entre sí (docs/CONTRATOS.md).
-import type { Cents, Id, IsoDate, Result } from './common'
+import type { Cents, Id, IsoDate, IsoDateTime, Result } from './common'
 import type {
   CashExpense,
   CashSession,
   Category,
   Lot,
   Product,
+  Purchase,
+  PurchasePaymentTerm,
   Role,
   Sale,
   StockMovement,
+  Supplier,
+  SupplierPayment,
   UserInfo,
   WasteReason,
 } from './entities'
@@ -28,6 +32,7 @@ export type Action =
   | 'register_waste'
   | 'manage_categories'
   | 'manage_products'
+  | 'manage_purchases'
 
 export interface AuthService {
   currentUser(): UserInfo | null
@@ -71,6 +76,12 @@ export interface InventoryService {
   deleteCategory(id: Id): Promise<Result<void>>
 
   listProducts(): Promise<Product[]>
+  listLots(productId?: Id): Promise<Lot[]>
+  listMovements(filter?: {
+    productId?: Id
+    from?: IsoDateTime
+    to?: IsoDateTime
+  }): Promise<StockMovement[]>
   createProduct(input: {
     name: string
     categoryId: Id
@@ -117,6 +128,15 @@ export interface InventoryService {
   }): Promise<Result<StockMovement>>
 }
 
+export type CashSessionSummary = {
+  session: CashSession
+  cashSalesCents: Cents
+  qrSalesCents: Cents
+  totalSalesCents: Cents
+  expensesCents: Cents
+  expectedCashCents: Cents
+}
+
 export interface CashService {
   getOpenSession(sellerId: Id): Promise<CashSession | null>
   openSession(sellerId: Id, openingFloatCents: Cents): Promise<Result<CashSession>>
@@ -125,6 +145,8 @@ export interface CashService {
     amountCents: Cents
     description: string
   }): Promise<Result<CashExpense>>
+  listExpenses(cashSessionId: Id): Promise<CashExpense[]>
+  getSessionSummary(cashSessionId: Id): Promise<Result<CashSessionSummary>>
   closeSession(input: {
     cashSessionId: Id
     countedCents: Cents
@@ -149,9 +171,113 @@ export interface SalesService {
    * tipo 'sale' y guarda la venta en una sola transacción.
    */
   registerSale(sale: NewSale, today: IsoDate): Promise<Result<Sale>>
+  listSales(filter?: {
+    cashSessionId?: Id
+    from?: IsoDateTime
+    to?: IsoDateTime
+  }): Promise<Sale[]>
 }
 
 export interface BackupService {
   exportBackup(): Promise<Blob>
   importBackup(file: File): Promise<Result<{ restoredTables: number }>>
+}
+
+export type NewPurchaseLine = {
+  productId: Id
+  quantity: number
+  expiryDate: IsoDate
+  unitCostCents: Cents
+  acceptExpired?: boolean
+}
+
+export type NewPurchase = {
+  supplierId: Id
+  paymentTerm: PurchasePaymentTerm
+  dueDate?: IsoDate
+  initialPaidCents?: Cents
+  notes?: string
+  lines: NewPurchaseLine[]
+  userId: Id
+}
+
+export interface PurchasesService {
+  listSuppliers(): Promise<Supplier[]>
+  createSupplier(input: {
+    name: string
+    phone: string
+    orderChannel: string
+    notes?: string
+    active?: boolean
+  }): Promise<Result<Supplier>>
+  updateSupplier(input: {
+    id: Id
+    name?: string
+    phone?: string
+    orderChannel?: string
+    notes?: string
+    active?: boolean
+  }): Promise<Result<Supplier>>
+  listPurchases(supplierId?: Id): Promise<Purchase[]>
+  registerPurchase(input: NewPurchase): Promise<Result<Purchase>>
+  listSupplierPayments(purchaseId?: Id): Promise<SupplierPayment[]>
+  registerSupplierPayment(input: {
+    purchaseId: Id
+    amountCents: Cents
+    note?: string
+    userId: Id
+  }): Promise<Result<SupplierPayment>>
+}
+
+export type DailyShiftReport = {
+  sessionId: Id
+  sellerId: Id
+  sellerName: string
+  openedAt: IsoDateTime
+  closedAt?: IsoDateTime
+  openingFloatCents: Cents
+  cashSalesCents: Cents
+  qrSalesCents: Cents
+  totalSalesCents: Cents
+  expensesCents: Cents
+  expectedCashCents: Cents
+  countedCents?: Cents
+  differenceCents?: Cents
+}
+
+export type ProductProfitReport = {
+  productId: Id
+  productName: string
+  unitsSold: number
+  revenueCents: Cents
+  costCents: Cents
+  profitCents: Cents
+  marginPercent: number
+}
+
+export type WasteReportEntry = {
+  movementId: Id
+  productId: Id
+  productName: string
+  lotId: Id
+  quantity: number
+  reason: WasteReason
+  lossCents: Cents
+  occurredAt: IsoDateTime
+}
+
+export type WasteAndExpiryReport = {
+  wastes: WasteReportEntry[]
+  totalWasteLossCents: Cents
+  expiringLots: ExpiringLot[]
+}
+
+export interface ReportsService {
+  getDailyShiftSummary(date: IsoDate): Promise<Result<DailyShiftReport[]>>
+  getProductProfits(from: IsoDate, to: IsoDate): Promise<Result<ProductProfitReport[]>>
+  getWasteAndExpiryReport(
+    from: IsoDate,
+    to: IsoDate,
+    today: IsoDate,
+  ): Promise<Result<WasteAndExpiryReport>>
 }

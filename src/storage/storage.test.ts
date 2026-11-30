@@ -1,5 +1,6 @@
-import { describe, expect, it, beforeEach } from 'vitest'
 import 'fake-indexeddb/auto'
+import Dexie from 'dexie'
+import { afterEach, describe, expect, it, beforeEach } from 'vitest'
 import { StorageImpl } from './storage'
 
 describe('StorageImpl (Integration)', () => {
@@ -12,6 +13,13 @@ describe('StorageImpl (Integration)', () => {
     await storage.db.categories.clear()
     await storage.db.products.clear()
     await storage.db.lots.clear()
+    await storage.db.suppliers.clear()
+    await storage.db.purchases.clear()
+    await storage.db.supplierPayments.clear()
+  })
+
+  afterEach(() => {
+    storage.db.close()
   })
 
   it('permite guardar y recuperar un ajuste (CRUD básico)', async () => {
@@ -95,6 +103,141 @@ describe('StorageImpl (Integration)', () => {
 
       await expect(storage.repositories.lots.get(lot.id)).resolves.toBeUndefined()
       await expect(storage.repositories.lots.list()).resolves.toEqual([])
+    })
+  })
+
+  describe('Dexie v2: tablas de proveedores y compras', () => {
+    it('permite guardar y recuperar un proveedor (suppliers)', async () => {
+      const supplier = {
+        id: crypto.randomUUID(),
+        name: 'Distribuidora Central',
+        phone: '+59177712345',
+        orderChannel: 'WhatsApp',
+        notes: 'Entrega lunes y jueves',
+        active: true,
+      }
+
+      await storage.repositories.suppliers.put(supplier)
+      const retrieved = await storage.repositories.suppliers.get(supplier.id)
+
+      expect(retrieved).toEqual(supplier)
+    })
+
+    it('permite guardar y recuperar una compra (purchases)', async () => {
+      const purchase = {
+        id: crypto.randomUUID(),
+        supplierId: crypto.randomUUID(),
+        paymentTerm: 'credit' as const,
+        dueDate: '2027-01-15',
+        lines: [],
+        totalCents: 500000,
+        paidCents: 100000,
+        notes: 'Primera entrega',
+        userId: crypto.randomUUID(),
+        createdAt: '2026-11-30T12:00:00.000Z',
+      }
+
+      await storage.repositories.purchases.put(purchase)
+      const retrieved = await storage.repositories.purchases.get(purchase.id)
+
+      expect(retrieved).toEqual(purchase)
+    })
+
+    it('permite agregar un pago a proveedor (supplierPayments, append-only)', async () => {
+      const payment = {
+        id: crypto.randomUUID(),
+        purchaseId: crypto.randomUUID(),
+        supplierId: crypto.randomUUID(),
+        amountCents: 50000,
+        note: 'Abono parcial',
+        userId: crypto.randomUUID(),
+        paidAt: '2026-11-30T12:00:00.000Z',
+      }
+
+      await storage.repositories.supplierPayments.add(payment)
+      const all = await storage.repositories.supplierPayments.list()
+
+      expect(all).toContainEqual(payment)
+    })
+
+    it('incluye las tablas v2 en transacciones', async () => {
+      const supplierId = crypto.randomUUID()
+      const purchaseId = crypto.randomUUID()
+
+      await storage.transaction(async (repos) => {
+        await repos.suppliers.put({
+          id: supplierId,
+          name: 'Test',
+          phone: '',
+          orderChannel: '',
+          notes: '',
+          active: true,
+        })
+        await repos.purchases.put({
+          id: purchaseId,
+          supplierId,
+          paymentTerm: 'cash' as const,
+          lines: [],
+          totalCents: 10000,
+          paidCents: 10000,
+          notes: '',
+          userId: crypto.randomUUID(),
+          createdAt: '2026-11-30T12:00:00.000Z',
+        })
+      })
+
+      const supplier = await storage.repositories.suppliers.get(supplierId)
+      const purchase = await storage.repositories.purchases.get(purchaseId)
+
+      expect(supplier).toBeDefined()
+      expect(purchase).toBeDefined()
+    })
+
+    it('datos de v1 sobreviven al abrir con v2', async () => {
+      // Cerramos y borramos para simular una BD creada originalmente con v1
+      storage.db.close()
+      await Dexie.delete('licoreria-db')
+
+      const v1Db = new Dexie('licoreria-db')
+      v1Db.version(1).stores({
+        users: 'id',
+        categories: 'id',
+        products: 'id',
+        lots: 'id',
+        stockMovements: 'id',
+        sales: 'id',
+        cashSessions: 'id',
+        cashExpenses: 'id',
+        settings: 'id',
+      })
+      await v1Db.open()
+
+      const categoryId = crypto.randomUUID()
+      const category = { id: categoryId, name: 'Cervezas', expiryAlertDays: 30 }
+      await v1Db.table('categories').put(category)
+
+      const settingId = crypto.randomUUID()
+      const setting = { id: settingId, value: { migrationTest: true } }
+      await v1Db.table('settings').put(setting)
+      v1Db.close()
+
+      // Abrimos la base existente usando StorageImpl (v2)
+      const storage2 = new StorageImpl()
+      await storage2.db.open()
+      expect(storage2.db.verno).toBe(2)
+
+      // Los datos de v1 siguen ahí
+      const cat = await storage2.repositories.categories.get(categoryId)
+      expect(cat).toEqual(category)
+
+      const set = await storage2.repositories.settings.get(settingId)
+      expect(set).toEqual(setting)
+
+      // Las tablas v2 están disponibles y vacías
+      const suppliers = await storage2.repositories.suppliers.list()
+      expect(suppliers).toEqual([])
+
+      storage2.db.close()
     })
   })
 })

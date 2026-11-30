@@ -12,9 +12,12 @@ import type {
   Category,
   Lot,
   Product,
+  Purchase,
   Sale,
   Setting,
   StockMovement,
+  Supplier,
+  SupplierPayment,
   UserRecord,
 } from '../../../contracts/entities'
 
@@ -70,6 +73,9 @@ export class MemoryStorage implements Storage {
   readonly cashSessions = new MemoryRepository<CashSession>()
   readonly cashExpenses = new MemoryAppendOnlyRepository<CashExpense>()
   readonly settings = new MemoryRepository<Setting>()
+  readonly suppliers = new MemoryRepository<Supplier>()
+  readonly purchases = new MemoryRepository<Purchase>()
+  readonly supplierPayments = new MemoryAppendOnlyRepository<SupplierPayment>()
   readonly repositories: Repositories
   transactionCalls = 0
 
@@ -84,6 +90,9 @@ export class MemoryStorage implements Storage {
       cashSessions: this.cashSessions,
       cashExpenses: this.cashExpenses,
       settings: this.settings,
+      suppliers: this.suppliers,
+      purchases: this.purchases,
+      supplierPayments: this.supplierPayments,
     }
   }
 

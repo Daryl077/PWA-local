@@ -17,6 +17,8 @@ import type {
   CashService,
   ExpiringLot,
   InventoryService,
+  PurchasesService,
+  ReportsService,
   SalesService,
 } from './services'
 import type { AppendOnlyRepository, Repository, Storage } from './storage'
@@ -116,10 +118,11 @@ describe('servicios y almacenamiento', () => {
       | 'register_waste'
       | 'manage_categories'
       | 'manage_products'
+      | 'manage_purchases'
     >()
   })
 
-  it('InventoryService y CashService devuelven los tipos del contrato', () => {
+  it('InventoryService, CashService, PurchasesService y ReportsService devuelven los tipos del contrato', () => {
     expectTypeOf<Awaited<ReturnType<InventoryService['listExpiringLots']>>>().toEqualTypeOf<
       ExpiringLot[]
     >()
@@ -130,6 +133,8 @@ describe('servicios y almacenamiento', () => {
     expectTypeOf<Awaited<ReturnType<BackupService['importBackup']>>>().toEqualTypeOf<
       Result<{ restoredTables: number }>
     >()
+    expectTypeOf<Awaited<ReturnType<PurchasesService['listSuppliers']>>>().toBeArray()
+    expectTypeOf<Awaited<ReturnType<ReportsService['getDailyShiftSummary']>>>().toBeObject()
   })
 
   it('Repositories usa las entidades reales y los movimientos son inmutables', () => {

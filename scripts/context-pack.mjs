@@ -34,6 +34,8 @@ const IGNORED_DIRECTORIES = new Set([
   'coverage',
   '.git',
   '.agents',
+  '.kilo',
+  '.worktrees',
   '.vite',
   'test-results',
   'playwright-report',

@@ -88,6 +88,25 @@ export function createInventoryFake(options?: {
     async listProducts(): Promise<Product[]> {
       return catalogService.listProducts()
     },
+    async listLots(productId?: Id): Promise<Lot[]> {
+      const allLots = await storage.repositories.lots.list()
+      if (productId === undefined) return allLots
+      return allLots.filter((l) => l.productId === productId)
+    },
+    async listMovements(filter?: {
+      productId?: Id
+      from?: IsoDateTime
+      to?: IsoDateTime
+    }): Promise<StockMovement[]> {
+      const all = await storage.repositories.stockMovements.list()
+      if (!filter) return all
+      return all.filter((m) => {
+        if (filter.productId && m.productId !== filter.productId) return false
+        if (filter.from && m.occurredAt < filter.from) return false
+        if (filter.to && m.occurredAt > filter.to) return false
+        return true
+      })
+    },
     async createProduct(input: {
       name: string
       categoryId: Id

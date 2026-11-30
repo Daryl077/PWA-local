@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint'
 import reglaImportacionesEntreModulos from './scripts/eslint-feature-boundaries.mjs'
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage']),
+  globalIgnores(['dist', 'coverage', '.kilo/**', '.worktrees/**']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

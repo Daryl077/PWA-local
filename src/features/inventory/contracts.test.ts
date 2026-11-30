@@ -28,6 +28,8 @@ describe('contrato de InventoryService', () => {
       | 'updateCategory'
       | 'deleteCategory'
       | 'listProducts'
+      | 'listLots'
+      | 'listMovements'
       | 'createProduct'
       | 'updateProduct'
       | 'deleteProduct'
