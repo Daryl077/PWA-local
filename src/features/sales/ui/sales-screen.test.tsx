@@ -1,19 +1,176 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 
+import type { CashSession, Product } from '../../../contracts/entities'
+import { createSalesFake } from '../fake'
 import { SalesScreen } from './sales-screen'
 
+const OPEN_SESSION: CashSession = {
+  id: 'session-1',
+  sellerId: 'seller-1',
+  openedAt: '2026-12-01T12:00:00.000Z',
+  openingFloatCents: 0,
+}
+
+const PRODUCTS: Product[] = [
+  {
+    id: 'cerveza',
+    name: 'Cerveza Paceña',
+    categoryId: 'cat-cervezas',
+    priceCents: 700,
+    costCents: 400,
+    minStock: 6,
+    isFavorite: true,
+    active: true,
+  },
+  {
+    id: 'vino',
+    name: 'Vino Tinto',
+    categoryId: 'cat-vinos',
+    priceCents: 2500,
+    costCents: 1800,
+    minStock: 2,
+    isFavorite: false,
+    active: true,
+  },
+  {
+    id: 'inactivo',
+    name: 'Producto descontinuado',
+    categoryId: 'cat-otros',
+    priceCents: 1000,
+    costCents: 500,
+    minStock: 0,
+    isFavorite: false,
+    active: false,
+  },
+]
+
+function renderScreen(options: { openSession?: CashSession | null } = {}) {
+  const sales = createSalesFake({
+    pricesByProductId: { cerveza: 700, vino: 2500 },
+    now: () => '2026-12-01T15:00:00.000Z',
+  })
+  const registerSale = vi.spyOn(sales, 'registerSale')
+
+  render(
+    <SalesScreen
+      inventoryService={{ listProducts: async () => PRODUCTS }}
+      salesService={sales}
+      cashService={{
+        getOpenSession: async () =>
+          options.openSession === undefined ? OPEN_SESSION : options.openSession,
+      }}
+      sellerId="seller-1"
+      today="2026-12-01"
+    />,
+  )
+
+  return { registerSale }
+}
+
+async function addProduct(name: string, times = 1) {
+  const button = await screen.findByRole('button', { name: `Agregar ${name}` })
+  for (let index = 0; index < times; index += 1) fireEvent.click(button)
+}
+
 describe('SalesScreen', () => {
-  it('agrega productos, calcula el total y confirma el cobro elegido', () => {
-    render(<SalesScreen />)
+  it('muestra favoritos, buscador y el catálogo sin Tarjeta ni Prototipo', async () => {
+    renderScreen()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar Cerveza Paceña' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar Cerveza Paceña' }))
-    fireEvent.click(screen.getByRole('button', { name: 'QR', pressed: false }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Vender' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Productos' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Favoritos' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Más productos' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Buscar producto')).toBeInTheDocument()
+    expect(screen.getByText('Cerveza Paceña')).toBeInTheDocument()
+    expect(screen.getByText('Vino Tinto')).toBeInTheDocument()
+    expect(screen.queryByText('Producto descontinuado')).not.toBeInTheDocument()
+    expect(screen.queryByText('Tarjeta')).not.toBeInTheDocument()
+    expect(screen.queryByText('Prototipo')).not.toBeInTheDocument()
+  })
 
-    expect(screen.getAllByText('Bs 24,00')).toHaveLength(2)
+  it('filtra los productos con el buscador', async () => {
+    renderScreen()
+    await screen.findByText('Cerveza Paceña')
+
+    fireEvent.change(screen.getByLabelText('Buscar producto'), { target: { value: 'vino' } })
+
+    expect(screen.queryByText('Cerveza Paceña')).not.toBeInTheDocument()
+    expect(screen.getByText('Vino Tinto')).toBeInTheDocument()
+  })
+
+  it('cobra en efectivo y muestra el vuelto (RF-POS-03, R-05)', async () => {
+    const { registerSale } = renderScreen()
+    await addProduct('Cerveza Paceña', 2)
+    await addProduct('Vino Tinto')
+
+    expect(screen.getByText('Bs 39,00')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Efectivo recibido (Bs)'), { target: { value: '50' } })
+    expect(screen.getByText('Vuelto: Bs 11,00')).toBeInTheDocument()
+
     fireEvent.click(screen.getByRole('button', { name: 'Cobrar' }))
 
-    expect(screen.getByRole('status')).toHaveTextContent('Venta de Bs 24,00 confirmada por QR')
+    expect(await screen.findByText('Venta de Bs 39,00 registrada.')).toBeInTheDocument()
+    expect(registerSale).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sellerId: 'seller-1',
+        lines: [
+          { productId: 'cerveza', quantity: 2 },
+          { productId: 'vino', quantity: 1 },
+        ],
+        payment: { type: 'cash', receivedCents: 5000 },
+      }),
+      '2026-12-01',
+    )
+    expect(screen.getByText('Agrega productos para iniciar la venta.')).toBeInTheDocument()
+  })
+
+  it('avisa cuánto falta si el efectivo no alcanza (R-05)', async () => {
+    renderScreen()
+    await addProduct('Cerveza Paceña')
+
+    fireEvent.change(screen.getByLabelText('Efectivo recibido (Bs)'), { target: { value: '5' } })
+    expect(screen.getByText('Falta: Bs 2,00')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cobrar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Falta Bs 2,00 para completar el cobro.',
+    )
+  })
+
+  it('bloquea el cobro si no hay una caja abierta', async () => {
+    renderScreen({ openSession: null })
+    await addProduct('Cerveza Paceña')
+
+    expect(await screen.findByText(/No tienes una caja abierta/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cobrar' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Ir a caja' })).toHaveAttribute('href', '#/caja')
+  })
+
+  it('cobra por QR solo después de confirmar el comprobante (RF-POS-04)', async () => {
+    const { registerSale } = renderScreen()
+    await addProduct('Cerveza Paceña')
+
+    fireEvent.click(screen.getByRole('button', { name: 'QR' }))
+    expect(screen.getByRole('button', { name: 'Cobrar' })).toBeDisabled()
+
+    fireEvent.click(screen.getByLabelText('Confirmo que recibí el comprobante QR'))
+    fireEvent.click(screen.getByRole('button', { name: 'Cobrar' }))
+
+    expect(await screen.findByText('Venta de Bs 7,00 registrada.')).toBeInTheDocument()
+    expect(registerSale).toHaveBeenCalledWith(
+      expect.objectContaining({ payment: { type: 'qr', receiptConfirmed: true } }),
+      '2026-12-01',
+    )
+  })
+
+  it('muestra un aviso si no hay servicios conectados', async () => {
+    render(<SalesScreen />)
+
+    expect(
+      await screen.findByText(/No se pudieron cargar los datos del punto de venta/),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cobrar' })).toBeDisabled())
   })
 })
