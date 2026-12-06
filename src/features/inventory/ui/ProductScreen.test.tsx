@@ -1,0 +1,62 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import type { Action, AuthService } from '../../../contracts/services'
+import { MemoryStorage } from '../testing/memory-storage'
+import { InventoryServiceImpl } from '../domain/inventory-service'
+import { ProductScreen } from './ProductScreen'
+
+function createAuth(actions: Action[]): AuthService {
+  return {
+    currentUser: () => null,
+    login: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    logout: () => {}, lock: () => {}, can: (action) => actions.includes(action),
+    createSeller: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    setSellerActive: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    listSellers: async () => [],
+  }
+}
+
+describe('ProductScreen', () => {
+  it('permite al Dueño crear un producto con validación del dominio', async () => {
+    const storage = new MemoryStorage()
+    await storage.categories.put({ id: 'cat-1', name: 'Cervezas', expiryAlertDays: 20 })
+    render(<ProductScreen inventoryService={new InventoryServiceImpl(storage, createAuth(['manage_products']))} auth={createAuth(['manage_products', 'view_costs'])} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo producto' }))
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Cerveza rubia' } })
+    fireEvent.change(screen.getByLabelText('Precio (centavos de Bs)'), { target: { value: '1200' } })
+    fireEvent.change(screen.getByLabelText('Costo (centavos de Bs)'), { target: { value: '800' } })
+    fireEvent.change(screen.getByLabelText('Stock mínimo'), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+
+    expect(await screen.findByText('Cerveza rubia')).toBeInTheDocument()
+    expect(await screen.findByText('Costo: Bs 8,00')).toBeInTheDocument()
+    await expect(storage.products.list()).resolves.toHaveLength(1)
+  })
+
+  it('no muestra costos ni acciones de catálogo al Vendedor', async () => {
+    const storage = new MemoryStorage()
+    await storage.categories.put({ id: 'cat-1', name: 'Cervezas', expiryAlertDays: 20 })
+    await storage.products.put({ id: 'prod-1', name: 'Cerveza rubia', categoryId: 'cat-1', priceCents: 1200, costCents: 800, minStock: 5, isFavorite: false, active: true })
+    render(<ProductScreen inventoryService={new InventoryServiceImpl(storage, createAuth([]))} auth={createAuth(['view_stock'])} />)
+
+    expect(await screen.findByText('Cerveza rubia')).toBeInTheDocument()
+    expect(screen.queryByText(/Costo:/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Nuevo producto' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
+  })
+
+  it('rechaza importes vacíos en vez de guardarlos como cero', async () => {
+    const storage = new MemoryStorage()
+    await storage.categories.put({ id: 'cat-1', name: 'Cervezas', expiryAlertDays: 20 })
+    render(<ProductScreen inventoryService={new InventoryServiceImpl(storage, createAuth(['manage_products']))} auth={createAuth(['manage_products'])} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo producto' }))
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Cerveza rubia' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('entero en centavos')
+    await expect(storage.products.list()).resolves.toEqual([])
+  })
+})

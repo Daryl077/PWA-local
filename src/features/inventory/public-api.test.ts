@@ -10,10 +10,17 @@ import type { ExpiringLot, InventoryService, LotAllocation } from './index'
 import publicApiSource from './index.ts?raw'
 
 describe('API pública del módulo de inventario (INV-003)', () => {
-  it('expone solo el servicio, el fake y sus tipos esenciales', () => {
+  it('expone los servicios, pantallas y tipos esenciales del inventario', () => {
     expect(Object.keys(publicApi).sort()).toEqual([
+      'CategoryScreen',
+      'ExpirationAlerts',
+      'InventoryScreen',
+      'InventoryServiceImpl',
       'LotInventoryServiceImpl',
       'LotScreen',
+      'ProductForm',
+      'ProductList',
+      'ProductScreen',
       'createInventoryFake',
     ])
     expect(publicApi).not.toHaveProperty('default')
@@ -43,7 +50,13 @@ describe('API pública del módulo de inventario (INV-003)', () => {
       '../../contracts/services',
       './domain/inventory-service',
       './fake',
+      './ui/CategoryScreen',
+      './ui/ExpirationAlerts',
+      './ui/InventoryScreen',
       './ui/LotScreen',
+      './ui/ProductForm',
+      './ui/ProductList',
+      './ui/ProductScreen',
     ])
     expect(publicApiSource).not.toMatch(/export\s+\*/)
     expect(publicApiSource).not.toMatch(/featureNotReady/)
