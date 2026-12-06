@@ -46,6 +46,8 @@ export function InventoryScreen({ inventoryService, auth, today }: Props) {
   const [loadError, setLoadError] = useState<AppError | null>(null)
 
   useEffect(() => {
+    if (selectedTab?.id !== 'lots') return
+
     let active = true
     void inventoryService.listProducts().then((items) => {
       if (active) setProducts(items)
@@ -58,7 +60,7 @@ export function InventoryScreen({ inventoryService, auth, today }: Props) {
       })
     })
     return () => { active = false }
-  }, [inventoryService])
+  }, [inventoryService, selectedTab?.id])
 
   return (
     <div className="flex-1 px-4 pt-6 pb-24 md:px-8 md:pt-8 md:pb-8">

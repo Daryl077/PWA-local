@@ -58,4 +58,25 @@ describe('ExpirationAlerts e InventoryScreen', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Vencimientos' }))
     expect(await screen.findByText('No hay lotes próximos a vencer.')).toBeInTheDocument()
   })
+
+  it('muestra en Lotes un producto creado desde Productos sin salir del inventario', async () => {
+    const inventoryService = createInventoryFake()
+    await inventoryService.createCategory({ name: 'Vinos', expiryAlertDays: 30 })
+    render(<InventoryScreen inventoryService={inventoryService} auth={createAuth(['view_stock', 'manage_products', 'manage_categories', 'view_costs'])} today="2026-11-20" />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo producto' }))
+    expect(await screen.findByRole('option', { name: 'Vinos' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Categoría'), {
+      target: { value: (screen.getByRole('option', { name: 'Vinos' }) as HTMLOptionElement).value },
+    })
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Vino nuevo' } })
+    fireEvent.change(screen.getByLabelText('Precio (centavos de Bs)'), { target: { value: '2500' } })
+    fireEvent.change(screen.getByLabelText('Costo (centavos de Bs)'), { target: { value: '1800' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+    expect(await screen.findByText('Vino nuevo')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Lotes' }))
+
+    expect(await screen.findByRole('option', { name: 'Vino nuevo' })).toBeInTheDocument()
+  })
 })
