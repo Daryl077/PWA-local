@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 
+import type { IsoDate } from './contracts/common'
 import type { UserInfo } from './contracts/entities'
-import type { Action } from './contracts/services'
+import type { Action, AuthService } from './contracts/services'
 import { PrototypeScreen } from './app/PrototypeScreen'
-import { routes } from './app/routes'
+import { defaultRoutes } from './app/routes'
+import type { AppRoute, AppServices } from './app/types'
 
 const roleLabels = { owner: 'Dueño', seller: 'Vendedor' } as const
 
@@ -16,6 +18,10 @@ type Props = {
   can: (action: Action) => boolean
   onLock: () => void
   onLogout: () => void
+  auth?: AuthService
+  services?: AppServices
+  today?: IsoDate
+  routes?: readonly AppRoute[]
 }
 
 function normalizeHash(hash: string): string {
@@ -53,8 +59,17 @@ function RouteIcon({ path }: { path: string }) {
   )
 }
 
-export default function App({ user, can, onLock, onLogout }: Props) {
-  const visibleRoutes = routes.filter((route) => can(route.action))
+export default function App({
+  user,
+  can,
+  onLock,
+  onLogout,
+  auth,
+  services,
+  today,
+  routes: routesProp,
+}: Props) {
+  const visibleRoutes = (routesProp ?? defaultRoutes).filter((route) => can(route.action))
   const [currentHash, setCurrentHash] = useState(() => {
     if (typeof window !== 'undefined' && window.location.hash) {
       return normalizeHash(window.location.hash)
@@ -133,7 +148,7 @@ export default function App({ user, can, onLock, onLogout }: Props) {
 
         <main className="flex-1 px-4 pt-6 pb-24 md:px-8 md:pt-8 md:pb-8">
           {activeRoute?.render ? (
-            activeRoute.render({ user, can })
+            activeRoute.render({ user, can, auth, services, today })
           ) : activeRoute ? (
             <PrototypeScreen title={activeRoute.title} />
           ) : null}
