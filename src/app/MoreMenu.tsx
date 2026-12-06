@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { AppRoute } from './routes.tsx'
-import { RouteIcon } from './RouteIcon.tsx'
+import type { AppRoute } from './types'
+import { RouteIcon } from './RouteIcon'
 
 export type MoreMenuProps = {
   routes: readonly AppRoute[]

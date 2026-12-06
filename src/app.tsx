@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
 import type { IsoDate } from './contracts/common'
 import type { UserInfo } from './contracts/entities'
 import type { Action, AuthService } from './contracts/services'
-import { PrototypeScreen } from './app/PrototypeScreen'
+import { BackupReminder } from './features/backup'
+import { MoreMenu } from './app/MoreMenu'
+import { RouteIcon } from './app/RouteIcon'
 import { defaultRoutes } from './app/routes'
 import type { AppRoute, AppServices } from './app/types'
 
@@ -29,34 +31,22 @@ function normalizeHash(hash: string): string {
   return hash
 }
 
-function RouteIcon({ path }: { path: string }) {
-  if (path === '#/inventario') {
-    return (
-      <svg className="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-      </svg>
-    )
-  }
-  if (path === '#/caja') {
-    return (
-      <svg className="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
-      </svg>
-    )
-  }
-  if (path === '#/respaldo') {
-    return (
-      <svg className="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M4 7v10c0 2 1.5 3 3.5 3h9c2 0 3.5-1 3.5-3V7M9 11l3 3m0 0l3-3m-3 3V4" />
-      </svg>
-    )
-  }
+function currentHashSnapshot(): string {
+  if (typeof window === 'undefined') return '#/vender'
+  return normalizeHash(window.location.hash)
+}
 
-  return (
-    <svg className="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-    </svg>
-  )
+function serverHashSnapshot(): string {
+  return '#/vender'
+}
+
+function subscribeToHash(callback: () => void): () => void {
+  window.addEventListener('hashchange', callback)
+  window.addEventListener('popstate', callback)
+  return () => {
+    window.removeEventListener('hashchange', callback)
+    window.removeEventListener('popstate', callback)
+  }
 }
 
 export default function App({
@@ -69,33 +59,45 @@ export default function App({
   today,
   routes: routesProp,
 }: Props) {
-  const visibleRoutes = (routesProp ?? defaultRoutes).filter((route) => can(route.action))
-  const [currentHash, setCurrentHash] = useState(() => {
-    if (typeof window !== 'undefined' && window.location.hash) {
-      return normalizeHash(window.location.hash)
-    }
-    return '#/vender'
-  })
+  const visibleRoutes = useMemo(
+    () => (routesProp ?? defaultRoutes).filter((route) => can(route.action)),
+    [routesProp, can],
+  )
+  const primaryRoutes = visibleRoutes.filter((route) => route.group === 'primary')
+  const adminRoutes = visibleRoutes.filter((route) => route.group === 'admin')
 
-  useEffect(() => {
-    function handleHashChange() {
-      setCurrentHash(normalizeHash(window.location.hash))
-    }
-    window.addEventListener('hashchange', handleHashChange)
-    return () => window.removeEventListener('hashchange', handleHashChange)
-  }, [])
+  const currentHash = useSyncExternalStore(
+    subscribeToHash,
+    currentHashSnapshot,
+    serverHashSnapshot,
+  )
 
+  // Guardia de hash forzado: una ruta no visible nunca se monta. Si el hash
+  // no pertenece al usuario actual, se reemplaza por la primera ruta visible
+  // sin agregar una entrada nueva al historial.
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.hash !== currentHash) {
-      window.location.hash = currentHash
+    if (visibleRoutes.length === 0) return
+
+    const fallbackPath = visibleRoutes[0]?.path
+    if (!fallbackPath) return
+    if (visibleRoutes.some((route) => route.path === currentHash)) return
+
+    if (typeof window !== 'undefined' && window.location.hash !== fallbackPath) {
+      window.history.replaceState(null, '', fallbackPath)
+      window.dispatchEvent(new Event('hashchange'))
     }
-  }, [currentHash])
+  }, [currentHash, visibleRoutes])
 
   function navigate(path: string) {
-    setCurrentHash(path)
+    if (!visibleRoutes.some((route) => route.path === path)) return
+    if (typeof window === 'undefined') return
+
+    window.history.pushState(null, '', path)
+    window.dispatchEvent(new Event('hashchange'))
   }
 
-  const activeRoute = visibleRoutes.find((r) => r.path === currentHash) ?? visibleRoutes[0]
+  const activeRoute = visibleRoutes.find((route) => route.path === currentHash) ?? visibleRoutes[0]
+  const bottomRouteCount = primaryRoutes.length + (adminRoutes.length > 0 ? 1 : 0)
 
   return (
     <div className="min-h-dvh bg-stone-100 text-stone-900 md:flex">
@@ -147,11 +149,18 @@ export default function App({
         </header>
 
         <main className="flex-1 px-4 pt-6 pb-24 md:px-8 md:pt-8 md:pb-8">
-          {activeRoute?.render ? (
-            activeRoute.render({ user, can, auth, services, today })
-          ) : activeRoute ? (
-            <PrototypeScreen title={activeRoute.title} />
+          {services && can('make_backup') ? (
+            <div className="mb-4">
+              <BackupReminder
+                settings={services.storage.repositories.settings}
+                backupService={services.backup}
+              />
+            </div>
           ) : null}
+
+          {activeRoute?.render
+            ? activeRoute.render({ user, can, auth, services, today })
+            : null}
         </main>
 
         <nav
@@ -160,9 +169,11 @@ export default function App({
         >
           <ul
             className="grid"
-            style={{ gridTemplateColumns: `repeat(${visibleRoutes.length}, minmax(0, 1fr))` }}
+            style={{
+              gridTemplateColumns: `repeat(${Math.max(bottomRouteCount, 1)}, minmax(0, 1fr))`,
+            }}
           >
-            {visibleRoutes.map((route) => {
+            {primaryRoutes.map((route) => {
               const isActive = route.path === activeRoute?.path
               return (
                 <li key={route.path}>
@@ -183,6 +194,15 @@ export default function App({
                 </li>
               )
             })}
+            {adminRoutes.length > 0 ? (
+              <li>
+                <MoreMenu
+                  routes={adminRoutes}
+                  activePath={activeRoute?.path ?? currentHash}
+                  onNavigate={navigate}
+                />
+              </li>
+            ) : null}
           </ul>
         </nav>
       </div>
