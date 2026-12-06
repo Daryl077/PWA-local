@@ -15,8 +15,10 @@ const ALL_ACTIONS: readonly Action[] = [
   'view_reports',
   'make_backup',
   'receive_lot',
+  'register_waste',
   'manage_categories',
   'manage_products',
+  'manage_purchases',
 ]
 
 const SELLER_ACTIONS: readonly Action[] = ['sell', 'view_stock', 'open_own_cash']

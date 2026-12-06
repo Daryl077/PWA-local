@@ -60,7 +60,7 @@ export function isLotExpired(lot: Lot, today: IsoDate): boolean {
   return lot.expiryDate < today
 }
 
-function invalidLotError(detail: string | undefined): AppError {
+export function invalidLotError(detail: string | undefined): AppError {
   return {
     code: 'INVALID_LOT',
     what: 'No se pudo registrar el lote.',

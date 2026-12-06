@@ -1,0 +1,97 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+
+import { createBackupFake } from '../fake'
+import { BackupScreen } from './BackupScreen'
+
+function makeFile(contents: string): File {
+  return new File([contents], 'respaldo.json', { type: 'application/json' })
+}
+
+function validBackupJson(): string {
+  return JSON.stringify({
+    exportedAt: '2026-01-01T00:00:00.000Z',
+    version: 1,
+    users: [{ id: 'u1', name: 'Ana', role: 'owner', active: true }],
+    categories: [],
+    products: [],
+    lots: [],
+    stockMovements: [],
+    sales: [],
+    cashSessions: [],
+    cashExpenses: [],
+    settings: [],
+    suppliers: [],
+    purchases: [],
+    supplierPayments: [],
+  })
+}
+
+describe('BackupScreen', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('muestra las secciones de exportar e importar', () => {
+    render(<BackupScreen backupService={createBackupFake()} />)
+
+    expect(screen.getByRole('heading', { name: /Exportar respaldo/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Importar respaldo/i })).toBeInTheDocument()
+  })
+
+  it('desactiva el botón de importar hasta elegir un archivo', () => {
+    render(<BackupScreen backupService={createBackupFake()} />)
+
+    const button = screen.getByRole('button', { name: /Importar respaldo/i })
+    expect(button).toBeDisabled()
+  })
+
+  it('exporta el respaldo y muestra un mensaje de éxito', async () => {
+    const backup = createBackupFake()
+    render(<BackupScreen backupService={backup} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Exportar respaldo ahora/i }))
+
+    expect(await screen.findByText(/Respaldo exportado/i)).toBeInTheDocument()
+  })
+
+  it('importa un respaldo válido tras confirmar y muestra éxito', async () => {
+    const backup = createBackupFake()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<BackupScreen backupService={backup} />)
+
+    const input = screen.getByLabelText(/Archivo de respaldo/i)
+    fireEvent.change(input, { target: { files: [makeFile(validBackupJson())] } })
+
+    fireEvent.click(screen.getByRole('button', { name: /Importar respaldo/i }))
+
+    expect(await screen.findByText(/Respaldo importado/i)).toBeInTheDocument()
+  })
+
+  it('no importa si la persona cancela la confirmación', async () => {
+    const backup = createBackupFake()
+    const spy = vi.spyOn(backup, 'importBackup')
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(<BackupScreen backupService={backup} />)
+
+    const input = screen.getByLabelText(/Archivo de respaldo/i)
+    fireEvent.change(input, { target: { files: [makeFile(validBackupJson())] } })
+
+    fireEvent.click(screen.getByRole('button', { name: /Importar respaldo/i }))
+
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('rechaza un archivo que no es JSON con un mensaje claro', async () => {
+    const backup = createBackupFake()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<BackupScreen backupService={backup} />)
+
+    const input = screen.getByLabelText(/Archivo de respaldo/i)
+    fireEvent.change(input, { target: { files: [makeFile('no es json')] } })
+
+    fireEvent.click(screen.getByRole('button', { name: /Importar respaldo/i }))
+
+    expect(await screen.findByText(/no es un respaldo válido/i)).toBeInTheDocument()
+  })
+})

@@ -1,89 +1,29 @@
 # Implementation Plan: Inventory Module
 
-**Branch**: `001-inventory-module` | **Date**: 2026-11-07 | **Spec**: [spec.md](./spec.md)
-
-**Input**: Feature specification from `./spec.md`
-
-**Note**: This template is filled in by the `/speckit.plan` command; its definition describes the execution workflow.
+**Branch**: `feat/agent-1-inventory` (`T-017`) | **Updated**: 2026-11-30 | **Spec**: [spec.md](./spec.md)
 
 ## Summary
+Módulo de inventario en `src/features/inventory/` sobre los contratos globales de `src/contracts/entities.ts`, `src/contracts/services.ts` y `src/contracts/storage.ts`, con persistencia en `StorageImpl` (Dexie v2) y pruebas co-ubicadas `*.test.ts(x)` en Vitest + Testing Library.
 
-The Inventory Module provides category and product management, batch‑level stock tracking with expiration dates, PEPS‑based stock decrementation, and configurable expiration alerts. The technical approach uses a TypeScript/React front‑end, Dexie/IndexedDB for offline persistence, Zod for schema validation, and Vitest for testing.
-
-## Technical Context
-
-**Language/Version**: TypeScript (compatible with React 19)
-
-**Primary Dependencies**: React 19, Vite, Tailwind CSS, Dexie, Zod, vite-plugin-pwa
-
-**Storage**: IndexedDB via Dexie (local‑only)
-
-**Testing**: Vitest + Testing Library
-
-**Target Platform**: Web browsers (desktop & mobile) as an installable PWA
-
-**Project Type**: Front‑end web application (no backend)
-
-**Performance Goals**: UI interactions ≤ 100 ms, data queries ≤ 200 ms, offline operation guaranteed
-
-**Constraints**: Must work offline, no external services, data stored locally, security by default (owner/seller roles)
-
-**Scale/Scope**: Up to ~5 000 products and 20 000 batches, suitable for a typical local liquor store
-
-## Constitution Check
-
-All core principles (I–VI) are satisfied:
-- Local‑First PWA (offline operation)
-- Local Data Persistence (IndexedDB/Dexie)
-- Deterministic Offline Caching (service worker)
-- Installable PWA (manifest)
-- Modular Architecture (feature modules)
-- Security by Default (role‑based permissions)
-
-No violations; gates pass.
-
-## Project Structure
-
-- **Contract updates**: `src/contracts/services.ts` will be minimally updated to add `userId` fields to `receiveLot` and `registerWaste`, introduce `adjustStock`, and change `listExpiringLots` to return a plain array (no `Result`).
-- **Action update**: a new action `register_waste` will be added to the `Action` enum and permission table.
-- **Task separation**: updating the contracts and permissions will be a small, isolated task before any implementation work.
-- **Testing note**: no empty `__tests__` directories will be created now; tests will be added together with the first domain rule implementation.
-
-## Project Structure
-
-### Documentation (this feature)
-
-```text
-specs/001-inventory-module/
-├── plan.md              # This file
-├── research.md          # Phase 0 output
-├── data-model.md        # Phase 1 output
-├── quickstart.md        # Phase 1 output
-├── contracts/           # Phase 1 output
-└── tasks.md             # Phase 2 output (not created by /speckit.plan)
-```
-
-### Source Code (repository root)
-
+## Structure (actual)
 ```text
 src/
 ├── contracts/
-│   └── inventory.ts        # Interface definitions for inventory entities
-├── features/
-│   ├── auth/
-│   ├── system/
-│   └── inventory/
-│       ├── domain/
-│       ├── ui/
-│       └── index.ts
-├── storage/
-│   └── dexie implementation
-├── shared/
-│   └── common UI components
+│   ├── common.ts
+│   ├── entities.ts          # Category, Product, Lot, StockMovement, WasteReason
+│   ├── services.ts          # InventoryService (incluye listLots, listMovements), Action ('register_waste', etc.)
+│   └── storage.ts           # Storage, Repositories
+├── features/inventory/
+│   ├── index.ts             # Puerta pública del módulo
+│   ├── fake.ts              # createInventoryFake() en memoria
+│   ├── domain/              # Reglas puras y servicios + *.test.ts co-ubicados
+│   └── ui/                  # Category*, Lot*, Product*, ExpirationAlerts, InventoryScreen + *.test.tsx co-ubicados
+└── storage/
+    └── storage.ts           # StorageImpl (Dexie v2)
 ```
 
-**Structure Decision**: Single‑project front‑end application using feature‑based modules under `src/features`. The inventory feature follows the established pattern of domain and UI separation.
-
-## Complexity Tracking
-
-> No complexity tracking required; all design decisions stem from existing project conventions and constitution.
+## Pending in T-017
+1. Unificar `InventoryServiceImpl` (catálogo + lotes + `listLots` + `listMovements`) y exportarlo en `src/features/inventory/index.ts`.
+2. Implementar `ProductList.tsx`, `ProductForm.tsx`, `ProductScreen.tsx` + pruebas (RF-INV-01, ocultando `costCents` al Vendedor).
+3. Implementar `ExpirationAlerts.tsx` + pruebas (RF-INV-04, solo Dueño).
+4. Implementar `InventoryScreen.tsx` con pestañas filtradas por permisos (`view_stock`, `manage_products`, `manage_categories`, `view_costs`) y conectar `LotScreen` a `listProducts()` + `listLots()`.

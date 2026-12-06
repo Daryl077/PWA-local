@@ -11,9 +11,12 @@ import type {
   Category,
   Lot,
   Product,
+  Purchase,
   Sale,
   Setting,
   StockMovement,
+  Supplier,
+  SupplierPayment,
   UserRecord,
 } from '../contracts/entities'
 import Dexie, { type Table } from 'dexie'
@@ -28,9 +31,13 @@ class AppDatabase extends Dexie {
   cashSessions!: Table<CashSession, unknown>
   cashExpenses!: Table<CashExpense, unknown>
   settings!: Table<Setting, unknown>
+  suppliers!: Table<Supplier, unknown>
+  purchases!: Table<Purchase, unknown>
+  supplierPayments!: Table<SupplierPayment, unknown>
 
   constructor() {
     super('licoreria-db')
+    // ⚠️ NUNCA edites version(1). Los datos de los dispositivos dependen de ella.
     this.version(1).stores({
       users: 'id',
       categories: 'id',
@@ -41,6 +48,12 @@ class AppDatabase extends Dexie {
       cashSessions: 'id',
       cashExpenses: 'id',
       settings: 'id',
+    })
+    // v2: tablas para módulo de compras y proveedores (RF-COM-01, RF-COM-03, RF-COM-07).
+    this.version(2).stores({
+      suppliers: 'id',
+      purchases: 'id',
+      supplierPayments: 'id',
     })
   }
 }
@@ -58,6 +71,10 @@ class DexieRepository<T extends { id: Id }> implements Repository<T> {
 
   async put(item: T): Promise<void> {
     await this.db.put(item)
+  }
+
+  async delete(id: Id): Promise<void> {
+    await this.db.delete(id)
   }
 }
 
@@ -86,6 +103,9 @@ export class StorageImpl implements Storage {
     cashSessions: new DexieRepository(this.db.cashSessions),
     cashExpenses: new DexieAppendOnlyRepository(this.db.cashExpenses),
     settings: new DexieRepository(this.db.settings),
+    suppliers: new DexieRepository(this.db.suppliers),
+    purchases: new DexieRepository(this.db.purchases),
+    supplierPayments: new DexieAppendOnlyRepository(this.db.supplierPayments),
   }
 
   async transaction<T>(work: (repos: Repositories) => Promise<T>): Promise<T> {
@@ -100,6 +120,9 @@ export class StorageImpl implements Storage {
       this.db.cashSessions,
       this.db.cashExpenses,
       this.db.settings,
+      this.db.suppliers,
+      this.db.purchases,
+      this.db.supplierPayments,
     ] as unknown as Table<{ id: Id }, unknown>[]
 
     return await this.db.transaction('rw', tables, async () => {

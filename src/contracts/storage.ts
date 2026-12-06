@@ -6,9 +6,12 @@ import type {
   Category,
   Lot,
   Product,
+  Purchase,
   Sale,
   Setting,
   StockMovement,
+  Supplier,
+  SupplierPayment,
   UserRecord,
 } from './entities'
 
@@ -19,6 +22,7 @@ export interface Repository<T extends { id: Id }> {
   get(id: Id): Promise<T | undefined>
   list(): Promise<T[]>
   put(item: T): Promise<void>
+  delete(id: Id): Promise<void>
 }
 
 /** Movimientos y ventas: solo se agregan, nunca se editan ni se borran. */
@@ -37,6 +41,9 @@ export type Repositories = {
   cashSessions: Repository<CashSession>
   cashExpenses: AppendOnlyRepository<CashExpense>
   settings: Repository<Setting>
+  suppliers: Repository<Supplier>
+  purchases: Repository<Purchase>
+  supplierPayments: AppendOnlyRepository<SupplierPayment>
 }
 
 export interface Storage {

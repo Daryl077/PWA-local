@@ -1,45 +1,27 @@
-import type { AppError, Result } from '../../contracts/common'
-import type { Lot, StockMovement } from '../../contracts/entities'
-import type { ExpiringLot, InventoryService, LotAllocation } from '../../contracts/services'
+import type { Id, IsoDateTime } from '../../contracts/common'
+import type { AuthService, InventoryService } from '../../contracts/services'
+import { InventoryServiceImpl } from './domain/inventory-service'
+import { MemoryStorage } from './testing/memory-storage'
 
-/** Error común mientras el fake solo cubre el contrato. */
-function featureNotReady(action: string): AppError {
+/** AuthService permisivo para el fake en memoria: el Dueño puede todo. */
+function createPermissiveAuth(): AuthService {
+  const user = { id: 'fake-user', name: 'Fake', role: 'owner' as const, active: true }
   return {
-    code: 'INVENTORY_FAKE_NOT_IMPLEMENTED',
-    what: `El inventario simulado todavía no puede ${action}.`,
-    why: 'Esta versión en memoria solo existe para probar los contratos entre módulos.',
-    how: 'Usa la implementación real cuando esté lista o amplía el fake en la tarea correspondiente.',
+    currentUser: () => user,
+    login: async () => ({ ok: true, value: user }),
+    logout: () => {},
+    lock: () => {},
+    can: () => true,
+    createSeller: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    setSellerActive: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    listSellers: async () => [],
   }
 }
 
-/**
- * Versión en memoria de InventoryService (T-004). No usa Dexie ni implementa
- * PEPS, stock, alertas, mermas ni ajustes reales; esas reglas llegan después.
- */
-export function createInventoryFake(): InventoryService {
-  return {
-    async getStock(): Promise<number> {
-      return 0
-    },
-
-    async allocateForSale(): Promise<Result<LotAllocation[]>> {
-      return { ok: false, error: featureNotReady('asignar lotes para una venta') }
-    },
-
-    async listExpiringLots(): Promise<ExpiringLot[]> {
-      return []
-    },
-
-    async registerWaste(): Promise<Result<StockMovement>> {
-      return { ok: false, error: featureNotReady('registrar una merma') }
-    },
-
-    async receiveLot(): Promise<Result<Lot>> {
-      return { ok: false, error: featureNotReady('recibir un lote') }
-    },
-
-    async adjustStock(): Promise<Result<StockMovement>> {
-      return { ok: false, error: featureNotReady('ajustar el stock') }
-    },
-  }
+/** Fake del contrato completo de inventario para las pruebas de otros módulos. */
+export function createInventoryFake(options?: {
+  now?: () => IsoDateTime
+  newId?: () => Id
+}): InventoryService {
+  return new InventoryServiceImpl(new MemoryStorage(), createPermissiveAuth(), options)
 }

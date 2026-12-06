@@ -1,32 +1,146 @@
-import type { ReactNode } from 'react'
+import { SellersScreen } from '../features/auth'
+import { CashScreen } from '../features/cash'
+import { InventoryScreen } from '../features/inventory'
+import { PurchasesScreen } from '../features/purchases'
+import { ReportsScreen } from '../features/reports'
+import { SalesScreen } from '../features/sales'
+import { BackupRoute } from './BackupRoute'
+import type { AppRoute, RouteContext } from './types'
 
-import type { UserInfo } from '../contracts/entities'
-import type { Action } from '../contracts/services'
+const missingServiceClasses =
+  'mx-auto max-w-lg rounded-lg bg-amber-50 p-4 text-sm text-amber-900'
 
-export type RouteContext = {
-  user: UserInfo
-  can: (action: Action) => boolean
+function missingServiceNotice(section: string) {
+  return (
+    <p role="alert" className={missingServiceClasses}>
+      No se pudo abrir {section}. Faltan servicios internos de la aplicación. Cierra sesión y
+      vuelve a entrar para intentarlo otra vez.
+    </p>
+  )
 }
 
-export type AppRoute = {
-  path: string
-  label: string
-  title: string
-  action: Action
-  group?: 'primary' | 'admin'
-  render?: (ctx: RouteContext) => ReactNode
+function resolveAuth(ctx: RouteContext) {
+  return ctx.auth ?? ctx.services?.auth
+}
+
+function resolveToday(ctx: RouteContext) {
+  return ctx.today ?? ctx.services?.today
 }
 
 /**
- * Tabla de rutas de la aplicación.
- * Para agregar una nueva pantalla marcadora, basta una sola línea.
+ * Tabla de rutas de la aplicación (T-024).
+ * Cada ruta declara el permiso que la muestra y la pantalla real que la atiende.
  */
-export const routes: readonly AppRoute[] = [
-  { path: '#/vender', label: 'Vender', title: 'Punto de venta', action: 'sell', group: 'primary' },
-  { path: '#/inventario', label: 'Inventario', title: 'Inventario', action: 'view_stock', group: 'primary' },
-  { path: '#/caja', label: 'Caja', title: 'Caja', action: 'open_own_cash', group: 'primary' },
-  { path: '#/compras', label: 'Compras', title: 'Compras', action: 'receive_lot', group: 'admin' },
-  { path: '#/reportes', label: 'Reportes', title: 'Reportes', action: 'view_reports', group: 'admin' },
-  { path: '#/vendedores', label: 'Vendedores', title: 'Vendedores', action: 'manage_sellers', group: 'admin' },
-  { path: '#/respaldo', label: 'Respaldo', title: 'Respaldo', action: 'make_backup', group: 'admin' },
+export const defaultRoutes: readonly AppRoute[] = [
+  {
+    path: '#/vender',
+    label: 'Vender',
+    title: 'Punto de venta',
+    action: 'sell',
+    group: 'primary',
+    render: (ctx) => {
+      const today = resolveToday(ctx)
+      if (!ctx.services || !today) return missingServiceNotice('Vender')
+
+      return (
+        <SalesScreen
+          inventoryService={ctx.services.inventory}
+          salesService={ctx.services.sales}
+          cashService={ctx.services.cash}
+          sellerId={ctx.user.id}
+          today={today}
+        />
+      )
+    },
+  },
+  {
+    path: '#/caja',
+    label: 'Caja',
+    title: 'Caja',
+    action: 'open_own_cash',
+    group: 'primary',
+    render: (ctx) => {
+      const auth = ctx.auth ?? { currentUser: () => ctx.user, can: ctx.can }
+      if (!ctx.services?.cash) return missingServiceNotice('Caja')
+
+      return <CashScreen cashService={ctx.services.cash} auth={auth} />
+    },
+  },
+  {
+    path: '#/inventario',
+    label: 'Inventario',
+    title: 'Inventario',
+    action: 'view_stock',
+    group: 'primary',
+    render: (ctx) => {
+      const auth = resolveAuth(ctx)
+      const today = resolveToday(ctx)
+      if (!ctx.services?.inventory || !auth || !today) return missingServiceNotice('Inventario')
+
+      return (
+        <InventoryScreen inventoryService={ctx.services.inventory} auth={auth} today={today} />
+      )
+    },
+  },
+  {
+    path: '#/compras',
+    label: 'Compras',
+    title: 'Compras',
+    action: 'manage_purchases',
+    group: 'admin',
+    render: (ctx) => {
+      const auth = resolveAuth(ctx)
+      const today = resolveToday(ctx)
+      if (!ctx.services?.purchases || !ctx.services.inventory || !auth || !today) {
+        return missingServiceNotice('Compras')
+      }
+
+      return (
+        <PurchasesScreen
+          purchasesService={ctx.services.purchases}
+          inventoryService={ctx.services.inventory}
+          auth={auth}
+          today={today}
+        />
+      )
+    },
+  },
+  {
+    path: '#/reportes',
+    label: 'Reportes',
+    title: 'Reportes',
+    action: 'view_reports',
+    group: 'admin',
+    render: (ctx) => {
+      const auth = resolveAuth(ctx)
+      const today = resolveToday(ctx)
+      if (!ctx.services?.reports || !auth || !today) return missingServiceNotice('Reportes')
+
+      return <ReportsScreen auth={auth} reports={ctx.services.reports} today={today} />
+    },
+  },
+  {
+    path: '#/vendedores',
+    label: 'Vendedores',
+    title: 'Vendedores',
+    action: 'manage_sellers',
+    group: 'admin',
+    render: (ctx) => {
+      const auth = resolveAuth(ctx)
+      if (!auth) return missingServiceNotice('Vendedores')
+
+      return <SellersScreen auth={auth} />
+    },
+  },
+  {
+    path: '#/respaldo',
+    label: 'Respaldo',
+    title: 'Respaldo',
+    action: 'make_backup',
+    group: 'admin',
+    render: (ctx) => <BackupRoute {...ctx} />,
+  },
 ] as const
+
+/** Alias conservado para no romper imports existentes. */
+export const routes = defaultRoutes
