@@ -58,13 +58,13 @@ export function PaymentModal({
             </label>
             <input
               id={amountId}
-              type="number"
-              step="0.5"
-              min="0.5"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
               required
               value={amountBs}
               onChange={(e) => onAmountChange(e.target.value)}
-              placeholder={`Máximo ${(credit.balanceCents / 100).toFixed(2)}`}
+              placeholder={`Máximo ${formatBs(credit.balanceCents)}`}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-stone-900 focus:outline-none"
               data-testid="input-payment-amount"
             />

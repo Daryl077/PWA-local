@@ -10,7 +10,7 @@ import {
 } from '../domain/credit-alerts'
 import { CreditKpiCards } from './CreditKpiCards'
 import { CreditsTab } from './CreditsTab'
-import { formatBs } from './format'
+import { formatBs, parseBsToCents } from './format'
 import { PaymentModal } from './PaymentModal'
 import {
   PurchaseModal,
@@ -74,8 +74,8 @@ function parsePurchaseLines(lines: NewPurchaseLineState[]): {
   let index = 0
   for (const l of lines) {
     index += 1
-    const costFloat = Number.parseFloat(l.unitCostBs)
-    if (Number.isNaN(costFloat) || costFloat < 0) {
+    const unitCostCents = parseBsToCents(l.unitCostBs)
+    if (unitCostCents === null) {
       return { error: `El costo en la fila ${index} no es válido.`, parsedLines: [] }
     }
     if (l.quantity <= 0) {
@@ -88,7 +88,7 @@ function parsePurchaseLines(lines: NewPurchaseLineState[]): {
       productId: l.productId,
       quantity: l.quantity,
       expiryDate: l.expiryDate,
-      unitCostCents: Math.round(costFloat * 100),
+      unitCostCents,
       acceptExpired: l.acceptExpired,
     })
   }
@@ -126,12 +126,12 @@ function validatePurchaseSubmission(form: PurchaseFormState): {
     return { error: 'La fecha de vencimiento es obligatoria para compras a crédito.', parsedLines: [] }
   }
 
-  const initialFloat = Number.parseFloat(form.initialPaidBs || '0')
-  if (Number.isNaN(initialFloat) || initialFloat < 0) {
+  const initialPaidCents = parseBsToCents(form.initialPaidBs || '0')
+  if (initialPaidCents === null) {
     return { error: 'El abono inicial no es válido.', parsedLines: [] }
   }
 
-  return { error: null, initialPaidCents: Math.round(initialFloat * 100), parsedLines }
+  return { error: null, initialPaidCents, parsedLines }
 }
 
 function PurchasesTabBar({
@@ -413,7 +413,7 @@ export function PurchasesScreen({
   onBack,
 }: PurchasesScreenProps) {
   const today = initialToday ?? todayInLaPaz()
-  const canManage = auth ? auth.can('manage_purchases') : true
+  const canManage = Boolean(auth?.can('manage_purchases'))
   const currentUserId = auth?.currentUser()?.id ?? 'default-user'
 
   const [activeTab, setActiveTab] = useState<Tab>('purchases')
@@ -585,8 +585,9 @@ export function PurchasesScreen({
   }
 
   const purchaseTotalCents = purchaseForm.lines.reduce((sum, line) => {
-    const parsedCost = Math.round(Number.parseFloat(line.unitCostBs || '0') * 100)
-    return sum + (line.quantity > 0 ? line.quantity * parsedCost : 0)
+    const unitCostCents = parseBsToCents(line.unitCostBs)
+    if (unitCostCents === null || line.quantity <= 0) return sum
+    return sum + line.quantity * unitCostCents
   }, 0)
 
   async function handleSavePurchase(e: React.FormEvent) {
@@ -625,13 +626,12 @@ export function PurchasesScreen({
     setFormError(null)
     if (!selectedCreditForPayment) return
 
-    const amountFloat = Number.parseFloat(paymentAmountBs)
-    if (Number.isNaN(amountFloat) || amountFloat <= 0) {
+    const amountCents = parseBsToCents(paymentAmountBs)
+    if (amountCents === null || amountCents <= 0) {
       setFormError('Ingresa un monto válido mayor a Bs 0.')
       return
     }
 
-    const amountCents = Math.round(amountFloat * 100)
     if (amountCents > selectedCreditForPayment.balanceCents) {
       setFormError(
         `El monto supera el saldo pendiente de ${formatBs(selectedCreditForPayment.balanceCents)}.`,

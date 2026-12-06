@@ -298,4 +298,125 @@ describe('PurchasesScreen (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
     expect(screen.getByText('Deuda Total a Proveedores')).toBeInTheDocument()
     expect(screen.getByTestId('kpi-total-debt')).toHaveTextContent('Bs 500,00')
   })
+
+  it('acepta montos con coma y centavos exactos en la compra (ej. 10,50 y 12,25)', async () => {
+    const ownerAuth = createAuth(OWNER, ['manage_purchases'])
+
+    await fakeService.createSupplier({
+      name: 'CBN',
+      phone: '70000000',
+      orderChannel: 'WhatsApp',
+    })
+
+    render(
+      <PurchasesScreen
+        purchasesService={fakeService}
+        inventoryService={fakeInventory}
+        auth={ownerAuth}
+        today="2026-11-30"
+        products={products}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByTestId('btn-new-purchase'))
+    fireEvent.change(screen.getByTestId('input-line-qty-0'), { target: { value: '2' } })
+    fireEvent.change(screen.getByTestId('input-line-cost-0'), { target: { value: '10,50' } })
+    fireEvent.change(screen.getByTestId('input-line-expiry-0'), { target: { value: '2027-04-10' } })
+
+    fireEvent.click(screen.getByTestId('btn-add-line'))
+    fireEvent.change(screen.getByTestId('input-line-qty-1'), { target: { value: '1' } })
+    fireEvent.change(screen.getByTestId('input-line-cost-1'), { target: { value: '12,25' } })
+    fireEvent.change(screen.getByTestId('input-line-expiry-1'), { target: { value: '2027-05-01' } })
+
+    // 2 x Bs 10,50 + 1 x Bs 12,25 = Bs 33,25
+    expect(screen.getByTestId('purchase-total-display')).toHaveTextContent('Bs 33,25')
+
+    fireEvent.click(screen.getByTestId('btn-submit-purchase'))
+
+    await waitFor(() => {
+      expect(screen.getByText('Bs 33,25')).toBeInTheDocument()
+    })
+
+    const firstProduct = products[0]
+    if (!firstProduct) throw new Error('No product')
+    expect(await fakeInventory.getStock(firstProduct.id, '2026-11-30')).toBe(3)
+  })
+
+  it('permite abonos con centavos exactos que no son múltiplos de 0,50 (ej. 12,25)', async () => {
+    const ownerAuth = createAuth(OWNER, ['manage_purchases'])
+
+    const sup = await fakeService.createSupplier({
+      name: 'Distribuidora del Sur',
+      phone: '71112233',
+      orderChannel: 'WhatsApp',
+    })
+    if (!sup.ok) throw new Error('Failed to create supplier')
+
+    const firstProduct = products[0]
+    if (!firstProduct) throw new Error('No product')
+
+    const pRes = await fakeService.registerPurchase({
+      supplierId: sup.value.id,
+      paymentTerm: 'credit',
+      dueDate: '2026-12-15',
+      initialPaidCents: 0,
+      lines: [
+        {
+          productId: firstProduct.id,
+          quantity: 10,
+          expiryDate: '2027-08-01',
+          unitCostCents: 1000,
+        },
+      ],
+      userId: 'owner-1',
+    })
+    if (!pRes.ok) throw new Error(`Failed to register purchase: ${pRes.error.what}`)
+
+    render(
+      <PurchasesScreen
+        purchasesService={fakeService}
+        inventoryService={fakeInventory}
+        auth={ownerAuth}
+        today="2026-11-30"
+        products={products}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByTestId('tab-credits'))
+    expect(screen.getByText('Saldo: Bs 100,00')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('+ Registrar Abono'))
+    fireEvent.change(screen.getByTestId('input-payment-amount'), {
+      target: { value: '12,25' },
+    })
+    fireEvent.click(screen.getByTestId('btn-submit-payment'))
+
+    await waitFor(() => {
+      expect(screen.getByText('Saldo: Bs 87,75')).toBeInTheDocument()
+    })
+    expect(screen.getByText('+Bs 12,25')).toBeInTheDocument()
+    expect(screen.getByTestId('kpi-total-debt')).toHaveTextContent('Bs 87,75')
+  })
+
+  it('muestra acceso denegado cuando no se recibe auth', async () => {
+    render(
+      <PurchasesScreen
+        purchasesService={fakeService}
+        inventoryService={fakeInventory}
+        today="2026-11-30"
+        products={products}
+      />,
+    )
+
+    expect(screen.getByTestId('unauthorized-view')).toBeInTheDocument()
+    expect(screen.queryByTestId('purchases-screen')).not.toBeInTheDocument()
+  })
 })

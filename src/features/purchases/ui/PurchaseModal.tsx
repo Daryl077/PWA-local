@@ -102,9 +102,9 @@ function PurchaseLineRow({
         </label>
         <input
           id={`line-cost-${index}`}
-          type="number"
-          step="0.1"
-          min="0"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
           required
           value={line.unitCostBs}
           onChange={(e) => onUpdate({ unitCostBs: e.target.value })}
@@ -250,9 +250,9 @@ export function PurchaseModal({
                 </label>
                 <input
                   id={initialPaidId}
-                  type="number"
-                  step="0.5"
-                  min="0"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
                   value={form.initialPaidBs}
                   onChange={(e) => onChange({ ...form, initialPaidBs: e.target.value })}
                   className="mt-1 min-h-[44px] w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm text-stone-900"

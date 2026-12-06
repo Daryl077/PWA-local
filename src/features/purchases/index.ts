@@ -14,7 +14,7 @@ export {
   type PurchasesServiceOptions,
 } from './domain/purchases-service'
 export { createPurchasesFake, type PurchasesFakeOptions } from './fake'
-export { formatBs } from './ui/format'
+export { formatBs, parseBsToCents } from './ui/format'
 export {
   PurchasesScreen,
   type PurchasesScreenProps,
