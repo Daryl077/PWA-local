@@ -101,6 +101,8 @@ interface AuthService {
 }
 
 type LotAllocation = { lotId: Id; quantity: number; unitCostCents: Cents };
+type ProductView = Omit<Product, 'costCents'> & { costCents: Cents | null };
+type LotView = Omit<Lot, 'unitCostCents'> & { unitCostCents: Cents | null };
 // El costo unitario es null cuando quien consulta es Vendedor.
 type ExpiringLot = {
   lotId: Id; productId: Id; productName: string;
@@ -110,6 +112,7 @@ type ExpiringLot = {
 interface InventoryService {
   getStock(productId: Id, today: IsoDate): Promise<number>;
   allocateForSale(productId: Id, quantity: number, today: IsoDate): Promise<Result<LotAllocation[]>>;
+  /** @deprecated El permiso se determina con AuthService; viewerRole se ignora. */
   listExpiringLots(today: IsoDate, viewerRole: Role): Promise<ExpiringLot[]>;
 
   listCategories(): Promise<Category[]>;
@@ -118,8 +121,8 @@ interface InventoryService {
   // Solo si la categoría no tiene productos asociados.
   deleteCategory(id: Id): Promise<Result<void>>;
 
-  listProducts(): Promise<Product[]>;
-  listLots(productId?: Id): Promise<Lot[]>;
+  listProducts(): Promise<ProductView[]>;
+  listLots(productId?: Id): Promise<LotView[]>;
   listMovements(filter?: { productId?: Id; from?: IsoDateTime; to?: IsoDateTime }): Promise<StockMovement[]>;
   createProduct(input: {
     name: string; categoryId: Id; priceCents: Cents; costCents: Cents;

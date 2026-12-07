@@ -46,6 +46,8 @@ export interface AuthService {
 }
 
 export type LotAllocation = { lotId: Id; quantity: number; unitCostCents: Cents }
+export type ProductView = Omit<Product, 'costCents'> & { costCents: Cents | null }
+export type LotView = Omit<Lot, 'unitCostCents'> & { unitCostCents: Cents | null }
 
 /**
  * Alerta de vencimiento. El costo unitario es `null` cuando quien consulta es
@@ -63,7 +65,11 @@ export type ExpiringLot = {
 export interface InventoryService {
   getStock(productId: Id, today: IsoDate): Promise<number>
   allocateForSale(productId: Id, quantity: number, today: IsoDate): Promise<Result<LotAllocation[]>>
-  listExpiringLots(today: IsoDate, viewerRole: Role): Promise<ExpiringLot[]>
+  listExpiringLots(
+    today: IsoDate,
+    /** @deprecated El permiso se determina con AuthService y este valor se ignora. */
+    viewerRole: Role,
+  ): Promise<ExpiringLot[]>
 
   listCategories(): Promise<Category[]>
   createCategory(input: { name: string; expiryAlertDays: number }): Promise<Result<Category>>
@@ -75,8 +81,8 @@ export interface InventoryService {
   /** Solo si la categoría no tiene productos asociados. */
   deleteCategory(id: Id): Promise<Result<void>>
 
-  listProducts(): Promise<Product[]>
-  listLots(productId?: Id): Promise<Lot[]>
+  listProducts(): Promise<ProductView[]>
+  listLots(productId?: Id): Promise<LotView[]>
   listMovements(filter?: {
     productId?: Id
     from?: IsoDateTime
