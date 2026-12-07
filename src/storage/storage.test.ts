@@ -17,6 +17,8 @@ describe('StorageImpl (Integration)', () => {
     await storage.db.suppliers.clear()
     await storage.db.purchases.clear()
     await storage.db.supplierPayments.clear()
+    await storage.db.customers.clear()
+    await storage.db.customerPayments.clear()
     await storage.db.users.clear()
     await storage.db.stockMovements.clear()
     await storage.db.sales.clear()
@@ -199,7 +201,7 @@ describe('StorageImpl (Integration)', () => {
       expect(purchase).toBeDefined()
     })
 
-    it('datos de v1 sobreviven al abrir con v2', async () => {
+    it('datos de v1 sobreviven al abrir con v3', async () => {
       // Cerramos y borramos para simular una BD creada originalmente con v1
       storage.db.close()
       await Dexie.delete('licoreria-db')
@@ -227,10 +229,10 @@ describe('StorageImpl (Integration)', () => {
       await v1Db.table('settings').put(setting)
       v1Db.close()
 
-      // Abrimos la base existente usando StorageImpl (v2)
+      // Abrimos la base existente usando StorageImpl (v3)
       const storage2 = new StorageImpl()
       await storage2.db.open()
-      expect(storage2.db.verno).toBe(2)
+      expect(storage2.db.verno).toBe(3)
 
       // Los datos de v1 siguen ahí
       const cat = await storage2.repositories.categories.get(categoryId)
@@ -239,11 +241,65 @@ describe('StorageImpl (Integration)', () => {
       const set = await storage2.repositories.settings.get(settingId)
       expect(set).toEqual(setting)
 
-      // Las tablas v2 están disponibles y vacías
+      // Las tablas v2 y v3 están disponibles y vacías
       const suppliers = await storage2.repositories.suppliers.list()
       expect(suppliers).toEqual([])
 
       storage2.db.close()
+    })
+
+    it('datos de v2 sobreviven al migrar a v3 y aparecen las tablas de clientes', async () => {
+      storage.db.close()
+      await Dexie.delete('licoreria-db')
+
+      const v2Db = new Dexie('licoreria-db')
+      v2Db.version(1).stores({
+        users: 'id', categories: 'id', products: 'id', lots: 'id',
+        stockMovements: 'id', sales: 'id', cashSessions: 'id', cashExpenses: 'id', settings: 'id',
+      })
+      v2Db.version(2).stores({ suppliers: 'id', purchases: 'id', supplierPayments: 'id' })
+      await v2Db.open()
+
+      const supplier = {
+        id: 'supplier-v2', name: 'Proveedor de v2', phone: '', orderChannel: '', notes: '', active: true,
+      }
+      const sale = {
+        id: 'sale-v2', cashSessionId: 'session-v2', sellerId: 'seller-v2', lines: [], totalCents: 0,
+        payment: { type: 'cash', receivedCents: 0, changeCents: 0 },
+        createdAt: '2026-12-07T10:00:00.000Z',
+      }
+      await v2Db.table('suppliers').put(supplier)
+      await v2Db.table('sales').put(sale)
+      v2Db.close()
+
+      const migratedStorage = new StorageImpl()
+      await migratedStorage.db.open()
+
+      expect(migratedStorage.db.verno).toBe(3)
+      await expect(migratedStorage.repositories.suppliers.get(supplier.id)).resolves.toEqual(supplier)
+      await expect(migratedStorage.repositories.sales.list()).resolves.toEqual([sale])
+      await expect(migratedStorage.repositories.customers.list()).resolves.toEqual([])
+      await expect(migratedStorage.repositories.customerPayments.list()).resolves.toEqual([])
+
+      migratedStorage.db.close()
+    })
+
+    it('incluye las tablas de clientes y abonos en transacciones atómicas', async () => {
+      const customer = {
+        id: 'customer-tx', name: 'Cliente', phone: '', creditLimitCents: 10000, creditDays: 15, active: true,
+      }
+      const payment = {
+        id: 'customer-payment-tx', customerId: customer.id, amountCents: 1000,
+        method: 'cash' as const, paidAt: '2026-12-07T10:00:00.000Z', userId: 'seller-tx',
+      }
+
+      await storage.transaction(async (repos) => {
+        await repos.customers.put(customer)
+        await repos.customerPayments.add(payment)
+      })
+
+      await expect(storage.repositories.customers.get(customer.id)).resolves.toEqual(customer)
+      await expect(storage.repositories.customerPayments.list()).resolves.toEqual([payment])
     })
   })
 
@@ -351,6 +407,24 @@ describe('StorageImpl (Integration)', () => {
         note: 'Abono parcial',
         userId: seller.id,
         paidAt: '2026-11-30T12:00:00.000Z',
+      })
+      const customer = {
+        id: crypto.randomUUID(),
+        name: 'Cliente de prueba',
+        phone: '70000000',
+        creditLimitCents: 50000,
+        creditDays: 15,
+        active: true,
+      }
+      await storage.repositories.customers.put(customer)
+      await storage.repositories.customerPayments.add({
+        id: crypto.randomUUID(),
+        customerId: customer.id,
+        saleId: sale.id,
+        amountCents: 2500,
+        method: 'cash',
+        paidAt: '2026-11-30T12:20:00.000Z',
+        userId: seller.id,
       })
     }
 

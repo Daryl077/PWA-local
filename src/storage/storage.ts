@@ -10,6 +10,8 @@ import type {
   CashExpense,
   CashSession,
   Category,
+  Customer,
+  CustomerPayment,
   Lot,
   Product,
   Purchase,
@@ -35,6 +37,8 @@ class AppDatabase extends Dexie {
   suppliers!: Table<Supplier, unknown>
   purchases!: Table<Purchase, unknown>
   supplierPayments!: Table<SupplierPayment, unknown>
+  customers!: Table<Customer, unknown>
+  customerPayments!: Table<CustomerPayment, unknown>
 
   constructor() {
     super('licoreria-db')
@@ -56,6 +60,8 @@ class AppDatabase extends Dexie {
       purchases: 'id',
       supplierPayments: 'id',
     })
+    // v3: clientes y abonos inmutables de cuentas por cobrar (RF-RPT-03).
+    this.version(3).stores({ customers: 'id', customerPayments: 'id' })
   }
 }
 
@@ -107,6 +113,8 @@ export class StorageImpl implements Storage {
     suppliers: new DexieRepository(this.db.suppliers),
     purchases: new DexieRepository(this.db.purchases),
     supplierPayments: new DexieAppendOnlyRepository(this.db.supplierPayments),
+    customers: new DexieRepository(this.db.customers),
+    customerPayments: new DexieAppendOnlyRepository(this.db.customerPayments),
   }
 
   async transaction<T>(work: (repos: Repositories) => Promise<T>): Promise<T> {
@@ -129,6 +137,8 @@ export class StorageImpl implements Storage {
       suppliers: await this.db.suppliers.toArray(),
       purchases: await this.db.purchases.toArray(),
       supplierPayments: await this.db.supplierPayments.toArray(),
+      customers: await this.db.customers.toArray(),
+      customerPayments: await this.db.customerPayments.toArray(),
     }))
   }
 
@@ -150,6 +160,8 @@ export class StorageImpl implements Storage {
       await this.db.suppliers.bulkAdd(snapshot.suppliers)
       await this.db.purchases.bulkAdd(snapshot.purchases)
       await this.db.supplierPayments.bulkAdd(snapshot.supplierPayments)
+      await this.db.customers.bulkAdd(snapshot.customers)
+      await this.db.customerPayments.bulkAdd(snapshot.customerPayments)
     })
   }
 
@@ -168,6 +180,8 @@ export class StorageImpl implements Storage {
       this.db.suppliers,
       this.db.purchases,
       this.db.supplierPayments,
+      this.db.customers,
+      this.db.customerPayments,
     ] as unknown as Table<{ id: Id }, unknown>[]
   }
 }
