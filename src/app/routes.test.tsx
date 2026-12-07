@@ -31,6 +31,13 @@ const expectedRoutes = [
     group: 'primary',
   },
   {
+    path: '#/clientes',
+    label: 'Clientes',
+    title: 'Clientes',
+    action: 'manage_purchases',
+    group: 'admin',
+  },
+  {
     path: '#/compras',
     label: 'Compras',
     title: 'Compras',
@@ -107,8 +114,8 @@ function createContext(role: Role): RouteContext {
 }
 
 describe('tabla de rutas (T-024)', () => {
-  it('define las 7 rutas reales con su permiso y grupo', () => {
-    expect(defaultRoutes).toHaveLength(7)
+  it('define las 8 rutas reales con su permiso y grupo', () => {
+    expect(defaultRoutes).toHaveLength(8)
     expect(
       defaultRoutes.map(({ path, label, title, action, group }) => ({
         path,
@@ -121,7 +128,7 @@ describe('tabla de rutas (T-024)', () => {
     expect(defaultRoutes.every((route) => typeof route.render === 'function')).toBe(true)
   })
 
-  it('muestra las 7 rutas al Dueño y solo 3 al Vendedor (RF-SEG-02)', () => {
+  it('muestra las 8 rutas al Dueño y solo 3 al Vendedor (RF-SEG-02)', () => {
     const ownerPaths = defaultRoutes
       .filter((route) => roleCan('owner', route.action))
       .map((route) => route.path)

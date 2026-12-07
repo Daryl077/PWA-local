@@ -3,7 +3,7 @@ import { CashScreen } from '../features/cash'
 import { InventoryScreen } from '../features/inventory'
 import { PurchasesScreen } from '../features/purchases'
 import { ReportsScreen } from '../features/reports'
-import { SalesScreen } from '../features/sales'
+import { CustomersScreen, SalesScreen } from '../features/sales'
 import { BackupRoute } from './BackupRoute'
 import type { AppRoute, RouteContext } from './types'
 
@@ -45,6 +45,7 @@ export const defaultRoutes: readonly AppRoute[] = [
         <SalesScreen
           inventoryService={ctx.services.inventory}
           salesService={ctx.services.sales}
+          customersService={ctx.services.customers}
           cashService={ctx.services.cash}
           sellerId={ctx.user.id}
         />
@@ -78,6 +79,19 @@ export const defaultRoutes: readonly AppRoute[] = [
       return (
         <InventoryScreen inventoryService={ctx.services.inventory} auth={auth} today={today} />
       )
+    },
+  },
+  {
+    path: '#/clientes',
+    label: 'Clientes',
+    title: 'Clientes',
+    action: 'manage_purchases',
+    group: 'admin',
+    render: (ctx) => {
+      const auth = resolveAuth(ctx)
+      if (!ctx.services?.customers || !auth) return missingServiceNotice('Clientes')
+
+      return <CustomersScreen auth={auth} customers={ctx.services.customers} />
     },
   },
   {

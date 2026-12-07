@@ -11,6 +11,7 @@
 ## Hecho en este checkpoint
 - P6-10 (micro-paso 1): `CustomersScreen` permite al Dueño crear/editar y activar/desactivar clientes, consultar saldos y registrar abonos en efectivo o QR confirmado. El test cubre rol, alta/edición/estado y abono completo hasta saldo Bs 0,00. Exportada por `features/sales/index.ts`.
 - P6-10 (micro-paso 2): POS incluye pago Crédito, selector de clientes activos y crédito disponible; el cobro se deshabilita sin cliente o si el saldo no cubre el ticket. La prueba registra una venta a crédito con disponible suficiente.
+- P6-10 (micro-paso 3): `AppServices` construye `CustomersServiceImpl` sobre el Storage compartido; la ruta `#/vender` inyecta el servicio, y `#/clientes` usa `manage_purchases`, por lo que el Vendedor no la recibe.
 - P6-08: contrato C-9 en `a787616` (`Customer`, pago `credit`, `CustomerPayment` append-only, `CustomersService`, repositorios/snapshot y campos nuevos del resumen de caja).
 - P6-08: `eab3ceb` deja opcional `creditDays` al crear un cliente; el servicio aplica los 15 días predeterminados de R-12.
 - P6-08: `3638f00` implementa `CustomersServiceImpl` con permisos en dominio, vista reducida para POS, saldo calculado y alta/edición; 5 pruebas focalizadas.
@@ -39,7 +40,7 @@
 - Los registros temporales de prueba del navegador siguen pendientes de limpieza al final: cuenta de Vendedor, categoría y producto inventados (precio Bs 100, costo Bs 40); no hay lote ni venta. No registrar credenciales aquí.
 
 ## En progreso
-- P6-09 quedó cerrada y marcada `[x]`. P6-10 está en curso: Clientes y componente POS listos; falta cablear servicios/rutas, agregar el reporte de cuentas por cobrar y verificar el flujo/rol integrado.
+- P6-09 quedó cerrada y marcada `[x]`. P6-10 está en curso: Clientes, POS y shell conectados; falta el tab de cuentas por cobrar en Reportes y verificar el flujo/rol integrado.
 
 ## Bloqueos / observaciones
 - La suite completa requiere permiso ampliado en este entorno: las pruebas CLI de `context-pack` usan `spawnSync` y el sandbox responde `EPERM`.
@@ -66,7 +67,7 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Conectar `CustomersServiceImpl` a `AppServices`; incluirlo en la ruta `#/vender` y crear `#/clientes` protegida para el Dueño. Ajustar las pruebas de composición/rutas. Luego agregar el tab de cuentas por cobrar en Reportes.
+1. Agregar al tab Reportes `getReceivables(today)` para el Dueño, mostrando saldos por cliente y buckets 0–30/31–60/61–90/+90 días. Cubrir UI y acceso por rol; completar la prueba de venta a crédito → abono → saldo Bs 0,00.
 
 ## Decisiones y supuestos
 - P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
@@ -77,6 +78,7 @@
 ## Última verificación
 - P6-10 Clientes (micro-paso 1) ✅ 2026-12-07: `customers-screen.test.tsx` + `customers-service.test.ts` 11/11; lint, typecheck y `git diff --check` verdes. El primer typecheck con el test rojo falló solo por el componente aún inexistente, como se esperaba en TDD.
 - P6-10 POS (micro-paso 2) ✅ 2026-12-07: `sales-screen.test.tsx` incluye prueba de venta a crédito con cliente y disponible; VR conjunta temporal ventas/rutas/composición 29/29, lint, typecheck y `git diff --check` verdes.
+- P6-10 shell (micro-paso 3) ✅ 2026-12-07: rutas, composición y POS 29/29; lint, typecheck y `git diff --check` verdes. La ruta `#/clientes` aparece al Dueño y queda fuera de las rutas del Vendedor.
 - Relevo: criterio P6-09 reejecutado en `customers-service.test.ts` + `reports-service.test.ts`, 24/24; lint verde. Typecheck inicial se bloqueó por el import TDD todavía rojo de P6-10 y quedó verde tras implementar el componente.
 - P6-09 ✅ 2026-12-07: VR focal 43/43 en 4 suites; suite completa 525/525 en 53 archivos; lint, typecheck y build verdes. Cubre pago mayor al saldo, permisos, caja/QR, centavos exactos y los cuatro rangos de antigüedad. Build conserva el aviso de chunk JS >500 kB.
 - P6-08 ✅ 2026-12-07: cumplimiento del “Listo cuando” verificado; 7 suites focalizadas 89/89, suite completa 518/518 en 53 archivos, lint, typecheck y build verdes. Incluye crédito dentro/fuera del límite, idempotencia, resumen de efectivo/abonos, backup v2 y migración/snapshot Dexie v3. Build conserva el aviso de chunk JS >500 kB.
