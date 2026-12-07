@@ -1,10 +1,10 @@
 # MEMORY.md
 
 ## Estado actual
-- **Plan de corrección:** F1 completada (P1-08); 10 tareas de 31 marcadas hechas. Siguiente: P2-01 (permisos y validaciones de ventas).
+- **Plan de corrección:** F1 completada; P2-01 hecho, F2 en progreso (11 tareas de 31). Siguiente: P2-02 (costos ocultos al Vendedor).
 - **Base:** lint, typecheck, suite completa y build pasan. Node >=22.12.0; React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5.
 - **Storage:** Dexie v2 (`version(1)` intacta; v2 agrega `suppliers`, `purchases`, `supplierPayments`).
-- **Módulos:** auth de referencia; compras/proveedores/crédito listos y compra atómica; inventory, sales, cash, backup, reports y system tienen tareas pendientes indicadas en `docs/TAREAS.md`.
+- **Módulos:** auth de referencia; compras/proveedores/crédito listas y atómicas; ventas validan permiso, identidad, producto activo, líneas fusionadas y límite 10.000. Otros pendientes en `docs/TAREAS.md`.
 - **Integrador:** daryl, rama `plan/correccion-total`.
 
 ## Decisiones tomadas

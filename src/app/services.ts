@@ -23,7 +23,7 @@ export function createAppServices(storage: Storage, auth: AuthService): AppServi
     auth,
     inventory,
     cash,
-    sales: new SalesServiceImpl(storage, inventory, cash),
+    sales: new SalesServiceImpl(storage, inventory, cash, auth),
     backup: new BackupServiceImpl(storage, auth),
     reports: new ReportsServiceImpl({ storage, auth }),
     purchases: new PurchasesServiceImpl(storage, auth, inventory),

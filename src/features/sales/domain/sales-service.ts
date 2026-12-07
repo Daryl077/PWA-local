@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { AppError, Cents, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
 import type { Payment, Sale, SaleLine, StockMovement } from '../../../contracts/entities'
 import type {
+  AuthService,
   CashService,
   InventoryService,
   NewSale,
@@ -20,6 +21,7 @@ export type SalesServiceOptions = {
 /** Partes del contrato que necesita una venta: lotes PEPS y la caja del turno. */
 export type SalesServiceInventory = Pick<InventoryService, 'allocateForSale'>
 export type SalesServiceCash = Pick<CashService, 'getOpenSession'>
+const MAX_LINE_QUANTITY = 10_000
 
 const nonEmptyId = z.string().trim().min(1, 'El identificador no puede estar vacío.')
 
@@ -28,7 +30,8 @@ const saleLineSchema = z.object({
   quantity: z
     .number()
     .int('La cantidad debe ser un entero.')
-    .positive('La cantidad debe ser mayor que cero.'),
+    .positive('La cantidad debe ser mayor que cero.')
+    .max(MAX_LINE_QUANTITY, 'La cantidad por línea no puede superar 10.000 unidades.'),
 })
 
 const paymentSchema = z.discriminatedUnion('type', [
@@ -65,6 +68,7 @@ export class SalesServiceImpl implements SalesService {
     private readonly storage: Storage,
     private readonly inventory: SalesServiceInventory,
     private readonly cash: SalesServiceCash,
+    private readonly auth: AuthService,
     options: SalesServiceOptions = {},
   ) {
     this.now = options.now ?? (() => new Date().toISOString())
@@ -93,15 +97,23 @@ export class SalesServiceImpl implements SalesService {
   }
 
   async registerSale(input: NewSale, today: IsoDate): Promise<Result<Sale>> {
-    const existing = await this.findSale(input.id)
-    if (existing) return { ok: true, value: existing }
-
     const parsed = newSaleSchema.safeParse(input)
     if (!parsed.success) {
       return { ok: false, error: invalidSaleError(parsed.error.issues[0]?.message) }
     }
 
     const sale = parsed.data
+    const currentUser = this.auth.currentUser()
+    if (!this.auth.can('sell') || !currentUser) {
+      return { ok: false, error: notAuthorizedError() }
+    }
+    if (sale.sellerId !== currentUser.id) {
+      return { ok: false, error: saleIdentityError() }
+    }
+
+    const existing = await this.findSale(sale.id)
+    if (existing) return { ok: true, value: existing }
+
     const session = await this.cash.getOpenSession(sale.sellerId)
     if (!session) return { ok: false, error: noOpenCashSessionError() }
 
@@ -136,10 +148,13 @@ export class SalesServiceImpl implements SalesService {
   ): Promise<Result<{ lines: SaleLine[]; totalCents: Cents }>> {
     const lines: SaleLine[] = []
     let totalCents = 0
+    const mergedLines = mergeSaleLines(sale.lines)
+    if (!mergedLines.ok) return mergedLines
 
-    for (const requested of sale.lines) {
+    for (const requested of mergedLines.value) {
       const product = await this.storage.repositories.products.get(requested.productId)
       if (!product) return { ok: false, error: productNotFoundError(requested.productId) }
+      if (!product.active) return { ok: false, error: productInactiveError(requested.productId) }
 
       const allocation = await this.inventory.allocateForSale(product.id, requested.quantity, today)
       if (!allocation.ok) return allocation
@@ -194,6 +209,25 @@ export class SalesServiceImpl implements SalesService {
   }
 }
 
+function mergeSaleLines(lines: NewSale['lines']): Result<NewSale['lines']> {
+  const quantities = new Map<Id, number>()
+  for (const line of lines) {
+    const quantity = (quantities.get(line.productId) ?? 0) + line.quantity
+    if (quantity > MAX_LINE_QUANTITY) {
+      return {
+        ok: false,
+        error: invalidSaleError('La cantidad acumulada por producto no puede superar 10.000 unidades.'),
+      }
+    }
+    quantities.set(line.productId, quantity)
+  }
+
+  return {
+    ok: true,
+    value: [...quantities].map(([productId, quantity]) => ({ productId, quantity })),
+  }
+}
+
 /** Valida el cobro y calcula el vuelto en efectivo (R-05). */
 export function resolvePayment(payment: NewSale['payment'], totalCents: Cents): Result<Payment> {
   if (payment.type === 'qr') {
@@ -221,6 +255,24 @@ function invalidSaleError(detail: string | undefined): AppError {
     what: 'No se pudo registrar la venta.',
     why: detail ?? 'Los datos de la venta no son válidos.',
     how: 'Revisa los productos, las cantidades y el método de pago.',
+  }
+}
+
+function notAuthorizedError(): AppError {
+  return {
+    code: 'NOT_AUTHORIZED',
+    what: 'No se pudo registrar la venta.',
+    why: 'La sesión actual no tiene permiso para vender.',
+    how: 'Inicia sesión con una cuenta autorizada y vuelve a intentarlo.',
+  }
+}
+
+function saleIdentityError(): AppError {
+  return {
+    code: 'NOT_AUTHORIZED',
+    what: 'No se pudo registrar la venta.',
+    why: 'La venta debe registrarse a nombre del usuario que inició sesión.',
+    how: 'Usa el vendedor de la sesión actual y vuelve a intentarlo.',
   }
 }
 
@@ -257,6 +309,15 @@ function productNotFoundError(productId: Id): AppError {
     what: 'No se pudo registrar la venta.',
     why: `El producto ${productId} no existe en este dispositivo.`,
     how: 'Actualiza la lista de productos y vuelve a intentarlo.',
+  }
+}
+
+function productInactiveError(productId: Id): AppError {
+  return {
+    code: 'PRODUCT_INACTIVE',
+    what: 'No se pudo registrar la venta.',
+    why: `El producto ${productId} está inactivo y no se puede vender.`,
+    how: 'Activa el producto desde Inventario o elige otro producto.',
   }
 }
 

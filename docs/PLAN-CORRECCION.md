@@ -255,7 +255,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
 
 ### FASE 2 — Permisos y cuentas
 
-- [ ] [A] **P2-01 Ventas validan permisos y datos** · M · Dep: P1-08 · Req: RF-SEG-02, RF-POS-01
+- [x] [A] **P2-01 Ventas validan permisos y datos** · M · Dep: P1-08 · Req: RF-SEG-02, RF-POS-01
   - Leer: `src/features/sales/domain/sales-service.ts` y test, `src/app/services.ts`, `src/app/services.test.ts`.
   - Hacer: `SalesServiceImpl(storage, inventory, cash, auth, options)`. En `registerSale`: exigir `auth.can('sell')` y `sellerId === auth.currentUser().id`; rechazar productos inexistentes **o inactivos**; **fusionar líneas del mismo producto** antes de asignar lotes (evita sobreventa del mismo lote); tope de cantidad por línea (10 000). Eliminar el `it.todo` correspondiente.
   - Listo cuando: pruebas: vendedor A no vende como B; sesión bloqueada no vende; producto inactivo rechazado; dos líneas del mismo producto con stock para una sola ⇒ `INSUFFICIENT_STOCK`.

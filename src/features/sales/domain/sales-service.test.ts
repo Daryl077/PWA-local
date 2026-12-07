@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import type { CashSession, Product, Sale, StockMovement } from '../../../contracts/entities'
+import type { CashSession, Product, Sale, StockMovement, UserInfo } from '../../../contracts/entities'
 import type { AuthService, SalesService } from '../../../contracts/services'
 import { LotInventoryServiceImpl } from '../../inventory'
 import { SalesServiceImpl, type SalesServiceCash } from './sales-service'
@@ -30,14 +30,27 @@ const PRODUCT: Product = {
   active: true,
 }
 
-function createPermissiveAuth(): AuthService {
-  const user = { id: SELLER, name: 'Vendedor', role: 'seller' as const, active: true }
+function createPermissiveAuth(
+  user: UserInfo | null = {
+    id: SELLER,
+    name: 'Vendedor',
+    role: 'seller',
+    active: true,
+  },
+  allowed = true,
+): AuthService {
+  const loginUser = user ?? {
+    id: SELLER,
+    name: 'Vendedor',
+    role: 'seller' as const,
+    active: true,
+  }
   return {
     currentUser: () => user,
-    login: async () => ({ ok: true, value: user }),
+    login: async () => ({ ok: true, value: loginUser }),
     logout: () => {},
     lock: () => {},
-    can: () => true,
+    can: () => allowed,
     createSeller: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     setSellerActive: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     listSellers: async () => [],
@@ -57,7 +70,7 @@ type TestContext = {
 }
 
 async function createContext(
-  options: { openSession?: CashSession | null } = {},
+  options: { openSession?: CashSession | null; auth?: AuthService } = {},
 ): Promise<TestContext> {
   const storage = new MemoryStorage()
   await storage.categories.put(CATEGORY)
@@ -72,7 +85,10 @@ async function createContext(
   const cash = createCashFake(
     options.openSession === undefined ? OPEN_SESSION : options.openSession,
   )
-  const sales = new SalesServiceImpl(storage, inventory, cash, { now: () => NOW, newId })
+  const sales = new SalesServiceImpl(storage, inventory, cash, options.auth ?? createPermissiveAuth(), {
+    now: () => NOW,
+    newId,
+  })
 
   return { storage, inventory, sales }
 }
@@ -241,6 +257,118 @@ describe('registerSale: PEPS y vencimientos', () => {
     expect(result.error.code).toBe('INSUFFICIENT_STOCK')
     expect(storage.sales.items).toHaveLength(0)
     expect(saleMovements(storage)).toHaveLength(0)
+  })
+})
+
+describe('registerSale: permisos y datos', () => {
+  it('rechaza que un vendedor registre la venta a nombre de otro', async () => {
+    const user = { id: 'seller-a', name: 'Vendedor A', role: 'seller' as const, active: true }
+    const { storage, inventory, sales } = await createContext({
+      auth: createPermissiveAuth(user),
+    })
+    await receiveLot(inventory, 1, '2026-12-10', 800)
+
+    const result = await sales.registerSale(
+      {
+        id: 'sale-spoofed-seller',
+        sellerId: 'seller-b',
+        lines: [{ productId: PRODUCT.id, quantity: 1 }],
+        payment: { type: 'cash', receivedCents: 2000 },
+      },
+      TODAY,
+    )
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe('NOT_AUTHORIZED')
+    expect(storage.sales.items).toHaveLength(0)
+    expect(saleMovements(storage)).toHaveLength(0)
+  })
+
+  it('rechaza ventas cuando la sesión está bloqueada', async () => {
+    const { storage, sales } = await createContext({
+      auth: createPermissiveAuth(null, false),
+    })
+
+    const result = await sales.registerSale(
+      {
+        id: 'sale-locked-session',
+        sellerId: SELLER,
+        lines: [{ productId: PRODUCT.id, quantity: 1 }],
+        payment: { type: 'cash', receivedCents: 2000 },
+      },
+      TODAY,
+    )
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe('NOT_AUTHORIZED')
+    expect(storage.sales.items).toHaveLength(0)
+  })
+
+  it('rechaza productos inactivos', async () => {
+    const { storage, inventory, sales } = await createContext()
+    await storage.products.put({ ...PRODUCT, active: false })
+    await receiveLot(inventory, 1, '2026-12-10', 800)
+
+    const result = await sales.registerSale(
+      {
+        id: 'sale-inactive-product',
+        sellerId: SELLER,
+        lines: [{ productId: PRODUCT.id, quantity: 1 }],
+        payment: { type: 'cash', receivedCents: 2000 },
+      },
+      TODAY,
+    )
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe('PRODUCT_INACTIVE')
+    expect(storage.sales.items).toHaveLength(0)
+    expect(saleMovements(storage)).toHaveLength(0)
+  })
+
+  it('fusiona líneas duplicadas antes de comprobar el stock', async () => {
+    const { storage, inventory, sales } = await createContext()
+    await receiveLot(inventory, 1, '2026-12-10', 800)
+
+    const result = await sales.registerSale(
+      {
+        id: 'sale-duplicate-lines',
+        sellerId: SELLER,
+        lines: [
+          { productId: PRODUCT.id, quantity: 1 },
+          { productId: PRODUCT.id, quantity: 1 },
+        ],
+        payment: { type: 'cash', receivedCents: 5000 },
+      },
+      TODAY,
+    )
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe('INSUFFICIENT_STOCK')
+    expect(storage.sales.items).toHaveLength(0)
+    expect(saleMovements(storage)).toHaveLength(0)
+  })
+
+  it('limita cada línea de venta a 10.000 unidades', async () => {
+    const { storage, sales } = await createContext()
+
+    const result = await sales.registerSale(
+      {
+        id: 'sale-line-limit',
+        sellerId: SELLER,
+        lines: [{ productId: PRODUCT.id, quantity: 10_001 }],
+        payment: { type: 'cash', receivedCents: 1_000_000 },
+      },
+      TODAY,
+    )
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe('INVALID_SALE')
+    expect(storage.sales.items).toHaveLength(0)
   })
 })
 

@@ -1,27 +1,27 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: plan/correccion-total · Último commit: docs(plan): cierra compuerta F1 (P1-08)
-- Remoto sincronizado: pendiente de publicar (origin configurado)
+- Rama: plan/correccion-total · Último commit: feat(sales): valida permisos y líneas de venta (P2-01)
+- Remoto sincronizado: pendiente de publicar
 
 ## Estado
-- Fase actual: F2 · Tareas hechas: 10 de 31 (`[A]` y `[B]`, sección 0.5)
+- Fase actual: F2 · Tareas hechas: 11 de 31 (`[A]` y `[B]`, sección 0.5)
 - Tarea en curso: ninguna
 
 ## Hecho desde el último checkpoint
-- P1-06: compras, lotes, movimientos y abono inicial se guardan en una sola transacción; una línea inválida revierte todo. `isRealIsoDate` valida fechas reales y la memoria de pruebas revierte al fallar.
-- VR P1-06 repetida: 26 pruebas de compras/fechas, lint y typecheck verdes.
-- P1-08: VC verde: lint, typecheck, suite (478 pasaron, 1 todo) y build.
-- Se corrigieron fixtures/asserts afectados por la compra atómica: `PurchasesScreen` ahora prepara productos en el almacenamiento de prueba y verifica movimientos persistidos; el test del API público reconoce `receiveLotIntoTx`.
-- Se marcaron P1-08 y T-023 como completadas. T-023 cumple criterios funcionales con el flujo transaccional nuevo.
-- Los artefactos sin seguimiento encontrados al relevar (`docs/PLAN-CORRECCION (1).md`, copia antigua con tareas desmarcadas, y `repomix-output.xml`, 24 MB) están preservados en `stash@{0}`: `relevo: artefactos sin verificar ajenos a P1-06`.
+- P2-01 (RF-SEG-02, RF-POS-01): `registerSale` exige `auth.can('sell')` y que `sellerId` sea el de la sesión; rechaza productos inexistentes/inactivos; fusiona líneas repetidas antes de asignar lotes y limita a 10.000 unidades por línea y por producto fusionado.
+- `createAppServices` inyecta el mismo `AuthService` en ventas. Se reemplazó el `it.todo` por una prueba con sesión bloqueada real.
+- Pruebas rojas antes de implementar: vendedor A/B, sesión bloqueada, producto inactivo, líneas repetidas con stock insuficiente y límite de cantidad.
+- VR P2-01: 28 pruebas, lint y typecheck verdes.
+- P1-08 sigue completo: VC verde (478 pruebas pasaron, 1 todo; build OK), commit `d2ff18b`, tag `plan-f1-done`, publicado en origin.
+- Artefactos ajenos preservados en `stash@{0}`: `relevo: artefactos sin verificar ajenos a P1-06`.
 
 ## En progreso
 - Ninguno.
 
-## Bloqueos / fallos observados
-- La primera suite completa en sandbox falló en dos pruebas CLI de `context-pack` porque `spawnSync` fue bloqueado con `EPERM`; ejecutada con permiso ampliado, esas pruebas pasaron. No es un fallo de código.
-- `npm run build` emite el aviso existente de chunk JavaScript >500 kB; build termina correctamente.
+## Bloqueos / observaciones
+- La suite completa debe ejecutarse con permiso ampliado en este entorno porque dos pruebas CLI de `context-pack` necesitan `spawnSync` y el sandbox responde `EPERM`.
+- `npm run build` emite aviso de chunk JavaScript >500 kB, pero termina correctamente.
 - `npm audit` reporta vulnerabilidades; queda para P5-05 (diferida).
 
 ## Para revisión humana
@@ -30,16 +30,18 @@
 - `eb6f8f0`, `9578c98`, `c28514a` — transacciones de respaldo/restauración y credenciales/permisos.
 - `7c5aea3` — recuperación de acceso dentro de transacción.
 - `f02436f` — compra atómica y movimientos de inventario dentro de transacción.
+- `feat(sales): valida permisos y líneas de venta (P2-01)` — permisos e identidad del vendedor.
 
 ## Siguiente paso exacto
-1. Ejecutar P2-01: pruebas rojas para vendedor A/B, sesión bloqueada, producto inactivo y líneas duplicadas con stock insuficiente; implementar validación de permisos y datos en `registerSale`.
-2. VR: pruebas tocadas, lint y typecheck; commit con `Plan-Task: P2-01`; actualizar HANDOFF.
+1. Ejecutar P2-02: contrato C-5 y pruebas para que `listProducts`, `listLots` y `listExpiringLots` no revelen costos numéricos al Vendedor.
+2. Leer únicamente `src/contracts/services.ts`, servicio/catálogo de inventario, sus pruebas/fakes y las pantallas indicadas en P2-02.
+3. Antes de tocar el contrato, presentar el plan de cambios y esperar confirmación según `AGENTS.md`.
 
 ## Decisiones y supuestos
-- P1-08 pasó sin ejecutar P1-07, que sigue opcional `[B]`.
-- RF-RPT-03 sigue confirmado como faltante según `docs/TRAZABILIDAD.md`; se mantiene P6-08 a P6-10.
-- RF-SEG-04 queda parcial solo por administración remota; los datos locales tienen límites de seguridad.
+- P1-07 sigue opcional `[B]`; no se implementó.
+- RF-RPT-03 sigue faltante según `docs/TRAZABILIDAD.md`; P6-08 a P6-10 se mantienen.
+- `docs/TAREAS.md` conserva T-019 pendiente: la corrección de `registerSale` no completa el módulo POS entero.
 
 ## Última verificación
-- VC: ✅ 2026-12-07; 52 archivos, 478 pruebas pasaron, 1 todo; build OK.
-- Comando: `npm run lint && npm run typecheck && npm run test && npm run build` (test/build reejecutados fuera del sandbox por restricción EPERM de spawnSync).
+- VR: ✅ 2026-12-07; `sales-service.test.ts` y `services.test.ts`, lint y typecheck.
+- Comando: `npx vitest run src/features/sales/domain/sales-service.test.ts src/app/services.test.ts && npm run lint && npm run typecheck`.

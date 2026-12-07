@@ -221,7 +221,23 @@ describe('permisos de Vendedor en el dominio (RF-SEG-02)', () => {
   })
 })
 
-// Deuda detectada fuera del alcance de T-024; la cierra una tarea posterior.
-it.todo(
-  'SalesServiceImpl no valida auth.can("sell") ni que sellerId sea el usuario actual',
-)
+describe('ventas y sesión del Vendedor', () => {
+  it('rechaza una venta con la sesión bloqueada', async () => {
+    await loginAsSeller()
+    const services = createAppServices(storage, auth)
+    auth.lock()
+
+    const result = await services.sales.registerSale(
+      {
+        id: 'sale-locked-session',
+        sellerId: 'seller-1',
+        lines: [{ productId: 'prod-1', quantity: 1 }],
+        payment: { type: 'cash', receivedCents: 2000 },
+      },
+      TODAY,
+    )
+
+    expectNotAuthorized(result)
+    await expect(services.sales.listSales()).resolves.toEqual([])
+  })
+})
