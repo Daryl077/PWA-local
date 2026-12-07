@@ -206,7 +206,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Listo cuando: prueba con timers falsos que cruza la medianoche de La Paz: un lote que vence el día D se vende a las 23:59 de D y se rechaza con `INSUFFICIENT_STOCK` a las 00:01 de D+1, **sin recargar**. VR verde.
   - Commit: `fix(app): la fecha de hoy se calcula al operar y cambia a medianoche (R-02)`
 
-- [ ] [A] **P1-02 Contrato C-1: instantáneas del almacenamiento** · M · Dep: P0-01
+- [x] [A] **P1-02 Contrato C-1: instantáneas del almacenamiento** · M · Dep: P0-01
   - Contrato: en `Storage` agregar `exportSnapshot(): Promise<StorageSnapshot>` (lectura consistente de todas las tablas en **una** transacción de lectura) y `restoreSnapshot(snapshot): Promise<void>` (en **una** transacción: borrar todas las tablas y cargar el contenido; todo o nada). `StorageSnapshot` = un arreglo por cada tabla de `Repositories`. Este método es el **único** lugar permitido para vaciar tablas append-only; documentarlo en `docs/CONTRATOS.md`.
   - Leer: `src/contracts/storage.ts`, `src/storage/storage.ts`, `src/storage/storage.test.ts`, `src/features/*/testing/memory-storage.ts`.
   - Hacer: commit 1 = contrato + docs + fakes; commit 2 = implementación Dexie (`clear()` + `bulkPut/bulkAdd` dentro de `this.db.transaction('rw', todas, …)`).

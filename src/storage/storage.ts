@@ -4,6 +4,7 @@ import type {
   AppendOnlyRepository,
   Repositories,
   Storage,
+  StorageSnapshot,
 } from '../contracts/storage'
 import type {
   CashExpense,
@@ -109,8 +110,52 @@ export class StorageImpl implements Storage {
   }
 
   async transaction<T>(work: (repos: Repositories) => Promise<T>): Promise<T> {
+    return await this.db.transaction('rw', this.allTables(), async () => {
+      return await work(this.repositories)
+    })
+  }
+
+  async exportSnapshot(): Promise<StorageSnapshot> {
+    return await this.db.transaction('r', this.allTables(), async () => ({
+      users: await this.db.users.toArray(),
+      categories: await this.db.categories.toArray(),
+      products: await this.db.products.toArray(),
+      lots: await this.db.lots.toArray(),
+      stockMovements: await this.db.stockMovements.toArray(),
+      sales: await this.db.sales.toArray(),
+      cashSessions: await this.db.cashSessions.toArray(),
+      cashExpenses: await this.db.cashExpenses.toArray(),
+      settings: await this.db.settings.toArray(),
+      suppliers: await this.db.suppliers.toArray(),
+      purchases: await this.db.purchases.toArray(),
+      supplierPayments: await this.db.supplierPayments.toArray(),
+    }))
+  }
+
+  async restoreSnapshot(snapshot: StorageSnapshot): Promise<void> {
+    const tables = this.allTables()
+
+    await this.db.transaction('rw', tables, async () => {
+      await Promise.all(tables.map((table) => table.clear()))
+
+      await this.db.users.bulkAdd(snapshot.users)
+      await this.db.categories.bulkAdd(snapshot.categories)
+      await this.db.products.bulkAdd(snapshot.products)
+      await this.db.lots.bulkAdd(snapshot.lots)
+      await this.db.stockMovements.bulkAdd(snapshot.stockMovements)
+      await this.db.sales.bulkAdd(snapshot.sales)
+      await this.db.cashSessions.bulkAdd(snapshot.cashSessions)
+      await this.db.cashExpenses.bulkAdd(snapshot.cashExpenses)
+      await this.db.settings.bulkAdd(snapshot.settings)
+      await this.db.suppliers.bulkAdd(snapshot.suppliers)
+      await this.db.purchases.bulkAdd(snapshot.purchases)
+      await this.db.supplierPayments.bulkAdd(snapshot.supplierPayments)
+    })
+  }
+
+  private allTables(): Table<{ id: Id }, unknown>[] {
     // Todas las tablas comparten la clave primaria 'id'.
-    const tables = [
+    return [
       this.db.users,
       this.db.categories,
       this.db.products,
@@ -124,9 +169,5 @@ export class StorageImpl implements Storage {
       this.db.purchases,
       this.db.supplierPayments,
     ] as unknown as Table<{ id: Id }, unknown>[]
-
-    return await this.db.transaction('rw', tables, async () => {
-      return await work(this.repositories)
-    })
   }
 }
