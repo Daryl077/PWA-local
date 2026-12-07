@@ -211,5 +211,8 @@ describe('servicios y almacenamiento', () => {
     >()
     expectTypeOf<CashSessionSummary['creditSalesCents']>().toEqualTypeOf<number>()
     expectTypeOf<CashSessionSummary['customerPaymentsCashCents']>().toEqualTypeOf<number>()
+    expectTypeOf<Parameters<CustomersService['createCustomer']>[0]['creditDays']>().toEqualTypeOf<
+      number | undefined
+    >()
   })
 })

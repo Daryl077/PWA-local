@@ -204,7 +204,7 @@ export interface CustomersService {
     name: string
     phone: string
     creditLimitCents: Cents
-    creditDays: number
+    creditDays?: number
     active?: boolean
   }): Promise<Result<Customer>>
   updateCustomer(input: {

@@ -203,7 +203,7 @@ interface CustomersService {
   listCustomerOptions(): Promise<CustomerOption[]>;
   // Las operaciones de alta y edición validan manage_purchases.
   createCustomer(input: {
-    name: string; phone: string; creditLimitCents: Cents; creditDays: number; active?: boolean;
+    name: string; phone: string; creditLimitCents: Cents; creditDays?: number; active?: boolean;
   }): Promise<Result<Customer>>;
   updateCustomer(input: {
     id: Id; name?: string; phone?: string; creditLimitCents?: Cents;
