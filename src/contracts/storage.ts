@@ -46,8 +46,31 @@ export type Repositories = {
   supplierPayments: AppendOnlyRepository<SupplierPayment>
 }
 
+/** Contenido completo de todas las tablas, para exportar y restaurar el respaldo. */
+export type StorageSnapshot = {
+  users: UserRecord[]
+  categories: Category[]
+  products: Product[]
+  lots: Lot[]
+  stockMovements: StockMovement[]
+  sales: Sale[]
+  cashSessions: CashSession[]
+  cashExpenses: CashExpense[]
+  settings: Setting[]
+  suppliers: Supplier[]
+  purchases: Purchase[]
+  supplierPayments: SupplierPayment[]
+}
+
 export interface Storage {
   repositories: Repositories
   /** Todo o nada. Aquí se guarda una venta con sus movimientos. */
   transaction<T>(work: (repos: Repositories) => Promise<T>): Promise<T>
+  /** Lee todas las tablas en una sola transacción consistente. */
+  exportSnapshot(): Promise<StorageSnapshot>
+  /**
+   * Reemplaza todo el contenido en una sola transacción. Es el único lugar
+   * permitido para vaciar tablas append-only.
+   */
+  restoreSnapshot(snapshot: StorageSnapshot): Promise<void>
 }

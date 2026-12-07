@@ -256,11 +256,33 @@ type Repositories = {
   supplierPayments: AppendOnlyRepository<SupplierPayment>;
 };
 
+type StorageSnapshot = {
+  users: UserRecord[];
+  categories: Category[];
+  products: Product[];
+  lots: Lot[];
+  stockMovements: StockMovement[];
+  sales: Sale[];
+  cashSessions: CashSession[];
+  cashExpenses: CashExpense[];
+  settings: { id: Id; value: unknown }[];
+  suppliers: Supplier[];
+  purchases: Purchase[];
+  supplierPayments: SupplierPayment[];
+};
+
 interface Storage {
   repositories: Repositories;
   // Todo o nada. Aquí se guarda una venta con sus movimientos
   transaction<T>(work: (repos: Repositories) => Promise<T>): Promise<T>;
+  // Lee todas las tablas en una sola transacción consistente.
+  exportSnapshot(): Promise<StorageSnapshot>;
+  // En una sola transacción vacía todas las tablas y carga la instantánea.
+  // Es el único lugar permitido para vaciar tablas append-only.
+  restoreSnapshot(snapshot: StorageSnapshot): Promise<void>;
 }
 ```
 
 `delete` elimina un registro por su `id`. Solo existe en `Repository<T>`, no en `AppendOnlyRepository<T>`: los repositorios append-only, como `stockMovements`, no permiten borrado. La integridad referencial (por ejemplo, no borrar una categoría que todavía tiene productos) es responsabilidad del servicio o caso de uso; `delete` no valida dependencias.
+
+`exportSnapshot` lee todas las tablas dentro de una sola transacción de lectura, para que el respaldo no mezcle datos de momentos distintos. `restoreSnapshot` borra todas las tablas y carga la instantánea dentro de una sola transacción de escritura: si algo falla, la base queda como estaba. Es el único lugar permitido para vaciar tablas append-only; los repositorios normales no ofrecen esa operación.

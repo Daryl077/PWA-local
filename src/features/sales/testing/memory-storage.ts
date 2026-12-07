@@ -19,6 +19,7 @@ import type {
   Repositories,
   Repository,
   Storage,
+  StorageSnapshot,
 } from '../../../contracts/storage'
 
 export class MemoryRepository<T extends { id: Id }> implements Repository<T> {
@@ -108,6 +109,60 @@ export class MemoryStorage implements Storage {
       })
       throw error
     }
+  }
+
+  async exportSnapshot(): Promise<StorageSnapshot> {
+    return {
+      users: await this.users.list(),
+      categories: await this.categories.list(),
+      products: await this.products.list(),
+      lots: await this.lots.list(),
+      stockMovements: await this.stockMovements.list(),
+      sales: await this.sales.list(),
+      cashSessions: await this.cashSessions.list(),
+      cashExpenses: await this.cashExpenses.list(),
+      settings: await this.settings.list(),
+      suppliers: await this.suppliers.list(),
+      purchases: await this.purchases.list(),
+      supplierPayments: await this.supplierPayments.list(),
+    }
+  }
+
+  async restoreSnapshot(snapshot: StorageSnapshot): Promise<void> {
+    const previous = await this.exportSnapshot()
+    try {
+      this.replaceAll(snapshot)
+    } catch (error) {
+      this.replaceAll(previous)
+      throw error
+    }
+  }
+
+  private replaceAll(snapshot: StorageSnapshot): void {
+    const rows: Array<{ items: Array<{ id: Id }>; next: Array<{ id: Id }> }> = [
+      { items: this.users.items, next: snapshot.users },
+      { items: this.categories.items, next: snapshot.categories },
+      { items: this.products.items, next: snapshot.products },
+      { items: this.lots.items, next: snapshot.lots },
+      { items: this.stockMovements.items, next: snapshot.stockMovements },
+      { items: this.sales.items, next: snapshot.sales },
+      { items: this.cashSessions.items, next: snapshot.cashSessions },
+      { items: this.cashExpenses.items, next: snapshot.cashExpenses },
+      { items: this.settings.items, next: snapshot.settings },
+      { items: this.suppliers.items, next: snapshot.suppliers },
+      { items: this.purchases.items, next: snapshot.purchases },
+      { items: this.supplierPayments.items, next: snapshot.supplierPayments },
+    ]
+
+    for (const row of rows) {
+      const ids = new Set<Id>()
+      for (const item of row.next) {
+        if (ids.has(item.id)) throw new Error(`La instantánea tiene un id repetido: ${item.id}`)
+        ids.add(item.id)
+      }
+    }
+
+    for (const row of rows) row.items.splice(0, row.items.length, ...row.next)
   }
 
   private rows(): Array<{ items: Array<{ id: Id }> }> {

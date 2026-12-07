@@ -14,7 +14,7 @@ import type {
   UserRecord,
 } from '../../contracts/entities'
 import type { AuthService, CashService } from '../../contracts/services'
-import type { Repositories, Storage } from '../../contracts/storage'
+import type { Repositories, Storage, StorageSnapshot } from '../../contracts/storage'
 import { CashServiceImpl } from './domain/cash-service'
 
 /** AuthService permisivo para el fake en memoria: el usuario puede todo. */
@@ -104,6 +104,60 @@ class MemoryStorage implements Storage {
 
   async transaction<T>(work: (repos: Repositories) => Promise<T>): Promise<T> {
     return work(this.repositories)
+  }
+
+  async exportSnapshot(): Promise<StorageSnapshot> {
+    return {
+      users: await this.users.list(),
+      categories: await this.categories.list(),
+      products: await this.products.list(),
+      lots: await this.lots.list(),
+      stockMovements: await this.stockMovements.list(),
+      sales: await this.sales.list(),
+      cashSessions: await this.cashSessions.list(),
+      cashExpenses: await this.cashExpenses.list(),
+      settings: await this.settings.list(),
+      suppliers: await this.suppliers.list(),
+      purchases: await this.purchases.list(),
+      supplierPayments: await this.supplierPayments.list(),
+    }
+  }
+
+  async restoreSnapshot(snapshot: StorageSnapshot): Promise<void> {
+    const previous = await this.exportSnapshot()
+    try {
+      this.replaceAll(snapshot)
+    } catch (error) {
+      this.replaceAll(previous)
+      throw error
+    }
+  }
+
+  private replaceAll(snapshot: StorageSnapshot): void {
+    const rows: Array<{ items: Array<{ id: Id }>; next: Array<{ id: Id }> }> = [
+      { items: this.users.items, next: snapshot.users },
+      { items: this.categories.items, next: snapshot.categories },
+      { items: this.products.items, next: snapshot.products },
+      { items: this.lots.items, next: snapshot.lots },
+      { items: this.stockMovements.items, next: snapshot.stockMovements },
+      { items: this.sales.items, next: snapshot.sales },
+      { items: this.cashSessions.items, next: snapshot.cashSessions },
+      { items: this.cashExpenses.items, next: snapshot.cashExpenses },
+      { items: this.settings.items, next: snapshot.settings },
+      { items: this.suppliers.items, next: snapshot.suppliers },
+      { items: this.purchases.items, next: snapshot.purchases },
+      { items: this.supplierPayments.items, next: snapshot.supplierPayments },
+    ]
+
+    for (const row of rows) {
+      const ids = new Set<Id>()
+      for (const item of row.next) {
+        if (ids.has(item.id)) throw new Error(`La instantánea tiene un id repetido: ${item.id}`)
+        ids.add(item.id)
+      }
+    }
+
+    for (const row of rows) row.items.splice(0, row.items.length, ...row.next)
   }
 }
 

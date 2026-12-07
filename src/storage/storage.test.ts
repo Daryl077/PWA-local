@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it, beforeEach } from 'vitest'
+import type { StorageSnapshot } from '../contracts/storage'
 import { StorageImpl } from './storage'
 
 describe('StorageImpl (Integration)', () => {
@@ -16,6 +17,11 @@ describe('StorageImpl (Integration)', () => {
     await storage.db.suppliers.clear()
     await storage.db.purchases.clear()
     await storage.db.supplierPayments.clear()
+    await storage.db.users.clear()
+    await storage.db.stockMovements.clear()
+    await storage.db.sales.clear()
+    await storage.db.cashSessions.clear()
+    await storage.db.cashExpenses.clear()
   })
 
   afterEach(() => {
@@ -238,6 +244,167 @@ describe('StorageImpl (Integration)', () => {
       expect(suppliers).toEqual([])
 
       storage2.db.close()
+    })
+  })
+
+  describe('instantáneas de almacenamiento (RNF-PLA-06)', () => {
+    async function seedAllTables(): Promise<void> {
+      const category = { id: crypto.randomUUID(), name: 'Cervezas', expiryAlertDays: 30 }
+      const product = {
+        id: crypto.randomUUID(),
+        name: 'Cerveza 620 ml',
+        categoryId: category.id,
+        priceCents: 1500,
+        costCents: 900,
+        minStock: 6,
+        isFavorite: false,
+        active: true,
+      }
+      const lot = {
+        id: crypto.randomUUID(),
+        productId: product.id,
+        expiryDate: '2026-12-10',
+        unitCostCents: 900,
+        receivedAt: '2026-11-08T12:00:00.000Z',
+      }
+      const seller = {
+        id: crypto.randomUUID(),
+        name: 'Vendedor',
+        role: 'seller' as const,
+        active: true,
+        passwordHash: 'hash-de-prueba',
+      }
+      const cashSession = {
+        id: crypto.randomUUID(),
+        sellerId: seller.id,
+        openedAt: '2026-11-30T12:00:00.000Z',
+        openingFloatCents: 50000,
+      }
+      const sale = {
+        id: crypto.randomUUID(),
+        cashSessionId: cashSession.id,
+        sellerId: seller.id,
+        lines: [
+          {
+            productId: product.id,
+            lotId: lot.id,
+            quantity: 1,
+            unitPriceCents: 1500,
+            unitCostCents: 900,
+          },
+        ],
+        totalCents: 1500,
+        payment: { type: 'cash' as const, receivedCents: 2000, changeCents: 500 },
+        createdAt: '2026-11-30T12:05:00.000Z',
+      }
+      const supplier = {
+        id: crypto.randomUUID(),
+        name: 'Distribuidora Central',
+        phone: '+59177712345',
+        orderChannel: 'WhatsApp',
+        notes: '',
+        active: true,
+      }
+      const purchase = {
+        id: crypto.randomUUID(),
+        supplierId: supplier.id,
+        paymentTerm: 'credit' as const,
+        dueDate: '2027-01-15',
+        lines: [],
+        totalCents: 500000,
+        paidCents: 100000,
+        notes: '',
+        userId: seller.id,
+        createdAt: '2026-11-30T12:00:00.000Z',
+      }
+
+      await storage.repositories.users.put(seller)
+      await storage.repositories.categories.put(category)
+      await storage.repositories.products.put(product)
+      await storage.repositories.lots.put(lot)
+      await storage.repositories.stockMovements.add({
+        id: crypto.randomUUID(),
+        productId: product.id,
+        lotId: lot.id,
+        occurredAt: '2026-11-08T12:00:00.000Z',
+        userId: seller.id,
+        type: 'receipt',
+        quantity: 12,
+      })
+      await storage.repositories.sales.add(sale)
+      await storage.repositories.cashSessions.put(cashSession)
+      await storage.repositories.cashExpenses.add({
+        id: crypto.randomUUID(),
+        cashSessionId: cashSession.id,
+        amountCents: 1000,
+        description: 'Hielo',
+        createdAt: '2026-11-30T12:10:00.000Z',
+      })
+      await storage.repositories.settings.put({ id: crypto.randomUUID(), value: { theme: 'dark' } })
+      await storage.repositories.suppliers.put(supplier)
+      await storage.repositories.purchases.put(purchase)
+      await storage.repositories.supplierPayments.add({
+        id: crypto.randomUUID(),
+        purchaseId: purchase.id,
+        supplierId: supplier.id,
+        amountCents: 50000,
+        note: 'Abono parcial',
+        userId: seller.id,
+        paidAt: '2026-11-30T12:00:00.000Z',
+      })
+    }
+
+    it('exporta y restaura todas las tablas sin perder datos', async () => {
+      await seedAllTables()
+
+      const snapshot = await storage.exportSnapshot()
+      await storage.restoreSnapshot(snapshot)
+
+      await expect(storage.exportSnapshot()).resolves.toEqual(snapshot)
+    })
+
+    it('restaurar elimina datos que no estaban en la instantánea, también en tablas append-only', async () => {
+      await seedAllTables()
+      const snapshot = await storage.exportSnapshot()
+
+      await storage.repositories.categories.put({
+        id: crypto.randomUUID(),
+        name: 'Categoría agregada después',
+        expiryAlertDays: 10,
+      })
+      await storage.repositories.sales.add({
+        id: crypto.randomUUID(),
+        cashSessionId: crypto.randomUUID(),
+        sellerId: crypto.randomUUID(),
+        lines: [],
+        totalCents: 0,
+        payment: { type: 'qr', receiptConfirmed: true },
+        createdAt: '2026-12-01T12:00:00.000Z',
+      })
+
+      await storage.restoreSnapshot(snapshot)
+
+      await expect(storage.exportSnapshot()).resolves.toEqual(snapshot)
+    })
+
+    it('si la restauración falla a mitad, los datos anteriores quedan intactos', async () => {
+      await seedAllTables()
+      await storage.repositories.categories.put({
+        id: crypto.randomUUID(),
+        name: 'Categoría anterior',
+        expiryAlertDays: 10,
+      })
+      const before = await storage.exportSnapshot()
+      const [user] = before.users
+      if (!user) throw new Error('La instantánea de prueba no tiene usuarios.')
+
+      const invalidSnapshot: StorageSnapshot = {
+        ...before,
+        users: [user, { ...user }],
+      }
+
+      await expect(storage.restoreSnapshot(invalidSnapshot)).rejects.toThrow()
+      await expect(storage.exportSnapshot()).resolves.toEqual(before)
     })
   })
 })
