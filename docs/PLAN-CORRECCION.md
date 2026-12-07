@@ -247,7 +247,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: la UI (`PurchaseModal`, `PaymentModal`) genera el `id` al abrir y lo conserva en reintentos; botón deshabilitado mientras guarda. La validación de saldo pendiente de un abono se hace **dentro** de la transacción.
   - Listo cuando: doble envío ⇒ una compra y un solo juego de lotes; dos abonos simultáneos que juntos superan el saldo ⇒ solo uno se acepta.
 
-- [ ] [A] **P1-08 COMPUERTA F1** · S · Dep: P1-01…P1-06 (P1-07 es `[B]`)
+- [x] [A] **P1-08 COMPUERTA F1** · S · Dep: P1-01…P1-06 (P1-07 es `[B]`)
   - Hacer: **VC**; actualizar `MEMORY.md` (≤50 líneas) y marcar en `docs/TAREAS.md` solo lo que sea verdad (conservar el formato `**T-009 …**`); commit y `git tag plan-f1-done`.
   - Listo cuando: VC verde y HANDOFF actualizado.
 

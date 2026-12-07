@@ -137,7 +137,7 @@ Quien integra (hace merge) actualiza este archivo y `MEMORY.md`. En una rama de 
   - Objetivo: Implementar `ReportsServiceImpl` (valida `auth.can('view_reports')`), `fake.ts` y `ReportsScreen.tsx` con resumen diario por turno/vendedor, ganancias/márgenes por producto y período (costo real de lote vendido), y reporte de mermas/lotes por vencer.
   - Requisitos: RF-RPT-01, RF-RPT-02, RF-RPT-04, R-07.
   - Criterios: Vendedor recibe error de permiso; cálculos en centavos exactos verificados con pruebas; exportación pública en `src/features/reports/index.ts`.
-- [ ] **T-023 Carril 7: Compras, Proveedores y Compras a Crédito**
+- [x] **T-023 Carril 7: Compras, Proveedores y Compras a Crédito**
   - Responsable: Agente 7 (`feat/agent-7-purchases`, ruta exclusiva `src/features/purchases/**`). Depende de: T-016.
   - Objetivo: Implementar `PurchasesServiceImpl` (valida `auth.can('manage_purchases')`), `fake.ts` y `PurchasesScreen.tsx` para directorio de proveedores, registro de compras con ingreso automático de lotes vía `InventoryService.receiveLot`, y gestión de compras a crédito con vencimientos, abonos en `supplierPayments` y saldo pendiente.
   - Requisitos: RF-COM-01, RF-COM-03, RF-COM-07, R-11.

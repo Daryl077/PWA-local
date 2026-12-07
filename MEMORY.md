@@ -1,27 +1,22 @@
 # MEMORY.md
 
 ## Estado actual
-- **Base lista (Ola 0 / T-016)**: `lint`, `typecheck`, `build` y `test` (30 archivos, 296 pruebas) en verde.
-- **Storage**: `src/storage/storage.ts` con Dexie v2 (`version(1)` intacta + `version(2)` para `suppliers`, `purchases`, `supplierPayments`).
-- **Módulos listos o parciales**:
-  - `auth` (referencia estructural): dominio, PBKDF2, login, bloqueo rápido y guardias completos; falta UI vendedores (`T-020`).
-  - `inventory`: dominio catálogo/lotes/PEPS, `CategoryScreen` y `LotScreen` completos; falta servicio unificado, CRUD productos, alertas y vista integrada (`T-017`).
-  - `system`: `SystemStatus` probado; falta exportar e integrar en `#/respaldo` (`T-021`).
-  - `cash` y `sales`: solo prototipos UI sin servicios reales (`T-018`, `T-019`).
-  - `backup`, `reports`, `purchases`: pendientes (`T-021`, `T-022`, `T-023`).
-- **Versiones clave (`package.json`)**: Node >=22.12.0, React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5, ESLint 10.13.0.
-- **Integrador**: daryl.
+- **Plan de corrección:** F1 completada (P1-08); 10 tareas de 31 marcadas hechas. Siguiente: P2-01 (permisos y validaciones de ventas).
+- **Base:** lint, typecheck, suite completa y build pasan. Node >=22.12.0; React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5.
+- **Storage:** Dexie v2 (`version(1)` intacta; v2 agrega `suppliers`, `purchases`, `supplierPayments`).
+- **Módulos:** auth de referencia; compras/proveedores/crédito listos y compra atómica; inventory, sales, cash, backup, reports y system tienen tareas pendientes indicadas en `docs/TAREAS.md`.
+- **Integrador:** daryl, rama `plan/correccion-total`.
 
 ## Decisiones tomadas
-- PWA 100% local sin backend ni React Router; enrutado nativo por hash en `src/app/routes.tsx`.
-- Contratos cerrados en `src/contracts/` y `docs/CONTRATOS.md` (incluye `listLots`, `listMovements`, `listExpenses`, `getSessionSummary`, `listSales`, `PurchasesService`, `ReportsService`).
-- Compras a crédito a proveedores (`RF-COM-07`) incluidas en Dexie v2; ventas a crédito a clientes (`RF-RPT-03`) diferidas a Fase 8.
-- Cobros permitidos únicamente en `cash` (efectivo) y `qr` (confirmación manual); sin tarjeta.
-- Trabajo paralelo en 7 `git worktree` (`.worktrees/agent-1`..`7`) con propiedad disjunta y relevo por `.handoff.md`.
+- PWA local sin backend ni React Router; rutas nativas por hash en `src/app/routes.tsx`.
+- Contratos en `src/contracts/` y `docs/CONTRATOS.md`; Dexie solo en `src/storage/`.
+- Compras ingresan lotes y movimientos dentro de la transacción de compra mediante `receiveLotIntoTx`; no abren transacciones anidadas.
+- Ventas a crédito de clientes (RF-RPT-03) siguen en fase 6; P6-08 a P6-10 se ejecutan según la matriz de trazabilidad.
+- Cobros admitidos: efectivo y QR con confirmación manual; no hay integración bancaria.
 
 ## Errores a evitar
-- Nunca editar `version(1)` en `src/storage/storage.ts` ni importar archivos internos entre módulos.
-- Mantener `.kilo/**` y `.worktrees/**` ignorados en `eslint.config.js` y `vite.config.ts`.
-- En ramas de tarea no editar `MEMORY.md`, `docs/TAREAS.md`, `src/contracts/` ni `src/storage/storage.ts`.
-- En `storage.test.ts`, importar `fake-indexeddb/auto` antes que `dexie` y cerrar la BD en `afterEach`.
-- Preservar encabezados `## Stack y estructura` (`AGENTS.md`), `## Estado actual` (`MEMORY.md`), `## Tipos base` (`docs/CONTRATOS.md`) y formato `**T-009 ...**` (`docs/TAREAS.md`) exigidos por `scripts/context-pack.test.mjs`.
+- Nunca editar `version(1)` ni `version(2)` de Dexie; nuevas tablas requieren versión y migración.
+- No importar archivos internos de otros módulos; usar `index.ts` o `src/contracts/`.
+- En `storage.test.ts`, importar `fake-indexeddb/auto` antes de Dexie y cerrar la BD en `afterEach`.
+- Mantener `.kilo/**` y `.worktrees/**` ignorados en ESLint y Vitest.
+- Preservar encabezados fijos de `AGENTS.md`, `MEMORY.md`, `docs/CONTRATOS.md` y formato `**T-009 …**` exigidos por `scripts/context-pack.test.mjs`.

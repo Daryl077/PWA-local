@@ -22,6 +22,7 @@ describe('API pública del módulo de inventario (INV-003)', () => {
       'ProductList',
       'ProductScreen',
       'createInventoryFake',
+      'receiveLotIntoTx',
     ])
     expect(publicApi).not.toHaveProperty('default')
   })
@@ -48,6 +49,7 @@ describe('API pública del módulo de inventario (INV-003)', () => {
 
     expect(exportSources).toEqual([
       '../../contracts/services',
+      './domain/inventory-service',
       './domain/inventory-service',
       './fake',
       './ui/CategoryScreen',

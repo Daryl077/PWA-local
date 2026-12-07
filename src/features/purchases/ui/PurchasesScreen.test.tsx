@@ -4,6 +4,7 @@ import type { Product, UserInfo } from '../../../contracts/entities'
 import type { Action, AuthService, InventoryService, PurchasesService } from '../../../contracts/services'
 import { createInventoryFake } from '../../inventory'
 import { createPurchasesFake } from '../fake'
+import { MemoryStorage } from '../testing/memory-storage'
 import { PurchasesScreen } from './PurchasesScreen'
 
 const OWNER: UserInfo = { id: 'owner-1', name: 'Dueño Local', role: 'owner', active: true }
@@ -20,10 +21,12 @@ describe('PurchasesScreen (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
   let fakeService: PurchasesService
   let fakeInventory: InventoryService
   let products: Product[]
+  let storage: MemoryStorage
 
   beforeEach(async () => {
     fakeInventory = createInventoryFake()
-    fakeService = createPurchasesFake({ inventory: fakeInventory })
+    storage = new MemoryStorage()
+    fakeService = createPurchasesFake({ inventory: fakeInventory, storage })
 
     const cat = await fakeInventory.createCategory({ name: 'Licores', expiryAlertDays: 30 })
     if (!cat.ok) throw new Error('Failed to create category')
@@ -49,6 +52,8 @@ describe('PurchasesScreen (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
 
     if (!p1.ok || !p2.ok) throw new Error('Failed to create products')
     products = [p1.value, p2.value]
+    await storage.repositories.products.put(p1.value)
+    await storage.repositories.products.put(p2.value)
   })
 
   it('muestra vista de acceso denegado si el usuario no tiene permiso manage_purchases', () => {
@@ -343,7 +348,16 @@ describe('PurchasesScreen (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
 
     const firstProduct = products[0]
     if (!firstProduct) throw new Error('No product')
-    expect(await fakeInventory.getStock(firstProduct.id, '2026-11-30')).toBe(3)
+    const stockMovements = await storage.repositories.stockMovements.list()
+    expect(
+      stockMovements
+        .filter((movement) => movement.productId === firstProduct.id)
+        .reduce(
+          (total, movement) =>
+            movement.type === 'receipt' ? total + movement.quantity : total,
+          0,
+        ),
+    ).toBe(3)
   })
 
   it('permite abonos con centavos exactos que no son múltiplos de 0,50 (ej. 12,25)', async () => {

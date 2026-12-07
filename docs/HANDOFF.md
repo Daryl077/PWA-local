@@ -1,44 +1,45 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: plan/correccion-total · Último commit: feat(auth): recuperar el acceso del Dueño sin contraseña (P1-05)
-- Remoto sincronizado: no (rama aún sin publicar)
+- Rama: plan/correccion-total · Último commit: docs(plan): cierra compuerta F1 (P1-08)
+- Remoto sincronizado: pendiente de publicar (origin configurado)
 
 ## Estado
-- Fase actual: F1 · Tareas hechas: 9 de 31 (`[A]` y `[B]`, sección 0.5)
-- Tarea en curso: P1-08 — COMPUERTA F1
+- Fase actual: F2 · Tareas hechas: 10 de 31 (`[A]` y `[B]`, sección 0.5)
+- Tarea en curso: ninguna
 
-## Hecho (desde el último checkpoint)
-- P1-05: `isValidPasswordHash(text)` valida un hash PBKDF2 completo.
-- `needsOwnerRecovery(users)` devuelve verdadero si no hay ningún Dueño activo con hash válido.
-- `FirstRunGate` revisa primero si existe Dueño; si existe pero está roto, muestra `RecoverAccessScreen` antes del login.
-- `recoverOwnerAccess` valida con Zod (mínimo 8), guarda el hash y reactiva al Dueño dentro de una transacción. Si ya hay un Dueño activo válido, rechaza la operación aunque se llamara por fuera de la interfaz.
-- Pruebas: contraseña válida/inválida, detección y recuperación sobre `StorageImpl`, reactivación, rechazo cuando no hace falta, pantalla de recuperación y flujo completo en `AppRoot` desde una BD con `passwordHash: ''` hasta entrar a Vender.
-- Con Dueño sano la pantalla de recuperación no aparece.
-- P1-06: `registerPurchase` ejecuta lotes + compra + abono inicial dentro de **una** `storage.transaction`. Si cualquier línea falla (lote vencido sin aceptar, producto inexistente, fecha inválida), se lanza error que provoca rollback de Dexie y no queda nada a medias.
-- `isRealIsoDate(text)` en `src/shared/dates.ts` valida calendario real (rechaza 2026-02-30 etc.) con 7 pruebas.
-- `receiveLotIntoTx(input, repos, now, newId)` extraído de inventario: crea lote + movimiento de ingreso dentro de una transacción ajena (sin abrir la suya propia).
-- `MemoryStorage.transaction` (purchases testing) hace snapshot + `replaceAll(previous)` si `work` lanza, para rollback en pruebas sin Dexie.
-- Pruebas de atomicidad con `StorageImpl` real + `fake-indexeddb`: (a) 3.ª línea vencida → cero lotes/movimientos/compras; (b) compra válida persiste lotes, movimientos, compra y abono inicial en `supplierPayments`.
+## Hecho desde el último checkpoint
+- P1-06: compras, lotes, movimientos y abono inicial se guardan en una sola transacción; una línea inválida revierte todo. `isRealIsoDate` valida fechas reales y la memoria de pruebas revierte al fallar.
+- VR P1-06 repetida: 26 pruebas de compras/fechas, lint y typecheck verdes.
+- P1-08: VC verde: lint, typecheck, suite (478 pasaron, 1 todo) y build.
+- Se corrigieron fixtures/asserts afectados por la compra atómica: `PurchasesScreen` ahora prepara productos en el almacenamiento de prueba y verifica movimientos persistidos; el test del API público reconoce `receiveLotIntoTx`.
+- Se marcaron P1-08 y T-023 como completadas. T-023 cumple criterios funcionales con el flujo transaccional nuevo.
+- Los artefactos sin seguimiento encontrados al relevar (`docs/PLAN-CORRECCION (1).md`, copia antigua con tareas desmarcadas, y `repomix-output.xml`, 24 MB) están preservados en `stash@{0}`: `relevo: artefactos sin verificar ajenos a P1-06`.
 
-## En progreso (cambios sin terminar)
+## En progreso
 - Ninguno.
 
-## Bloqueos / último fallo
-- Ninguno. `npm audit` reporta 14 vulnerabilidades; queda para P5-05 (diferida).
-- `src/app.test.tsx` tuvo timeouts aislados bajo carga en corridas anteriores; la corrida completa de P1-05 pasó.
+## Bloqueos / fallos observados
+- La primera suite completa en sandbox falló en dos pruebas CLI de `context-pack` porque `spawnSync` fue bloqueado con `EPERM`; ejecutada con permiso ampliado, esas pruebas pasaron. No es un fallo de código.
+- `npm run build` emite el aviso existente de chunk JavaScript >500 kB; build termina correctamente.
+- `npm audit` reporta vulnerabilidades; queda para P5-05 (diferida).
+
+## Para revisión humana
+- `16632f1` — contratos finales y Dexie v2.
+- `5bc818d` — contrato de instantáneas y fakes.
+- `eb6f8f0`, `9578c98`, `c28514a` — transacciones de respaldo/restauración y credenciales/permisos.
+- `7c5aea3` — recuperación de acceso dentro de transacción.
+- `f02436f` — compra atómica y movimientos de inventario dentro de transacción.
 
 ## Siguiente paso exacto
-1. Ejecutar P1-08: **VC** (`npm run lint && npm run typecheck && npm run test && npm run build`), actualizar `MEMORY.md` (≤50 líneas), marcar en `docs/TAREAS.md` solo lo que sea verdad (conservar formato `**T-0XX …**`), commit y `git tag plan-f1-done`.
-2. Luego continuar con P2-01 (ventas validan permisos y datos).
+1. Ejecutar P2-01: pruebas rojas para vendedor A/B, sesión bloqueada, producto inactivo y líneas duplicadas con stock insuficiente; implementar validación de permisos y datos en `registerSale`.
+2. VR: pruebas tocadas, lint y typecheck; commit con `Plan-Task: P2-01`; actualizar HANDOFF.
 
-## Decisiones y supuestos tomados
-- La recuperación solo se muestra si no hay un Dueño activo con hash válido; la comprobación también se repite dentro de la transacción de recuperación.
-- Se recupera el primer Dueño activo (o el primero si todos están inactivos) y se reactiva; no se crean cuentas nuevas.
-- **RF-RPT-03 confirmado ❌:** P6-08 a P6-10 se ejecutan.
-- RF-SEG-04 queda 🟡 solo por la administración remota (fuera del alcance local).
-- RNF-PLA-06 queda ✅: exportación/restauración atómica y recuperación de acceso completadas.
+## Decisiones y supuestos
+- P1-08 pasó sin ejecutar P1-07, que sigue opcional `[B]`.
+- RF-RPT-03 sigue confirmado como faltante según `docs/TRAZABILIDAD.md`; se mantiene P6-08 a P6-10.
+- RF-SEG-04 queda parcial solo por administración remota; los datos locales tienen límites de seguridad.
 
 ## Última verificación
-- VR archivos tocados: ✅ · VC: ✅ (2026-12-06; 52 archivos, 472 pruebas + 1 todo, build OK)
-- Comando: `npm run lint && npm run typecheck && npm run test && npm run build`
+- VC: ✅ 2026-12-07; 52 archivos, 478 pruebas pasaron, 1 todo; build OK.
+- Comando: `npm run lint && npm run typecheck && npm run test && npm run build` (test/build reejecutados fuera del sandbox por restricción EPERM de spawnSync).
