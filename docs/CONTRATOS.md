@@ -180,7 +180,7 @@ interface CashService {
 type NewPayment =
   | { type: 'cash'; receivedCents: Cents }
   | { type: 'qr'; receiptConfirmed: true }
-  | { type: 'credit'; customerId: Id; dueDate: IsoDate };
+  | { type: 'credit'; customerId: Id };
 type NewSale = {
   id: Id; // Clave de idempotencia. Si ya existe, registerSale no la duplica y devuelve la existente.
   sellerId: Id;

@@ -169,7 +169,7 @@ export interface CashService {
 export type NewPayment =
   | { type: 'cash'; receivedCents: Cents }
   | { type: 'qr'; receiptConfirmed: true }
-  | { type: 'credit'; customerId: Id; dueDate: IsoDate }
+  | { type: 'credit'; customerId: Id }
 
 export type NewSale = {
   /** Clave de idempotencia. Si la venta ya existe, registerSale no la duplica. */

@@ -22,6 +22,7 @@ import type {
   CustomersService,
   ExpiringLot,
   InventoryService,
+  NewPayment,
   PurchasesService,
   ReportsService,
   SalesService,
@@ -115,6 +116,7 @@ describe('entidades del dominio', () => {
       active: true,
     }
     const payment: Payment = { type: 'credit', customerId: customer.id, dueDate: '2026-12-22' }
+    const newPayment: NewPayment = { type: 'credit', customerId: customer.id }
     const customerPayment: CustomerPayment = {
       id: 'customer-payment-1',
       customerId: customer.id,
@@ -125,7 +127,7 @@ describe('entidades del dominio', () => {
       userId: 'seller-1',
     }
 
-    expect([payment.type, customerPayment.amountCents]).toEqual(['credit', 1000])
+    expect([payment.type, newPayment.type, customerPayment.amountCents]).toEqual(['credit', 'credit', 1000])
 
     // @ts-expect-error La venta a crédito siempre identifica cliente y vencimiento.
     const incompleteCredit: Payment = { type: 'credit', customerId: customer.id }
