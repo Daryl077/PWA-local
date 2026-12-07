@@ -1,6 +1,6 @@
 import type { Cents, Id, IsoDate, IsoDateTime, Result } from '../../contracts/common'
 import type { Customer, CustomerPayment, Payment, Sale, SaleLine } from '../../contracts/entities'
-import type { NewSale, SalesService } from '../../contracts/services'
+import type { Action, CustomerOption, CustomersService, NewSale, SalesService } from '../../contracts/services'
 import { resolvePayment } from './domain/sales-service'
 
 /** Opciones para precargar ventas y precios en el fake de otros módulos. */
@@ -12,6 +12,99 @@ export type SalesFakeOptions = {
   cashSessionId?: Id
   hasOpenCashSession?: boolean
   now?: () => IsoDateTime
+}
+
+export type CustomersFakeOptions = {
+  initialCustomers?: Customer[]
+  initialSales?: Sale[]
+  initialCustomerPayments?: CustomerPayment[]
+  can?: (action: Action) => boolean
+  newId?: () => Id
+}
+
+/** Versión en memoria de CustomersService, con los mismos permisos y saldos del dominio. */
+export function createCustomersFake(options: CustomersFakeOptions = {}): CustomersService {
+  const customers = [...(options.initialCustomers ?? [])]
+  const sales = options.initialSales ?? []
+  const payments = options.initialCustomerPayments ?? []
+  const can = options.can ?? (() => true)
+  const newId = options.newId ?? (() => globalThis.crypto.randomUUID())
+
+  return {
+    async listCustomers(): Promise<Customer[]> {
+      if (!can('manage_purchases')) return []
+      return customers.slice().sort((left, right) => left.name.localeCompare(right.name, 'es'))
+    },
+
+    async listCustomerOptions(): Promise<CustomerOption[]> {
+      if (!can('view_stock')) return []
+      return customers
+        .filter((customer) => customer.active)
+        .map((customer) => ({
+          id: customer.id,
+          name: customer.name,
+          availableCreditCents: fakeAvailableCredit(customer, sales, payments),
+        }))
+        .sort((left, right) => left.name.localeCompare(right.name, 'es'))
+    },
+
+    async createCustomer(input): Promise<Result<Customer>> {
+      if (!can('manage_purchases')) return { ok: false, error: fakeNotAuthorizedError() }
+      const customer: Customer = {
+        id: newId(),
+        name: input.name.trim(),
+        phone: input.phone.trim(),
+        creditLimitCents: input.creditLimitCents,
+        creditDays: input.creditDays ?? 15,
+        active: input.active ?? true,
+      }
+      customers.push(customer)
+      return { ok: true, value: customer }
+    },
+
+    async updateCustomer(input): Promise<Result<Customer>> {
+      if (!can('manage_purchases')) return { ok: false, error: fakeNotAuthorizedError() }
+      const index = customers.findIndex((customer) => customer.id === input.id)
+      const existing = customers[index]
+      if (!existing) return { ok: false, error: fakeCustomerNotFoundError(input.id) }
+      const customer: Customer = {
+        ...existing,
+        ...input,
+        name: input.name?.trim() ?? existing.name,
+        phone: input.phone?.trim() ?? existing.phone,
+      }
+      customers[index] = customer
+      return { ok: true, value: customer }
+    },
+  }
+}
+
+function fakeAvailableCredit(customer: Customer, sales: Sale[], payments: CustomerPayment[]): Cents {
+  const creditSalesCents = sales
+    .filter((sale) => sale.payment.type === 'credit' && sale.payment.customerId === customer.id)
+    .reduce((total, sale) => total + sale.totalCents, 0)
+  const paidCents = payments
+    .filter((payment) => payment.customerId === customer.id)
+    .reduce((total, payment) => total + payment.amountCents, 0)
+  return Math.max(0, customer.creditLimitCents - Math.max(0, creditSalesCents - paidCents))
+}
+
+function fakeNotAuthorizedError() {
+  return {
+    code: 'NOT_AUTHORIZED',
+    what: 'No se pudo administrar clientes.',
+    why: 'Tu usuario no tiene permiso para esta operación.',
+    how: 'Pide al Dueño que administre los clientes.',
+  }
+}
+
+function fakeCustomerNotFoundError(id: Id) {
+  return {
+    code: 'CUSTOMER_NOT_FOUND',
+    what: 'No se pudo actualizar el cliente.',
+    why: `No existe un cliente con identificador ${id}.`,
+    how: 'Actualiza la lista de clientes e inténtalo de nuevo.',
+  }
 }
 
 /**
