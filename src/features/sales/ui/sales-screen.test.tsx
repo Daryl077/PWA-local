@@ -5,6 +5,7 @@ import type { IsoDate, Result } from '../../../contracts/common'
 import type { CashSession, Product, Sale } from '../../../contracts/entities'
 import type { NewSale, SalesService } from '../../../contracts/services'
 import { createCustomersFake, createSalesFake } from '../fake'
+import { CustomersScreen } from './customers-screen'
 import { SalesScreen } from './sales-screen'
 
 afterEach(() => {
@@ -185,7 +186,7 @@ describe('SalesScreen', () => {
         createdAt: '2026-12-01T12:00:00.000Z',
       }],
     })
-    render(
+    const { unmount } = render(
       <SalesScreen
         inventoryService={{ listProducts: async () => PRODUCTS }}
         salesService={sales}
@@ -209,6 +210,26 @@ describe('SalesScreen', () => {
       expect.objectContaining({ payment: { type: 'credit', customerId: 'customer-1' } }),
       '2026-12-07',
     )
+
+    const [creditSale] = await sales.listSales()
+    expect(creditSale?.payment).toMatchObject({ type: 'credit', customerId: 'customer-1' })
+    if (!creditSale) throw new Error('La venta a crédito debería quedar registrada.')
+    unmount()
+    const paymentCustomers = createCustomersFake({
+      initialCustomers: [customer],
+      initialSales: [creditSale],
+      now: () => '2026-12-07T13:00:00.000Z',
+    })
+    render(<CustomersScreen auth={{ can: () => true }} customers={paymentCustomers} />)
+    await screen.findByRole('heading', { name: 'Cliente frecuente' })
+    fireEvent.change(screen.getByLabelText('Cliente para el abono'), { target: { value: 'customer-1' } })
+    fireEvent.change(screen.getByLabelText('Monto del abono (Bs)'), { target: { value: '7' } })
+    fireEvent.click(screen.getByLabelText('QR'))
+    fireEvent.click(screen.getByLabelText('Confirmo que recibí el comprobante QR'))
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar abono' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Abono de Bs 7,00 registrado.')
+    expect(await screen.findByText('Saldo pendiente: Bs 0,00')).toBeInTheDocument()
   })
 
   it('muestra un aviso si no hay servicios conectados', async () => {

@@ -13,6 +13,7 @@
 - P6-10 (micro-paso 2): POS incluye pago Crédito, selector de clientes activos y crédito disponible; el cobro se deshabilita sin cliente o si el saldo no cubre el ticket. La prueba registra una venta a crédito con disponible suficiente.
 - P6-10 (micro-paso 3): `AppServices` construye `CustomersServiceImpl` sobre el Storage compartido; la ruta `#/vender` inyecta el servicio, y `#/clientes` usa `manage_purchases`, por lo que el Vendedor no la recibe.
 - P6-10 (micro-paso 4): Reportes muestra cuentas por cobrar por cliente, total y buckets 0–30/31–60/61–90/+90 días; consulta `getReceivables(today)` al abrir. La prueba mantiene el tab oculto para Vendedor.
+- P6-10 (micro-paso 5): prueba integrada de UI produce una venta a crédito en POS, carga esa misma venta en Clientes, registra el abono QR completo y confirma saldo pendiente Bs 0,00.
 - P6-08: contrato C-9 en `a787616` (`Customer`, pago `credit`, `CustomerPayment` append-only, `CustomersService`, repositorios/snapshot y campos nuevos del resumen de caja).
 - P6-08: `eab3ceb` deja opcional `creditDays` al crear un cliente; el servicio aplica los 15 días predeterminados de R-12.
 - P6-08: `3638f00` implementa `CustomersServiceImpl` con permisos en dominio, vista reducida para POS, saldo calculado y alta/edición; 5 pruebas focalizadas.
@@ -41,7 +42,7 @@
 - Los registros temporales de prueba del navegador siguen pendientes de limpieza al final: cuenta de Vendedor, categoría y producto inventados (precio Bs 100, costo Bs 40); no hay lote ni venta. No registrar credenciales aquí.
 
 ## En progreso
-- P6-09 quedó cerrada y marcada `[x]`. P6-10 está en curso: pantallas y permisos listos; falta verificar el flujo completo en una prueba integrada y ejecutar VC antes de marcarla.
+- P6-09 quedó cerrada y marcada `[x]`. P6-10 está en curso: pantallas, roles y flujo completo listos; falta ejecutar VC antes de marcarla.
 
 ## Bloqueos / observaciones
 - La suite completa requiere permiso ampliado en este entorno: las pruebas CLI de `context-pack` usan `spawnSync` y el sandbox responde `EPERM`.
@@ -68,7 +69,7 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Añadir la verificación integrada venta a crédito → abono → saldo Bs 0,00 con servicios compartiendo Storage, junto a la prueba de rol de Vendedor. Después ejecutar VC (`lint`, `typecheck`, `test`, `build`), marcar P6-10 y actualizar trazabilidad/HANDOFF.
+1. Ejecutar VC (`npm run lint && npm run typecheck && npm run test && npm run build`). Si queda verde, marcar P6-10 `[x]`, actualizar `docs/TRAZABILIDAD.md` y HANDOFF, hacer commit `Plan-Task: P6-10` y publicar.
 
 ## Decisiones y supuestos
 - P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
@@ -81,6 +82,7 @@
 - P6-10 POS (micro-paso 2) ✅ 2026-12-07: `sales-screen.test.tsx` incluye prueba de venta a crédito con cliente y disponible; VR conjunta temporal ventas/rutas/composición 29/29, lint, typecheck y `git diff --check` verdes.
 - P6-10 shell (micro-paso 3) ✅ 2026-12-07: rutas, composición y POS 29/29; lint, typecheck y `git diff --check` verdes. La ruta `#/clientes` aparece al Dueño y queda fuera de las rutas del Vendedor.
 - P6-10 Reportes (micro-paso 4) ✅ 2026-12-07: `ReportsScreen.test.tsx` 3/3; lint, typecheck y `git diff --check` verdes. Verifica `today`, los cuatro rangos de saldo exactos y que Vendedor no vea Cuentas por cobrar.
+- P6-10 flujo integrado (micro-paso 5) ✅ 2026-12-07: test de POS → venta crédito → Clientes → abono QR completo → saldo Bs 0,00, verde. Falta VC completa para cerrar P6-10.
 - Relevo: criterio P6-09 reejecutado en `customers-service.test.ts` + `reports-service.test.ts`, 24/24; lint verde. Typecheck inicial se bloqueó por el import TDD todavía rojo de P6-10 y quedó verde tras implementar el componente.
 - P6-09 ✅ 2026-12-07: VR focal 43/43 en 4 suites; suite completa 525/525 en 53 archivos; lint, typecheck y build verdes. Cubre pago mayor al saldo, permisos, caja/QR, centavos exactos y los cuatro rangos de antigüedad. Build conserva el aviso de chunk JS >500 kB.
 - P6-08 ✅ 2026-12-07: cumplimiento del “Listo cuando” verificado; 7 suites focalizadas 89/89, suite completa 518/518 en 53 archivos, lint, typecheck y build verdes. Incluye crédito dentro/fuera del límite, idempotencia, resumen de efectivo/abonos, backup v2 y migración/snapshot Dexie v3. Build conserva el aviso de chunk JS >500 kB.
