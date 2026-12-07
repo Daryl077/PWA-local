@@ -11,3 +11,4 @@ export type {
 } from './domain/sales-service'
 export { SalesScreen } from './ui/sales-screen'
 export type { SalesScreenProps } from './ui/sales-screen'
+export { CustomersScreen } from './ui/customers-screen'

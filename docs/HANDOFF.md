@@ -9,6 +9,7 @@
 - P6-01, P6-08 y P6-09 cerrados. P6-10 es la siguiente tarea `[A]`.
 
 ## Hecho en este checkpoint
+- P6-10 (micro-paso 1): `CustomersScreen` permite al Dueño crear/editar y activar/desactivar clientes, consultar saldos y registrar abonos en efectivo o QR confirmado. El test cubre rol, alta/edición/estado y abono completo hasta saldo Bs 0,00. Exportada por `features/sales/index.ts`.
 - P6-08: contrato C-9 en `a787616` (`Customer`, pago `credit`, `CustomerPayment` append-only, `CustomersService`, repositorios/snapshot y campos nuevos del resumen de caja).
 - P6-08: `eab3ceb` deja opcional `creditDays` al crear un cliente; el servicio aplica los 15 días predeterminados de R-12.
 - P6-08: `3638f00` implementa `CustomersServiceImpl` con permisos en dominio, vista reducida para POS, saldo calculado y alta/edición; 5 pruebas focalizadas.
@@ -37,7 +38,7 @@
 - Los registros temporales de prueba del navegador siguen pendientes de limpieza al final: cuenta de Vendedor, categoría y producto inventados (precio Bs 100, costo Bs 40); no hay lote ni venta. No registrar credenciales aquí.
 
 ## En progreso
-- P6-09 quedó cerrada y marcada `[x]`. P6-10 implementará la pantalla de Clientes, selector de crédito en POS y reporte de cuentas por cobrar.
+- P6-09 quedó cerrada y marcada `[x]`. P6-10 está en curso: Clientes listo en el micro-paso 1; faltan el selector de Crédito en POS, el reporte de cuentas por cobrar y el cableado de rutas/servicios.
 
 ## Bloqueos / observaciones
 - La suite completa requiere permiso ampliado en este entorno: las pruebas CLI de `context-pack` usan `spawnSync` y el sandbox responde `EPERM`.
@@ -64,7 +65,7 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Preparar y presentar un plan concreto para P6-10 con archivos y pruebas afectados (pantalla Clientes, selector de crédito en POS y reporte en Reportes). Esperar aprobación antes de editar la UI, porque la tarea toca más de tres archivos.
+1. Integrar `CustomersService` en `AppServices`/`services.ts` y en la ruta `#/clientes`; añadir la prueba de pantalla POS para venta a crédito con cliente y crédito disponible visible. Continuar luego con el tab de cuentas por cobrar en Reportes y las pruebas de flujo/rol de P6-10.
 
 ## Decisiones y supuestos
 - P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
@@ -73,6 +74,8 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- P6-10 Clientes (micro-paso 1) ✅ 2026-12-07: `customers-screen.test.tsx` + `customers-service.test.ts` 11/11; lint, typecheck y `git diff --check` verdes. El primer typecheck con el test rojo falló solo por el componente aún inexistente, como se esperaba en TDD.
+- Relevo: criterio P6-09 reejecutado en `customers-service.test.ts` + `reports-service.test.ts`, 24/24; lint verde. Typecheck inicial se bloqueó por el import TDD todavía rojo de P6-10 y quedó verde tras implementar el componente.
 - P6-09 ✅ 2026-12-07: VR focal 43/43 en 4 suites; suite completa 525/525 en 53 archivos; lint, typecheck y build verdes. Cubre pago mayor al saldo, permisos, caja/QR, centavos exactos y los cuatro rangos de antigüedad. Build conserva el aviso de chunk JS >500 kB.
 - P6-08 ✅ 2026-12-07: cumplimiento del “Listo cuando” verificado; 7 suites focalizadas 89/89, suite completa 518/518 en 53 archivos, lint, typecheck y build verdes. Incluye crédito dentro/fuera del límite, idempotencia, resumen de efectivo/abonos, backup v2 y migración/snapshot Dexie v3. Build conserva el aviso de chunk JS >500 kB.
 - Relevo 2026-12-07: P6-01 revalidada; `git show --format= --check dfa80ee` verde y su diff de `docs/REGLAS.md`/`docs/REQUISITOS-AÑADIDOS.md` solo agrega contenido.
