@@ -1,15 +1,18 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: `plan/correccion-total` · Tarea en curso: P6-08 (clientes y crédito)
-- Remoto sincronizado hasta `9a1dd15` en `origin/plan/correccion-total`.
+- Rama: `plan/correccion-total` · Tarea en curso: P6-09 (abonos y cuentas por cobrar)
+- Remoto sincronizado hasta `28bc2aa` en `origin/plan/correccion-total`.
 
 ## Estado
-- Fase F2 completa · 18 de 31 tareas `[A]`/`[B]` hechas.
-- P6-01 cerrado. P6-08 está en progreso; el contrato C-9 ya tiene commit propio.
+- Fase F2 completa · 19 de 31 tareas `[A]`/`[B]` hechas.
+- P6-01 y P6-08 cerrados. P6-09 es la siguiente tarea `[A]`.
 
 ## Hecho en este checkpoint
 - P6-08: contrato C-9 en `a787616` (`Customer`, pago `credit`, `CustomerPayment` append-only, `CustomersService`, repositorios/snapshot y campos nuevos del resumen de caja).
+- P6-08: `eab3ceb` deja opcional `creditDays` al crear un cliente; el servicio aplica los 15 días predeterminados de R-12.
+- P6-08: `3638f00` implementa `CustomersServiceImpl` con permisos en dominio, vista reducida para POS, saldo calculado y alta/edición; 5 pruebas focalizadas.
+- P6-08: `28bc2aa` exporta `CustomersServiceImpl` y agrega `createCustomersFake`; pruebas del fake incluidas.
 - El contrato reutiliza permisos existentes: `manage_purchases` para altas/edición y `view_stock` para la vista reducida de cliente del POS.
 - Dexie v3 en `3180842`: tablas `customers` y `customerPayments`, repositorios, lista transaccional, exportación/restauración y migración desde v2.
 - Storage VR: `npx vitest run src/storage/storage.test.ts` (16/16), incluye preservación de datos v2, tablas nuevas en transacción y round-trip con cliente/abono.
@@ -31,7 +34,7 @@
 - Los registros temporales de prueba del navegador siguen pendientes de limpieza al final: cuenta de Vendedor, categoría y producto inventados (precio Bs 100, costo Bs 40); no hay lote ni venta. No registrar credenciales aquí.
 
 ## En progreso
-- P6-08 tiene contrato, Dexie v3, fakes, backup v2, validación de ventas y resumen de caja. Falta implementar `CustomersService` y su fake.
+- P6-08 quedó cerrada y marcada `[x]`. P6-09 requiere agregar operaciones de abono y cuentas por cobrar al contrato; antes de editar contratos, preparar y someter a aprobación el plan concreto de archivos y pruebas.
 
 ## Bloqueos / observaciones
 - La suite completa requiere permiso ampliado en este entorno: las pruebas CLI de `context-pack` usan `spawnSync` y el sandbox responde `EPERM`.
@@ -49,9 +52,13 @@
 - `53d2401` — implementación P2-03 (RF-SEG-06).
 - `62886dc` — implementación P2-02: costos redactados por permiso.
 - `8e8f53e` — implementación P2-04: bloqueo e inactividad, con el ticket montado.
+- `a787616`, `eab3ceb` — contrato C-9 y plazo predeterminado de crédito (P6-08).
+- `3180842` — tablas de clientes/abonos y transacción atómica en Dexie v3 (P6-08).
+- `089033d`, `87ecce9` — transacciones de venta a crédito y resumen de caja (P6-08).
+- `3638f00` — permisos y administración de clientes en `CustomersService` (P6-08).
 
 ## Siguiente paso exacto
-1. P6-08 `CustomersService`: escribir pruebas rojas para permisos (`manage_purchases` para ficha completa/alta/edición y `view_stock` para la lista reducida), saldo disponible y cliente inactivo. Implementar lista, alta y edición; agregar fake en `src/features/sales/fake.ts` y exportarlo desde el `index.ts` público.
+1. Preparar el plan concreto de P6-09: añadir `CustomersService.registerPayment` y `ReportsService.getReceivables(today)` al contrato, registrar abonos sin superar el saldo y calcular rangos 0–30, 31–60, 61–90 y +90 días. Presentar archivos y pruebas afectados y esperar aprobación antes de tocar el contrato.
 
 ## Decisiones y supuestos
 - P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
@@ -60,8 +67,8 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- P6-08 ✅ 2026-12-07: cumplimiento del “Listo cuando” verificado; 7 suites focalizadas 89/89, suite completa 518/518 en 53 archivos, lint, typecheck y build verdes. Incluye crédito dentro/fuera del límite, idempotencia, resumen de efectivo/abonos, backup v2 y migración/snapshot Dexie v3. Build conserva el aviso de chunk JS >500 kB.
 - Relevo 2026-12-07: P6-01 revalidada; `git show --format= --check dfa80ee` verde y su diff de `docs/REGLAS.md`/`docs/REQUISITOS-AÑADIDOS.md` solo agrega contenido.
-- Se guardaron en stash `P6-08: pruebas rojas de CustomersService antes de implementar el contrato opcional` los cambios sin commit recibidos (`src/contracts/contracts.test.ts` y `src/features/sales/domain/customers-service.test.ts`): las pruebas estaban en rojo por la implementación pendiente, como exige TDD. Recuperar el stash al continuar P6-08.
 - P6-08 ventas/caja ✅ 2026-12-07: ventas 23/23, caja y pantalla 29/29, lint, typecheck y `git diff --check` verdes. Commits `089033d` y `87ecce9`.
 - P6-08 contrato C-9 ✅ 2026-12-07: prueba de tipos escrita primero; commit `a787616` publicado.
 - P6-08 storage ✅ 2026-12-07: migración v2→v3 y snapshot, prueba roja primero; `src/storage/storage.test.ts` 16/16 y `git diff --check`; commit `3180842` publicado.

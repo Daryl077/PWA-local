@@ -411,7 +411,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: "Ventas del turno" (Vendedor ve las suyas; Dueño ve todas) con botón "Anular" solo para el Dueño y diálogo con motivo. Al anular se muestra el stock restituido.
   - Listo cuando: pruebas de UI por rol.
 
-- [ ] [A] **P6-08 Clientes y crédito: contrato y dominio** · L · Dep: P6-01, P2-01 · Req: RF-RPT-03 (Must), R-10
+- [x] [A] **P6-08 Clientes y crédito: contrato y dominio** · L · Dep: P6-01, P2-01 · Req: RF-RPT-03 (Must), R-10
   - Contrato C-9: `Customer { id, name, phone, creditLimitCents, creditDays, active }`; `Payment` agrega `{ type: 'credit'; customerId; dueDate }`; `CustomerPayment { id, customerId, saleId?, amountCents, method: 'cash' | 'qr', paidAt, userId }` (append-only); tablas en Dexie **`version(3)`** (la primera libre, porque P3-02 está diferida; también agregarlas a la lista de `StorageImpl.transaction()`); `CustomersService` (Dueño crea/edita; Vendedor solo consulta nombre y disponible).
   - Hacer: `registerSale` acepta pago `credit` con `customerId`: valida cliente activo, límite y saldo disponible; **no** suma ni a efectivo ni a QR. `CashSessionSummary` agrega `creditSalesCents` y `customerPaymentsCashCents` (abonos en efectivo suman al esperado del turno donde se cobran).
   - Listo cuando: pruebas: venta a crédito dentro y fuera del límite; el esperado de caja no cambia por la venta a crédito y sí por un abono en efectivo; idempotencia.
