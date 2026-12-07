@@ -2,6 +2,13 @@
 
 Aplicación web instalable (PWA) que funciona sin internet, para gestionar una licorería desde un celular o tablet: inventario con vencimientos, ventas, caja por turnos, compras y reportes del dueño. Los datos viven en el dispositivo del local. Es un proyecto de la materia Arquitectura de Software. La usan el dueño y los vendedores que él designe. Lo desarrollan dos personas, cada una con su agente.
 
+## Plan de corrección
+- El plan maestro está en `docs/PLAN-CORRECCION.md`; el estado vivo está en git y `docs/HANDOFF.md`.
+- Solo se ejecuta lo marcado `[A]` y `[B]` de la sección 0.5; lo `[DIFERIDA]` no se hace.
+- La rama `plan/correccion-total` actúa como Integrador: una tarea por vez, commit con `Plan-Task: Pn-nn`.
+- `docs/HANDOFF.md` va en git (no es el `.handoff.md` ignorado) y se sobrescribe en cada checkpoint.
+- Los commits están autorizados en esa rama; nunca hay push a `main` ni reescritura de historial.
+
 ## Stack y estructura
 - Un solo proyecto, sin backend ni monorepo. TypeScript estricto, Node.js 22 o superior, npm.
 - React 19, Vite, Tailwind CSS 4 (`@tailwindcss/vite`), enrutado nativo por hash (`src/app/routes.tsx`), Zod, vite-plugin-pwa.
