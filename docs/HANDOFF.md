@@ -2,7 +2,7 @@
 
 - Actualizado: 2026-12-07 (America/La_Paz)
 - Rama: `plan/correccion-total` · Tarea en curso: P6-08 (clientes y crédito)
-- Remoto sincronizado hasta `089033d` antes del checkpoint de caja.
+- Remoto sincronizado hasta `87ecce9` en `origin/plan/correccion-total`.
 
 ## Estado
 - Fase F2 completa · 18 de 31 tareas `[A]`/`[B]` hechas.
@@ -16,7 +16,7 @@
 - Los fakes de Cash, Inventory, Purchases, Reports y Sales ya conservan clientes/abonos en repositorios, transacciones y snapshots; pruebas focalizadas de las cinco áreas 314/314 y lint verdes. Commit `0bfcd72`.
 - Backup v2 exporta las tablas nuevas y pagos `credit`; al importar v1 agrega clientes y abonos vacíos. La migración compartida también la usa el fake. Suite de Backup 20/20 y lint verdes; commit `62fec05`.
 - `SalesService` acepta crédito, valida cliente activo y disponible dentro de la transacción, deriva vencimiento desde `today` y conserva idempotencia. Pruebas 23/23; commit `089033d`.
-- `CashSessionSummary` separa ventas a crédito y abonos cash; solo efectivo de ventas y abonos del turno afecta el esperado. Cash y pantalla muestran el desglose; pruebas 29/29, lint y typecheck verdes.
+- `CashSessionSummary` separa ventas a crédito y abonos cash; solo efectivo de ventas y abonos del turno afecta el esperado. Cash y pantalla muestran el desglose; pruebas 29/29, lint y typecheck verdes; commit `87ecce9`.
 - P6-01 documentó A-1 como R-12 (crédito a clientes) y A-12 como R-13 (restauración y contraseña del Dueño), bajo “Supuestos adoptados (confirmar con el dueño del negocio)”.
 - `docs/REQUISITOS-AÑADIDOS.md` confirma que los requisitos nuevos implementados son RF-SEG-06 y RF-SEG-07; RF-RPT-03 es existente y no se modificó en `docs/Requerimientos.md`.
 - `docs/TRAZABILIDAD.md` confirma RF-RPT-03 ❌; P6-08 a P6-10 siguen en alcance.
@@ -60,7 +60,7 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
-- P6-08 ventas/caja ✅ 2026-12-07: ventas 23/23, caja y pantalla 29/29, lint, typecheck y `git diff --check` verdes. Sales commit `089033d`; caja está en el checkpoint siguiente.
+- P6-08 ventas/caja ✅ 2026-12-07: ventas 23/23, caja y pantalla 29/29, lint, typecheck y `git diff --check` verdes. Commits `089033d` y `87ecce9`.
 - P6-08 contrato C-9 ✅ 2026-12-07: prueba de tipos escrita primero; commit `a787616` publicado.
 - P6-08 storage ✅ 2026-12-07: migración v2→v3 y snapshot, prueba roja primero; `src/storage/storage.test.ts` 16/16 y `git diff --check`; commit `3180842` publicado.
 - P6-08 fakes ✅ 2026-12-07: 314 pruebas/29 archivos de Cash, Inventory, Purchases, Reports y Sales; lint y diff check verdes; commit `0bfcd72` publicado.
