@@ -1,13 +1,34 @@
 import { z } from 'zod'
 
-import type { AppError, Id, Result } from '../../../contracts/common'
-import type { Customer } from '../../../contracts/entities'
-import type { AuthService, CustomerOption, CustomersService } from '../../../contracts/services'
+import type { AppError, Id, IsoDateTime, Result } from '../../../contracts/common'
+import type { Customer, CustomerPayment, Sale } from '../../../contracts/entities'
+import type {
+  AuthService,
+  CustomerOption,
+  CustomersService,
+  NewCustomerPayment,
+} from '../../../contracts/services'
 import type { Storage } from '../../../contracts/storage'
+import { formatCents } from './money'
 
 export type CustomersServiceOptions = {
   newId?: () => Id
+  now?: () => IsoDateTime
 }
+
+const newCustomerPaymentSchema = z.discriminatedUnion('method', [
+  z.object({
+    customerId: z.string().trim().min(1),
+    amountCents: z.number().int().positive(),
+    method: z.literal('cash'),
+  }),
+  z.object({
+    customerId: z.string().trim().min(1),
+    amountCents: z.number().int().positive(),
+    method: z.literal('qr'),
+    receiptConfirmed: z.literal(true),
+  }),
+])
 
 const customerInputSchema = z.object({
   name: z.string().trim().min(1, 'El nombre es obligatorio.'),
@@ -23,6 +44,7 @@ const customerUpdateSchema = customerInputSchema.partial().extend({
 
 export class CustomersServiceImpl implements CustomersService {
   private readonly newId: () => Id
+  private readonly now: () => IsoDateTime
 
   constructor(
     private readonly storage: Storage,
@@ -30,6 +52,7 @@ export class CustomersServiceImpl implements CustomersService {
     options: CustomersServiceOptions = {},
   ) {
     this.newId = options.newId ?? (() => globalThis.crypto.randomUUID())
+    this.now = options.now ?? (() => new Date().toISOString())
   }
 
   async listCustomers(): Promise<Customer[]> {
@@ -98,6 +121,57 @@ export class CustomersServiceImpl implements CustomersService {
     await this.storage.repositories.customers.put(customer)
     return { ok: true, value: customer }
   }
+
+  async registerPayment(input: NewCustomerPayment): Promise<Result<CustomerPayment>> {
+    const parsed = newCustomerPaymentSchema.safeParse(input)
+    if (!parsed.success) return { ok: false, error: invalidPaymentError() }
+
+    const user = this.auth.currentUser()
+    if (!user || !this.auth.can('sell')) return { ok: false, error: paymentNotAuthorizedError() }
+
+    return this.storage.transaction(async (repositories) => {
+      if (parsed.data.method === 'cash') {
+        const sessions = await repositories.cashSessions.list()
+        const hasOpenSession = sessions.some(
+          (session) => session.sellerId === user.id && session.closedAt === undefined,
+        )
+        if (!hasOpenSession) return { ok: false, error: noOpenCashSessionError() }
+      }
+
+      const customer = await repositories.customers.get(parsed.data.customerId)
+      if (!customer) return { ok: false, error: paymentCustomerNotFoundError(parsed.data.customerId) }
+
+      const [sales, payments] = await Promise.all([
+        repositories.sales.list(),
+        repositories.customerPayments.list(),
+      ])
+      const outstandingCents = calculateOutstandingCredit(customer.id, sales, payments)
+      if (parsed.data.amountCents > outstandingCents) {
+        return { ok: false, error: paymentExceedsBalanceError(outstandingCents) }
+      }
+
+      const payment: CustomerPayment = {
+        id: this.newId(),
+        customerId: customer.id,
+        amountCents: parsed.data.amountCents,
+        method: parsed.data.method,
+        paidAt: this.now(),
+        userId: user.id,
+      }
+      await repositories.customerPayments.add(payment)
+      return { ok: true, value: payment }
+    })
+  }
+}
+
+function calculateOutstandingCredit(customerId: Id, sales: Sale[], payments: CustomerPayment[]): number {
+  const creditSalesCents = sales
+    .filter((sale) => sale.payment.type === 'credit' && sale.payment.customerId === customerId)
+    .reduce((total, sale) => total + sale.totalCents, 0)
+  const paidCents = payments
+    .filter((payment) => payment.customerId === customerId)
+    .reduce((total, payment) => total + payment.amountCents, 0)
+  return Math.max(0, creditSalesCents - paidCents)
 }
 
 function calculateAvailableCredit(
@@ -140,5 +214,50 @@ function customerNotFoundError(id: Id): AppError {
     what: 'No se pudo actualizar el cliente.',
     why: `No existe un cliente con identificador ${id}.`,
     how: 'Actualiza la lista de clientes e inténtalo de nuevo.',
+  }
+}
+
+function paymentCustomerNotFoundError(id: Id): AppError {
+  return {
+    code: 'CUSTOMER_NOT_FOUND',
+    what: 'No se pudo registrar el abono.',
+    why: `No existe un cliente con identificador ${id}.`,
+    how: 'Actualiza la lista de clientes e inténtalo de nuevo.',
+  }
+}
+
+function paymentNotAuthorizedError(): AppError {
+  return {
+    code: 'NOT_AUTHORIZED',
+    what: 'No se pudo registrar el abono.',
+    why: 'Tu usuario no tiene permiso para recibir pagos de clientes.',
+    how: 'Inicia sesión con un usuario autorizado para vender.',
+  }
+}
+
+function invalidPaymentError(): AppError {
+  return {
+    code: 'INVALID_CUSTOMER_PAYMENT',
+    what: 'No se pudo registrar el abono.',
+    why: 'El cliente, el monto o la confirmación del QR no son válidos.',
+    how: 'Revisa el cliente, ingresa un monto entero mayor que cero y confirma el comprobante QR.',
+  }
+}
+
+function noOpenCashSessionError(): AppError {
+  return {
+    code: 'NO_OPEN_CASH_SESSION',
+    what: 'No se pudo recibir el abono en efectivo.',
+    why: 'No tienes una caja abierta para este turno.',
+    how: 'Abre tu caja y vuelve a registrar el abono.',
+  }
+}
+
+function paymentExceedsBalanceError(balanceCents: number): AppError {
+  return {
+    code: 'PAYMENT_EXCEEDS_BALANCE',
+    what: 'No se pudo registrar el abono.',
+    why: `El abono supera el saldo pendiente de ${formatCents(balanceCents)}.`,
+    how: 'Ingresa un monto menor o igual al saldo pendiente.',
   }
 }
