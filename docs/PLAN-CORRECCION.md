@@ -213,7 +213,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Listo cuando (en `storage.test.ts`): ida y vuelta conserva todo; restaurar **elimina** datos que no estaban en la instantánea (también en tablas append-only); si la restauración falla a mitad (p. ej. id duplicado), los datos anteriores quedan intactos.
   - Commit: `feat(storage): instantáneas atómicas de exportación y restauración (RNF-PLA-06)`
 
-- [ ] [A] **P1-03 La restauración reemplaza de verdad** · M · Dep: P1-02 · Leer: `src/features/backup/domain/backup-service.ts`, `backup-service.test.ts`, `fake.ts`
+- [x] [A] **P1-03 La restauración reemplaza de verdad** · M · Dep: P1-02 · Leer: `src/features/backup/domain/backup-service.ts`, `backup-service.test.ts`, `fake.ts`
   - Problema: hoy las tablas append-only (`stockMovements`, `sales`, `cashExpenses`, `supplierPayments`) solo reciben lo que falta; al restaurar un respaldo viejo sobreviven movimientos nuevos y el stock queda incoherente.
   - Hacer: `exportBackup` usa `exportSnapshot()`; `importBackup` usa `restoreSnapshot()`. Eliminar `addMissing`/`clearRepository`/`replaceRepositoryTables`.
   - Listo cuando: prueba "dispositivo con ventas posteriores al respaldo → importar → esas ventas desaparecen y el stock de cada lote coincide con la suma de movimientos del respaldo". VR verde.

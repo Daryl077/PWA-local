@@ -151,4 +151,89 @@ describe('BackupService: importar', () => {
       expect(result.error.how).not.toBe('')
     }
   })
+
+  it('elimina las ventas posteriores al respaldo y deja el stock igual al respaldo', async () => {
+    await addReceipt('mov-receipt-1', 10)
+    await addSale('sale-1', 2)
+
+    const blob = await backup.exportBackup()
+    const file = await toBackupFile(blob)
+
+    // El dispositivo sigue operando después de exportar el respaldo.
+    await addReceipt('mov-receipt-2', 5)
+    await addSale('sale-2', 3)
+
+    const result = await backup.importBackup(file)
+    expect(result.ok).toBe(true)
+
+    const sales = await storage.repositories.sales.list()
+    expect(sales.map((sale) => sale.id)).toEqual(['sale-1'])
+
+    const movements = await storage.repositories.stockMovements.list()
+    expect(movements.map((movement) => movement.id).sort()).toEqual([
+      'mov-receipt-1',
+      'mov-sale-1',
+    ])
+    expect(stockByLot(movements)).toEqual({ 'lot-1': 8 })
+  })
 })
+
+async function addReceipt(id: string, quantity: number): Promise<void> {
+  await storage.repositories.stockMovements.add({
+    id,
+    productId: 'prod-1',
+    lotId: 'lot-1',
+    occurredAt: '2026-12-01T12:00:00Z',
+    userId: 'owner-1',
+    type: 'receipt',
+    quantity,
+  })
+}
+
+async function addSale(id: string, quantity: number): Promise<void> {
+  await storage.repositories.sales.add({
+    id,
+    cashSessionId: 'cash-1',
+    sellerId: 'owner-1',
+    lines: [
+      {
+        productId: 'prod-1',
+        lotId: 'lot-1',
+        quantity,
+        unitPriceCents: 1000,
+        unitCostCents: 600,
+      },
+    ],
+    totalCents: quantity * 1000,
+    payment: { type: 'cash', receivedCents: quantity * 1000, changeCents: 0 },
+    createdAt: '2026-12-01T12:01:00Z',
+  })
+  await storage.repositories.stockMovements.add({
+    id: `mov-${id}`,
+    productId: 'prod-1',
+    lotId: 'lot-1',
+    occurredAt: '2026-12-01T12:01:00Z',
+    userId: 'owner-1',
+    type: 'sale',
+    quantity,
+    saleId: id,
+  })
+}
+
+function stockByLot(
+  movements: Awaited<ReturnType<StorageImpl['repositories']['stockMovements']['list']>>,
+): Record<string, number> {
+  const stock: Record<string, number> = {}
+  for (const movement of movements) {
+    const delta =
+      movement.type === 'receipt'
+        ? movement.quantity
+        : movement.type === 'sale'
+          ? -movement.quantity
+          : movement.type === 'waste'
+            ? -movement.quantity
+            : movement.delta
+    stock[movement.lotId] = (stock[movement.lotId] ?? 0) + delta
+  }
+  return stock
+}

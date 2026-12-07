@@ -1,7 +1,7 @@
-import type { AppError, Id, Result } from '../../../contracts/common'
+import type { AppError, Result } from '../../../contracts/common'
 import type { UserRecord } from '../../../contracts/entities'
 import type { BackupService } from '../../../contracts/services'
-import type { AppendOnlyRepository, Repositories, Storage } from '../../../contracts/storage'
+import type { Storage, StorageSnapshot } from '../../../contracts/storage'
 import { backupSchema, type BackupData } from './backup-schema'
 
 const PLACEHOLDER_PASSWORD_HASH = ''
@@ -17,36 +17,23 @@ export class BackupServiceImpl implements BackupService {
   constructor(private readonly storage: Storage) {}
 
   async exportBackup(): Promise<Blob> {
-    const repos = this.storage.repositories
-
-    const users = (await repos.users.list()).map(toBackupUser)
-    const categories = await repos.categories.list()
-    const products = await repos.products.list()
-    const lots = await repos.lots.list()
-    const stockMovements = await repos.stockMovements.list()
-    const sales = await repos.sales.list()
-    const cashSessions = await repos.cashSessions.list()
-    const cashExpenses = await repos.cashExpenses.list()
-    const settings = await repos.settings.list()
-    const suppliers = await repos.suppliers.list()
-    const purchases = await repos.purchases.list()
-    const supplierPayments = await repos.supplierPayments.list()
+    const snapshot = await this.storage.exportSnapshot()
 
     const backup: BackupData = {
       exportedAt: new Date().toISOString(),
       version: 1,
-      users,
-      categories,
-      products,
-      lots,
-      stockMovements,
-      sales,
-      cashSessions,
-      cashExpenses,
-      settings,
-      suppliers,
-      purchases,
-      supplierPayments,
+      users: snapshot.users.map(toBackupUser),
+      categories: snapshot.categories,
+      products: snapshot.products,
+      lots: snapshot.lots,
+      stockMovements: snapshot.stockMovements,
+      sales: snapshot.sales,
+      cashSessions: snapshot.cashSessions,
+      cashExpenses: snapshot.cashExpenses,
+      settings: snapshot.settings,
+      suppliers: snapshot.suppliers,
+      purchases: snapshot.purchases,
+      supplierPayments: snapshot.supplierPayments,
     }
 
     const json = JSON.stringify(backup, null, 2)
@@ -68,13 +55,34 @@ export class BackupServiceImpl implements BackupService {
       }
     }
 
-    const restoredTables = await restoreInTransaction(this.storage, validated.data)
+    const restoredTables = countRestoredTables(validated.data)
+    await this.storage.restoreSnapshot(toStorageSnapshot(validated.data))
     return { ok: true, value: { restoredTables } }
   }
 }
 
 function toBackupUser(record: UserRecord) {
   return { id: record.id, name: record.name, role: record.role, active: record.active }
+}
+
+function toStorageSnapshot(backup: BackupData): StorageSnapshot {
+  return {
+    users: backup.users.map((user) => ({
+      ...user,
+      passwordHash: PLACEHOLDER_PASSWORD_HASH,
+    })),
+    categories: backup.categories,
+    products: backup.products,
+    lots: backup.lots,
+    stockMovements: backup.stockMovements,
+    sales: backup.sales,
+    cashSessions: backup.cashSessions,
+    cashExpenses: backup.cashExpenses,
+    settings: backup.settings,
+    suppliers: backup.suppliers,
+    purchases: backup.purchases,
+    supplierPayments: backup.supplierPayments,
+  }
 }
 
 async function readFileText(file: File): Promise<ReadResult> {
@@ -93,71 +101,10 @@ async function parseJson(text: string): Promise<ReadResult> {
   }
 }
 
-async function restoreInTransaction(storage: Storage, backup: BackupData): Promise<number> {
-  return await storage.transaction(async (repos: Repositories) => {
-    await replaceRepositoryTables(repos, backup)
-    await appendRepositoryTables(repos, backup)
-    return countRestoredTables(backup)
-  })
-}
-
-async function replaceRepositoryTables(repos: Repositories, backup: BackupData): Promise<void> {
-  await clearRepository(repos.users)
-  await clearRepository(repos.categories)
-  await clearRepository(repos.products)
-  await clearRepository(repos.lots)
-  await clearRepository(repos.cashSessions)
-  await clearRepository(repos.settings)
-  await clearRepository(repos.suppliers)
-  await clearRepository(repos.purchases)
-
-  const usersWithHash = backup.users.map((user) => ({
-    ...user,
-    passwordHash: PLACEHOLDER_PASSWORD_HASH,
-  }))
-
-  await putAll(repos.users, usersWithHash)
-  await putAll(repos.categories, backup.categories)
-  await putAll(repos.products, backup.products)
-  await putAll(repos.lots, backup.lots)
-  await putAll(repos.cashSessions, backup.cashSessions)
-  await putAll(repos.settings, backup.settings)
-  await putAll(repos.suppliers, backup.suppliers)
-  await putAll(repos.purchases, backup.purchases)
-}
-
-async function putAll<T>(repository: { put: (item: T) => Promise<void> }, items: T[]): Promise<void> {
-  for (const item of items) await repository.put(item)
-}
-
-async function appendRepositoryTables(repos: Repositories, backup: BackupData): Promise<void> {
-  await addMissing(repos.stockMovements, backup.stockMovements)
-  await addMissing(repos.sales, backup.sales)
-  await addMissing(repos.cashExpenses, backup.cashExpenses)
-  await addMissing(repos.supplierPayments, backup.supplierPayments)
-}
-
-async function addMissing<T extends { id: Id }>(
-  repository: AppendOnlyRepository<T>,
-  items: T[],
-): Promise<void> {
-  const existing = new Set((await repository.list()).map((item) => item.id))
-  for (const item of items) {
-    if (!existing.has(item.id)) await repository.add(item)
-  }
-}
-
 export function countRestoredTables(backup: BackupData): number {
   return Object.values(backup).filter(
     (value) => Array.isArray(value) && value.length > 0,
   ).length
-}
-
-async function clearRepository<T extends { id: Id }>(repository: {
-  list: () => Promise<T[]>
-  delete: (id: Id) => Promise<void>
-}): Promise<void> {
-  for (const item of await repository.list()) await repository.delete(item.id)
 }
 
 export function backupReadError(): AppError {
