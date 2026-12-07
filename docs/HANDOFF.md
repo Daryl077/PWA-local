@@ -2,7 +2,7 @@
 
 - Actualizado: 2026-12-07 (America/La_Paz)
 - Rama: `plan/correccion-total` · Tarea en curso: P6-08 (clientes y crédito)
-- Remoto sincronizado hasta `3180842` en `origin/plan/correccion-total`.
+- Remoto sincronizado hasta `0bfcd72` en `origin/plan/correccion-total`.
 
 ## Estado
 - Fase F2 completa · 18 de 31 tareas `[A]`/`[B]` hechas.
@@ -13,6 +13,7 @@
 - El contrato reutiliza permisos existentes: `manage_purchases` para altas/edición y `view_stock` para la vista reducida de cliente del POS.
 - Dexie v3 en `3180842`: tablas `customers` y `customerPayments`, repositorios, lista transaccional, exportación/restauración y migración desde v2.
 - Storage VR: `npx vitest run src/storage/storage.test.ts` (16/16), incluye preservación de datos v2, tablas nuevas en transacción y round-trip con cliente/abono.
+- Los fakes de Cash, Inventory, Purchases, Reports y Sales ya conservan clientes/abonos en repositorios, transacciones y snapshots; pruebas focalizadas de las cinco áreas 314/314 y lint verdes. Commit `0bfcd72`.
 - Prueba roja confirmada: `npm run typecheck` falla aún en los adaptadores en memoria, validación/migración del backup y la implementación de dominio/caja. La migración Dexie v3 ya está hecha; no se relajaron tipos.
 - P6-01 documentó A-1 como R-12 (crédito a clientes) y A-12 como R-13 (restauración y contraseña del Dueño), bajo “Supuestos adoptados (confirmar con el dueño del negocio)”.
 - `docs/REQUISITOS-AÑADIDOS.md` confirma que los requisitos nuevos implementados son RF-SEG-06 y RF-SEG-07; RF-RPT-03 es existente y no se modificó en `docs/Requerimientos.md`.
@@ -48,7 +49,7 @@
 - `8e8f53e` — implementación P2-04: bloqueo e inactividad, con el ticket montado.
 
 ## Siguiente paso exacto
-1. P6-08 micro-paso fakes: agregar `customers` y `customerPayments` a los repositorios/snapshots en memoria de Cash, Inventory, Purchases, Reports y Sales, con las pruebas focalizadas. Después actualizar el esquema Zod, la migración del backup y sus pruebas para incluir pagos `credit` y las dos tablas.
+1. P6-08 micro-paso backup: escribir primero pruebas para exportar/importar un snapshot con cliente, abono y venta `credit`; actualizar Zod y migrar el formato vigente para conservar compatibilidad con respaldos v1/v2, sin editar versiones ya publicadas. Luego seguir con la lógica de dominio y Caja.
 
 ## Decisiones y supuestos
 - P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
@@ -59,6 +60,7 @@
 ## Última verificación
 - P6-08 contrato C-9 ✅ 2026-12-07: prueba de tipos escrita primero; rojo esperado en `npm run typecheck` por consumidores aún pendientes; `git diff --check` verde. Commit `a787616` publicado.
 - P6-08 storage ✅ 2026-12-07: migración v2→v3 y snapshot, prueba roja primero; `src/storage/storage.test.ts` 16/16 y `git diff --check`; commit `3180842` publicado.
+- P6-08 fakes ✅ 2026-12-07: 314 pruebas/29 archivos de Cash, Inventory, Purchases, Reports y Sales; lint y diff check verdes; commit `0bfcd72` publicado.
 - P6-01 ✅ 2026-12-07: `git diff --check`; comprobado que las reglas y requisitos agregados conservan texto previo y solo añaden contenido.
 - P5-03 ✅ 2026-12-07: `npm run lint`, `npm run typecheck`, `npm run test` (502/502), `npm run build`; grep del criterio vacío.
 - P5-01 ✅: 506 pruebas/53 archivos en su VC; lint, typecheck y build verdes.
