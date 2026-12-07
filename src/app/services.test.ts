@@ -208,12 +208,20 @@ describe('permisos de Vendedor en el dominio (RF-SEG-02)', () => {
     await expect(auth.listSellers()).resolves.toEqual([])
     expectNotAuthorized(await auth.setSellerActive('seller-1', false))
   })
+
+  it('niega exportar e importar el respaldo al Vendedor (P1-04)', async () => {
+    const services = createAppServices(storage, auth)
+
+    await expect(services.backup.exportBackup()).rejects.toThrow(/Dueño/)
+    expectNotAuthorized(
+      await services.backup.importBackup(
+        new File(['{}'], 'respaldo.json', { type: 'application/json' }),
+      ),
+    )
+  })
 })
 
-// Deudas detectadas fuera del alcance de T-024; las cierra el integrador.
-it.todo(
-  'BackupServiceImpl(storage) no recibe AuthService: el permiso make_backup no se valida en el dominio',
-)
+// Deuda detectada fuera del alcance de T-024; la cierra una tarea posterior.
 it.todo(
   'SalesServiceImpl no valida auth.can("sell") ni que sellerId sea el usuario actual',
 )

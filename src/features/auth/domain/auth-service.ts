@@ -32,6 +32,10 @@ export class AuthServiceImpl implements AuthService {
 
     if (!record?.active) return { ok: false, error: invalidCredentialsError() }
 
+    if (record.passwordHash === '') {
+      return { ok: false, error: accountNeedsPasswordResetError() }
+    }
+
     if (!(await verifyPassword(password, record.passwordHash))) {
       return { ok: false, error: invalidCredentialsError() }
     }
@@ -148,6 +152,15 @@ function invalidCredentialsError() {
     what: 'No se pudo iniciar sesión.',
     why: 'El nombre o la contraseña no son correctos, o la cuenta está desactivada.',
     how: 'Revisa tus datos e inténtalo otra vez. Si tu cuenta fue desactivada, pide al Dueño que la active.',
+  }
+}
+
+function accountNeedsPasswordResetError() {
+  return {
+    code: 'ACCOUNT_NEEDS_PASSWORD_RESET',
+    what: 'Esta cuenta necesita que el Dueño restablezca su contraseña.',
+    why: 'La cuenta vino de un respaldo y todavía no tiene una contraseña válida en este dispositivo.',
+    how: 'Pide al Dueño que te asigne una contraseña nueva y vuelve a entrar.',
   }
 }
 

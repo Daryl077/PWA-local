@@ -29,15 +29,17 @@ type Props = {
 export function AppRoot({ storage, auth, services }: Props) {
   const [user, setUser] = useState<UserInfo | null>(null)
   const [isLocked, setIsLocked] = useState(false)
+  const [loginMessage, setLoginMessage] = useState<string | null>(null)
   const resolvedServices = useMemo(
     () => services ?? createAppServices(storage, auth),
     [storage, auth, services],
   )
 
-  function handleLogout() {
+  function handleLogout(message?: string) {
     auth.logout()
     setUser(null)
     setIsLocked(false)
+    setLoginMessage(message ?? null)
   }
 
   async function handleUnlock(password: string): Promise<Result<UserInfo>> {
@@ -59,7 +61,10 @@ export function AppRoot({ storage, auth, services }: Props) {
 
   async function handleLogin(name: string, password: string): Promise<Result<UserInfo>> {
     const result = await auth.login(name, password)
-    if (result.ok) setUser(result.value)
+    if (result.ok) {
+      setUser(result.value)
+      setLoginMessage(null)
+    }
 
     return result
   }
@@ -70,7 +75,7 @@ export function AppRoot({ storage, auth, services }: Props) {
       createOwner={(input) => createOwner(storage, input)}
     >
       {user === null ? (
-        <LoginScreen onLogin={handleLogin} />
+        <LoginScreen onLogin={handleLogin} notice={loginMessage} />
       ) : isLocked ? (
         <LockOverlay userName={user.name} onUnlock={handleUnlock} onLogout={handleLogout} />
       ) : (

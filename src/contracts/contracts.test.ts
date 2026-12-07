@@ -131,7 +131,7 @@ describe('servicios y almacenamiento', () => {
     >().toEqualTypeOf<CashSession | null>()
     expectTypeOf<Awaited<ReturnType<SalesService['registerSale']>>>().toEqualTypeOf<Result<Sale>>()
     expectTypeOf<Awaited<ReturnType<BackupService['importBackup']>>>().toEqualTypeOf<
-      Result<{ restoredTables: number }>
+      Result<{ restoredTables: number; usersNeedingPassword: number }>
     >()
     expectTypeOf<Awaited<ReturnType<PurchasesService['listSuppliers']>>>().toBeArray()
     expectTypeOf<Awaited<ReturnType<ReportsService['getDailyShiftSummary']>>>().toBeObject()

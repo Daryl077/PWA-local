@@ -180,7 +180,7 @@ export interface SalesService {
 
 export interface BackupService {
   exportBackup(): Promise<Blob>
-  importBackup(file: File): Promise<Result<{ restoredTables: number }>>
+  importBackup(file: File): Promise<Result<{ restoredTables: number; usersNeedingPassword: number }>>
 }
 
 export type NewPurchaseLine = {

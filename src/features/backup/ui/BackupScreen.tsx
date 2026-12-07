@@ -4,11 +4,12 @@ import type { BackupService } from '../../../contracts/services'
 
 export type BackupScreenProps = {
   backupService: BackupService
+  onRestored?: (message: string) => void
 }
 
 const EXPORT_FILE_NAME = 'respaldo-licoreria.json'
 
-export function BackupScreen({ backupService }: BackupScreenProps) {
+export function BackupScreen({ backupService, onRestored }: BackupScreenProps) {
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle')
   const [message, setMessage] = useState<string>('')
   const [importFile, setImportFile] = useState<File | null>(null)
@@ -47,7 +48,9 @@ export function BackupScreen({ backupService }: BackupScreenProps) {
         return
       }
       setStatus('success')
-      setMessage(`Respaldo importado (${result.value.restoredTables} tablas).`)
+      const message = restoredMessage(result.value.usersNeedingPassword)
+      setMessage(message)
+      onRestored?.(message)
     } catch {
       setStatus('error')
       setMessage('No se pudo importar el respaldo. Inténtalo de nuevo.')
@@ -103,6 +106,15 @@ export function BackupScreen({ backupService }: BackupScreenProps) {
       ) : null}
     </div>
   )
+}
+
+function restoredMessage(usersNeedingPassword: number): string {
+  const pending =
+    usersNeedingPassword === 1
+      ? '1 usuario debe recibir una contraseña nueva del Dueño.'
+      : `${usersNeedingPassword} usuarios deben recibir una contraseña nueva del Dueño.`
+
+  return `Respaldo restaurado. Entra con tu contraseña actual. ${pending}`
 }
 
 async function tryShare(file: File): Promise<boolean> {

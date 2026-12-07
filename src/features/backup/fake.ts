@@ -28,7 +28,7 @@ export function createBackupFake(initial?: Partial<BackupData>): BackupService {
       return new Blob([json], { type: 'application/json' })
     },
 
-    async importBackup(file: File): Promise<Result<{ restoredTables: number }>> {
+    async importBackup(file: File): Promise<Result<{ restoredTables: number; usersNeedingPassword: number }>> {
       let text: string
       try {
         text = await file.text()
@@ -49,7 +49,13 @@ export function createBackupFake(initial?: Partial<BackupData>): BackupService {
       }
 
       store = validated.data
-      return { ok: true, value: { restoredTables: countRestoredTables(validated.data) } }
+      return {
+        ok: true,
+        value: {
+          restoredTables: countRestoredTables(validated.data),
+          usersNeedingPassword: validated.data.users.length,
+        },
+      }
     },
   }
 }

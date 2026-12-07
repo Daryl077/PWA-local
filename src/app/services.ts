@@ -24,7 +24,7 @@ export function createAppServices(storage: Storage, auth: AuthService): AppServi
     inventory,
     cash,
     sales: new SalesServiceImpl(storage, inventory, cash),
-    backup: new BackupServiceImpl(storage),
+    backup: new BackupServiceImpl(storage, auth),
     reports: new ReportsServiceImpl({ storage, auth }),
     purchases: new PurchasesServiceImpl(storage, auth, inventory),
     getToday: () => todayInLaPaz(),

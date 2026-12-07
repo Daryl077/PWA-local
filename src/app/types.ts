@@ -40,6 +40,7 @@ export type RouteContext = {
   auth?: AuthService
   services?: AppServices
   today?: IsoDate
+  onLogout?: (message?: string) => void
 }
 
 /** Una ruta de la aplicación con su permiso y su pantalla. */

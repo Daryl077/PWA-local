@@ -1,31 +1,41 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { webcrypto } from 'node:crypto'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { UserRecord } from '../../../contracts/entities'
+import { AuthServiceImpl, hashPassword } from '../../auth'
 import { StorageImpl } from '../../../storage/storage'
 import { BackupServiceImpl } from './backup-service'
 
-const OWNER_PASSWORD_HASH = 'hash-falso-owner'
+const OWNER_PASSWORD = 'clave-owner'
+const SELLER_PASSWORD = 'clave-beto'
 
-function ownerRecord(): UserRecord {
+function ownerRecord(passwordHash: string): UserRecord {
   return {
     id: 'owner-1',
     name: 'Ana',
     role: 'owner',
     active: true,
-    passwordHash: OWNER_PASSWORD_HASH,
+    passwordHash,
   }
 }
 
 let storage: StorageImpl
+let auth: AuthServiceImpl
 let backup: BackupServiceImpl
+let ownerHash: string
+
+beforeAll(() => {
+  vi.stubGlobal('crypto', webcrypto)
+})
 
 beforeEach(async () => {
   storage = new StorageImpl()
   await storage.db.open()
   await clearAllTables(storage)
 
-  await storage.repositories.users.put(ownerRecord())
+  ownerHash = await hashPassword(OWNER_PASSWORD)
+  await storage.repositories.users.put(ownerRecord(ownerHash))
   await storage.repositories.categories.put({
     id: 'cat-1',
     name: 'Bebidas',
@@ -49,7 +59,11 @@ beforeEach(async () => {
     receivedAt: '2026-01-01T00:00:00Z',
   })
 
-  backup = new BackupServiceImpl(storage)
+  auth = new AuthServiceImpl(storage)
+  const login = await auth.login('Ana', OWNER_PASSWORD)
+  expect(login.ok).toBe(true)
+
+  backup = new BackupServiceImpl(storage, auth)
 })
 
 async function clearAllTables(storage: StorageImpl): Promise<void> {
@@ -112,8 +126,9 @@ describe('BackupService: importar', () => {
     expect(
       users.map((user) => ({ id: user.id, name: user.name, role: user.role, active: user.active })),
     ).toEqual([{ id: 'owner-1', name: 'Ana', role: 'owner', active: true }])
-    // El hash de la contraseña no se restauró (queda un marcador vacío, no el original).
-    expect(users[0]!.passwordHash).not.toBe(OWNER_PASSWORD_HASH)
+    // Sin un importador en la base vacía, el Dueño del respaldo queda sin contraseña.
+    expect(users[0]!.passwordHash).toBe('')
+    expect(result.value.usersNeedingPassword).toBe(1)
 
     const products = await storage.repositories.products.list()
     expect(products).toHaveLength(1)
@@ -175,6 +190,66 @@ describe('BackupService: importar', () => {
       'mov-sale-1',
     ])
     expect(stockByLot(movements)).toEqual({ 'lot-1': 8 })
+  })
+
+  it('conserva el acceso del Dueño que importa desde otro dispositivo (P1-04)', async () => {
+    await storage.repositories.users.put({
+      id: 'seller-1',
+      name: 'Beto',
+      role: 'seller',
+      active: true,
+      passwordHash: await hashPassword(SELLER_PASSWORD),
+    })
+    await storage.repositories.cashSessions.put({
+      id: 'cash-1',
+      sellerId: 'owner-1',
+      openedAt: '2026-12-01T08:00:00Z',
+      openingFloatCents: 0,
+    })
+    await addSale('sale-e2e', 2)
+
+    const blob = await backup.exportBackup()
+    const file = await toBackupFile(blob)
+
+    // Dispositivo nuevo: otro Dueño con el mismo nombre y otro id.
+    const newPassword = 'clave-nueva'
+    auth.logout()
+    await clearAllTables(storage)
+    await storage.repositories.users.put({
+      id: 'owner-new',
+      name: 'Ana',
+      role: 'owner',
+      active: true,
+      passwordHash: await hashPassword(newPassword),
+    })
+    expect((await auth.login('Ana', newPassword)).ok).toBe(true)
+
+    const result = await backup.importBackup(file)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.usersNeedingPassword).toBe(1)
+    expect(auth.currentUser()).toBeNull()
+
+    const login = await auth.login('Ana', newPassword)
+    expect(login.ok).toBe(true)
+    if (!login.ok) return
+    expect(login.value.id).toBe('owner-1')
+
+    const users = await storage.repositories.users.list()
+    const sales = await storage.repositories.sales.list()
+    const cashSessions = await storage.repositories.cashSessions.list()
+    expect(users.some((user) => user.id === sales[0]!.sellerId)).toBe(true)
+    expect(users.some((user) => user.id === cashSessions[0]!.sellerId)).toBe(true)
+
+    auth.logout()
+    const sellerLogin = await auth.login('Beto', SELLER_PASSWORD)
+    expect(sellerLogin.ok).toBe(false)
+    if (!sellerLogin.ok) {
+      expect(sellerLogin.error.code).toBe('ACCOUNT_NEEDS_PASSWORD_RESET')
+      expect(sellerLogin.error.what).toBe(
+        'Esta cuenta necesita que el Dueño restablezca su contraseña.',
+      )
+    }
   })
 })
 

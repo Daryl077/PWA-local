@@ -7,7 +7,7 @@ import type { RouteContext } from './types'
  * Pantalla de respaldo del Dueño (RNF-PLA-06).
  * La guardia de rol evita que un Vendedor llegue al módulo aunque conozca el hash.
  */
-export function BackupRoute({ user, can, services }: RouteContext) {
+export function BackupRoute({ user, can, services, onLogout }: RouteContext) {
   return (
     <RouteGuard user={user}>
       <RoleGuard can={can} action="make_backup">
@@ -18,7 +18,7 @@ export function BackupRoute({ user, can, services }: RouteContext) {
           </header>
 
           {services ? (
-            <BackupScreen backupService={services.backup} />
+            <BackupScreen backupService={services.backup} onRestored={onLogout} />
           ) : (
             <p role="status" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
               El respaldo todavía no está disponible. Faltan los servicios internos de la

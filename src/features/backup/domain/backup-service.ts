@@ -1,10 +1,8 @@
 import type { AppError, Result } from '../../../contracts/common'
 import type { UserRecord } from '../../../contracts/entities'
-import type { BackupService } from '../../../contracts/services'
+import type { AuthService, BackupService } from '../../../contracts/services'
 import type { Storage, StorageSnapshot } from '../../../contracts/storage'
 import { backupSchema, type BackupData } from './backup-schema'
-
-const PLACEHOLDER_PASSWORD_HASH = ''
 
 type ReadResult = { ok: true; value: string } | { ok: false; error: AppError }
 
@@ -14,9 +12,16 @@ type ReadResult = { ok: true; value: string } | { ok: false; error: AppError }
  * usuarios quedan con un hash vacío y deben volver a definir su contraseña.
  */
 export class BackupServiceImpl implements BackupService {
-  constructor(private readonly storage: Storage) {}
+  constructor(
+    private readonly storage: Storage,
+    private readonly auth: AuthService,
+  ) {}
 
   async exportBackup(): Promise<Blob> {
+    if (!this.auth.can('make_backup')) {
+      throw new Error(backupNotAuthorizedError().what)
+    }
+
     const snapshot = await this.storage.exportSnapshot()
 
     const backup: BackupData = {
@@ -40,7 +45,11 @@ export class BackupServiceImpl implements BackupService {
     return new Blob([json], { type: 'application/json' })
   }
 
-  async importBackup(file: File): Promise<Result<{ restoredTables: number }>> {
+  async importBackup(file: File): Promise<Result<{ restoredTables: number; usersNeedingPassword: number }>> {
+    if (!this.auth.can('make_backup')) {
+      return { ok: false, error: backupNotAuthorizedError() }
+    }
+
     const text = await readFileText(file)
     if (!text.ok) return { ok: false, error: text.error }
 
@@ -55,9 +64,20 @@ export class BackupServiceImpl implements BackupService {
       }
     }
 
+    const importer = await currentUserRecord(this.storage, this.auth)
+    const users = buildUsersSnapshot(validated.data.users, importer)
     const restoredTables = countRestoredTables(validated.data)
-    await this.storage.restoreSnapshot(toStorageSnapshot(validated.data))
-    return { ok: true, value: { restoredTables } }
+
+    await this.storage.restoreSnapshot(toStorageSnapshot(validated.data, users))
+    this.auth.logout()
+
+    return {
+      ok: true,
+      value: {
+        restoredTables,
+        usersNeedingPassword: users.filter((user) => user.passwordHash === '').length,
+      },
+    }
   }
 }
 
@@ -65,12 +85,55 @@ function toBackupUser(record: UserRecord) {
   return { id: record.id, name: record.name, role: record.role, active: record.active }
 }
 
-function toStorageSnapshot(backup: BackupData): StorageSnapshot {
+async function currentUserRecord(
+  storage: Storage,
+  auth: AuthService,
+): Promise<UserRecord | undefined> {
+  const current = auth.currentUser()
+  if (!current) return undefined
+
+  return await storage.repositories.users.get(current.id)
+}
+
+/**
+ * Conserva la contraseña del importador si el respaldo trae su mismo nombre.
+ * Los demás usuarios quedan sin contraseña hasta que el Dueño los restablezca.
+ */
+function buildUsersSnapshot(
+  backupUsers: BackupData['users'],
+  importer: UserRecord | undefined,
+): UserRecord[] {
+  const importerName = importer ? normalizeName(importer.name) : null
+  let matchedImporter = false
+
+  const users = backupUsers.map((user) => {
+    if (!matchedImporter && importerName && normalizeName(user.name) === importerName) {
+      matchedImporter = true
+      return { ...user, passwordHash: importer?.passwordHash ?? '' }
+    }
+
+    return { ...user, passwordHash: '' }
+  })
+
+  if (!importer) return users
+
+  const importerIndex = users.findIndex((user) => user.id === importer.id)
+  if (importerIndex >= 0) {
+    users[importerIndex] = importer
+  } else {
+    users.push(importer)
+  }
+
+  return users
+}
+
+function normalizeName(name: string): string {
+  return name.trim().toLowerCase()
+}
+
+function toStorageSnapshot(backup: BackupData, users: UserRecord[]): StorageSnapshot {
   return {
-    users: backup.users.map((user) => ({
-      ...user,
-      passwordHash: PLACEHOLDER_PASSWORD_HASH,
-    })),
+    users,
     categories: backup.categories,
     products: backup.products,
     lots: backup.lots,
@@ -105,6 +168,15 @@ export function countRestoredTables(backup: BackupData): number {
   return Object.values(backup).filter(
     (value) => Array.isArray(value) && value.length > 0,
   ).length
+}
+
+function backupNotAuthorizedError(): AppError {
+  return {
+    code: 'NOT_AUTHORIZED',
+    what: 'Solo el Dueño puede exportar o importar el respaldo.',
+    why: 'La sesión actual no tiene el permiso para manejar la copia de seguridad.',
+    how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
+  }
 }
 
 export function backupReadError(): AppError {

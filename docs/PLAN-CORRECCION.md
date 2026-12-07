@@ -218,7 +218,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: `exportBackup` usa `exportSnapshot()`; `importBackup` usa `restoreSnapshot()`. Eliminar `addMissing`/`clearRepository`/`replaceRepositoryTables`.
   - Listo cuando: prueba "dispositivo con ventas posteriores al respaldo → importar → esas ventas desaparecen y el stock de cada lote coincide con la suma de movimientos del respaldo". VR verde.
 
-- [ ] [A] **P1-04 Credenciales al importar (el Dueño no queda fuera)** · M · Dep: P1-03
+- [x] [A] **P1-04 Credenciales al importar (el Dueño no queda fuera)** · M · Dep: P1-03
   - Problema (verificado): tras importar, todos los usuarios quedan con `passwordHash: ''`; `verifyPassword(…, '')` siempre es `false`, y `hasOwner()` es verdadero, así que nadie puede entrar ni crear otro Dueño.
   - Leer: `backup-service.ts`, `src/app/services.ts`, `src/features/auth/domain/auth-service.ts`, `src/features/auth/ui/LoginScreen.tsx`.
   - Hacer: `BackupServiceImpl(storage, auth)`; verifica `auth.can('make_backup')` en **exportar e importar** (reemplaza el `it.todo` de `services.test.ts`). Al importar, tomar al usuario actual (`auth.currentUser()`):

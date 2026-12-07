@@ -58,14 +58,18 @@ describe('BackupScreen', () => {
   it('importa un respaldo válido tras confirmar y muestra éxito', async () => {
     const backup = createBackupFake()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
-    render(<BackupScreen backupService={backup} />)
+    const onRestored = vi.fn()
+    render(<BackupScreen backupService={backup} onRestored={onRestored} />)
 
     const input = screen.getByLabelText(/Archivo de respaldo/i)
     fireEvent.change(input, { target: { files: [makeFile(validBackupJson())] } })
 
     fireEvent.click(screen.getByRole('button', { name: /Importar respaldo/i }))
 
-    expect(await screen.findByText(/Respaldo importado/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Respaldo restaurado/i)).toBeInTheDocument()
+    expect(onRestored).toHaveBeenCalledWith(
+      'Respaldo restaurado. Entra con tu contraseña actual. 1 usuario debe recibir una contraseña nueva del Dueño.',
+    )
   })
 
   it('no importa si la persona cancela la confirmación', async () => {

@@ -20,7 +20,7 @@ type Props = {
   user: UserInfo
   can: (action: Action) => boolean
   onLock: () => void
-  onLogout: () => void
+  onLogout: (message?: string) => void
   auth?: AuthService
   services?: AppServices
   today?: IsoDate
@@ -149,7 +149,7 @@ export default function App({
             <button type="button" onClick={onLock} className={actionButtonClasses}>
               Bloquear
             </button>
-            <button type="button" onClick={onLogout} className={actionButtonClasses}>
+            <button type="button" onClick={() => onLogout()} className={actionButtonClasses}>
               Cerrar sesión
             </button>
           </div>
@@ -166,7 +166,7 @@ export default function App({
           ) : null}
 
           {activeRoute?.render
-            ? activeRoute.render({ user, can, auth, services, today: appToday })
+            ? activeRoute.render({ user, can, auth, services, today: appToday, onLogout })
             : null}
         </main>
 

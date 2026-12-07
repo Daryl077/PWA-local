@@ -173,7 +173,8 @@ interface SalesService {
 
 interface BackupService {
   exportBackup(): Promise<Blob>;
-  importBackup(file: File): Promise<Result<{ restoredTables: number }>>;
+  // `usersNeedingPassword` cuenta las cuentas restauradas sin contraseña que el Dueño debe restablecer.
+  importBackup(file: File): Promise<Result<{ restoredTables: number; usersNeedingPassword: number }>>;
 }
 
 type NewPurchaseLine = {
