@@ -1,12 +1,12 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: plan/correccion-total · Último commit: implementación P2-04 (`Plan-Task: P2-04`)
+- Rama: plan/correccion-total · Último commit: corrección de espera del test RF-SEG-06 (`Plan-Task: P2-03`)
 - Remoto sincronizado: sí, hasta `8e8f53e`
 
 ## Estado
 - Fase actual: F2 · Tareas hechas: 14 de 31 (`[A]` y `[B]`, sección 0.5)
-- Tarea en curso: P2-06 · VC automatizada verde; falta prueba manual porque el host de navegador no está disponible
+- Tarea en curso: P2-06 · prueba manual verde; falta repetir VC completa tras corregir una espera frágil en `src/app.test.tsx`
 
 ## Hecho desde el último checkpoint
 - P2-02 (RF-SEG-02): `listProducts`, `listLots` y `listExpiringLots` deciden la visibilidad del costo con `auth.can('view_costs')`. `ProductView` y `LotView` devuelven `costCents`/`unitCostCents: null` al no tener permiso.
@@ -21,8 +21,9 @@
 - RF-SEG-06 documentado en `docs/REQUISITOS-AÑADIDOS.md`.
 - P2-04 (RF-SEG-07, RNF-PLA-09): bloqueo automático 5 minutos por defecto, 0 desactiva; actividad de puntero/teclado reinicia el temporizador. La app queda oculta e inerte pero montada para conservar el ticket. El Dueño edita `auto-lock-minutes` en Seguridad de Respaldo.
 - El valor se guarda en la tabla `settings` existente; no hubo cambio de contrato ni de Dexie. VR: 35 pruebas, lint, typecheck y diff check verdes.
-- P2-06: `npm run test` pasó con 501 pruebas/52 archivos; lint, typecheck y build pasaron. La suite incluye pruebas de Vendedor sin costos en Inventario, reportes inaccesibles por servicio y ruta de Reportes oculta.
-- CUA no encontró navegador y devolvió “The browser access host is unavailable”; la comprobación manual visual queda pendiente. No marcar P2-06 ni crear `plan-f2-done` hasta completar ese paso.
+- P2-06 manual: como Vendedor, el menú solo mostró Vender/Caja/Inventario; Inventario mostró el precio de un producto ficticio y omitió su costo; la ruta directa `#/reportes` redirigió a Vender. Sin ventas ni lotes creados.
+- Para comprobar la redacción visual se creó una categoría y un producto ficticios temporales (precio Bs 100, costo Bs 40); quedan para limpiar junto con las cuentas de prueba al finalizar.
+- VC P2-06: lint y typecheck pasaron; la primera ejecución completa terminó con 500/501 pruebas y un fallo en el test RF-SEG-06 porque el `findByRole('alert')` usaba el timeout predeterminado de 1 s, menor que el PBKDF2 bajo carga. Se amplió a 10 s; el archivo `src/app.test.tsx` pasó 7/7, lint y typecheck. Falta repetir VC completa.
 - Artefactos ajenos preservados en `stash@{0}`: `relevo: artefactos sin verificar ajenos a P1-06`.
 
 ## En progreso
@@ -47,8 +48,9 @@
 - `8e8f53e` — implementación P2-04: bloqueo e inactividad, con el ticket montado.
 
 ## Siguiente paso exacto
-1. Completar manualmente como Vendedor: confirmar que Inventario no muestra costos y que Reportes no aparece; probar acceso directo a `#/reportes`.
-2. Después marcar P2-06 `[x]`, actualizar HANDOFF/MEMORY, incluir la lista de contratos, Dexie, transacciones y permisos, crear el commit de cierre y tag `plan-f2-done`.
+1. Repetir `npm run lint && npm run typecheck && npm run test && npm run build` después del ajuste de timeout.
+2. Si la VC queda verde, marcar P2-06 `[x]`, actualizar MEMORY/HANDOFF, conservar bajo "Para revisión humana" los commits de contratos, Dexie, transacciones y permisos, crear el commit de cierre y tag `plan-f2-done`.
+3. Continuar con P5-01 (primera tarea `[A]` siguiente en el orden de la sección 0.5).
 
 ## Decisiones y supuestos
 - P1-07 sigue opcional `[B]`; no se implementó.
@@ -56,5 +58,6 @@
 - RF-SEG-04 queda parcial solo por administración remota; los datos locales tienen límites de seguridad.
 
 ## Última verificación
-- VC P2-06: automatizada ✅ 2026-12-07; 501 pruebas/52 archivos, lint, typecheck y build. Manual pendiente: no hay host de navegador.
-- Comando: `npm run test && npm run lint && npm run typecheck && npm run build`.
+- Manual P2-06 ✅ 2026-12-07: costos ocultos con producto ficticio; Reportes ausente del menú y acceso directo redirigido.
+- VR correctiva P2-03 ✅: `npm run test -- src/app.test.tsx` (7/7), `npm run lint`, `npm run typecheck`.
+- VC P2-06 pendiente: la ejecución completa falló una prueba de RF-SEG-06 por timeout; el test fue ajustado y hay que repetir la VC completa.

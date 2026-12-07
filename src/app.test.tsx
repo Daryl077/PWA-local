@@ -147,7 +147,9 @@ describe('flujo de autenticación y navegación de la app', () => {
     await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })
 
     submitLogin('Ana', 'clave-segura')
-    expect(await screen.findByRole('alert')).toHaveTextContent('El nombre o la contraseña')
+    expect(
+      await screen.findByRole('alert', {}, { timeout: 10_000 }),
+    ).toHaveTextContent('El nombre o la contraseña')
     submitLogin('Ana', 'clave-nueva')
     expect(await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })).toBeInTheDocument()
   }, 30_000)

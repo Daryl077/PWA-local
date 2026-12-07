@@ -1,7 +1,7 @@
 # MEMORY.md
 
 ## Estado actual
-- **Plan de corrección:** F1 completada; P2-01 a P2-04 hechos, F2 en progreso (14 tareas de 31). P2-06 tiene VC automatizada verde; falta revisión manual de Vendedor.
+- **Plan de corrección:** F1 completada; P2-01 a P2-04 hechos, F2 en progreso (14 tareas de 31). P2-06 revisión manual verde; se amplió a 10 s una espera frágil del test de RF-SEG-06 y falta repetir VC completa.
 - **Base:** lint, typecheck, suite completa y build pasan. Node >=22.12.0; React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5.
 - **Storage:** Dexie v2 (`version(1)` intacta; v2 agrega `suppliers`, `purchases`, `supplierPayments`).
 - **Módulos:** auth de referencia; compras/proveedores/crédito listas y atómicas; ventas validan permiso, identidad, producto activo, líneas fusionadas y límite 10.000; inventario redacta costos según `view_costs`. T-017 sigue pendiente.
@@ -21,5 +21,6 @@
 - Nunca editar `version(1)` ni `version(2)` de Dexie; nuevas tablas requieren versión y migración.
 - No importar archivos internos de otros módulos; usar `index.ts` o `src/contracts/`.
 - En `storage.test.ts`, importar `fake-indexeddb/auto` antes de Dexie y cerrar la BD en `afterEach`.
+- En `app.test.tsx`, esperar hasta 10 s la alerta tras un login PBKDF2 fallido; el timeout predeterminado de Testing Library puede vencer bajo la carga de la suite.
 - Mantener `.kilo/**` y `.worktrees/**` ignorados en ESLint y Vitest.
 - Preservar encabezados fijos de `AGENTS.md`, `MEMORY.md`, `docs/CONTRATOS.md` y formato `**T-009 …**` exigidos por `scripts/context-pack.test.mjs`.
