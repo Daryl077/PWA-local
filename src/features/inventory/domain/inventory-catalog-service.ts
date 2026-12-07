@@ -1,6 +1,6 @@
 import type { AppError, Cents, Id, Result } from '../../../contracts/common'
 import type { Category, Product } from '../../../contracts/entities'
-import type { AuthService, InventoryService } from '../../../contracts/services'
+import type { AuthService, InventoryService, ProductView } from '../../../contracts/services'
 import type { Storage } from '../../../contracts/storage'
 import { canDeleteCategory, createCategory, updateCategory } from './category'
 import { canDeleteProduct, createProduct, updateProduct } from './product'
@@ -140,8 +140,14 @@ export class InventoryServiceImpl implements Pick<
     })
   }
 
-  async listProducts(): Promise<Product[]> {
-    return await this.storage.repositories.products.list()
+  async listProducts(): Promise<ProductView[]> {
+    const products = await this.storage.repositories.products.list()
+    const canViewCosts = this.auth.can('view_costs')
+
+    return products.map((product) => ({
+      ...product,
+      costCents: canViewCosts ? product.costCents : null,
+    }))
   }
 
   async createProduct(input: ProductInput): Promise<Result<Product>> {

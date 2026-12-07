@@ -1,16 +1,17 @@
 # MEMORY.md
 
 ## Estado actual
-- **Plan de corrección:** F1 completada; P2-01 hecho, F2 en progreso (11 tareas de 31). Siguiente: P2-02 (costos ocultos al Vendedor).
+- **Plan de corrección:** F1 completada; P2-01 y P2-02 hechos, F2 en progreso (12 tareas de 31). Siguiente: P2-03 (restablecer/cambiar contraseñas).
 - **Base:** lint, typecheck, suite completa y build pasan. Node >=22.12.0; React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5.
 - **Storage:** Dexie v2 (`version(1)` intacta; v2 agrega `suppliers`, `purchases`, `supplierPayments`).
-- **Módulos:** auth de referencia; compras/proveedores/crédito listas y atómicas; ventas validan permiso, identidad, producto activo, líneas fusionadas y límite 10.000. Otros pendientes en `docs/TAREAS.md`.
+- **Módulos:** auth de referencia; compras/proveedores/crédito listas y atómicas; ventas validan permiso, identidad, producto activo, líneas fusionadas y límite 10.000; inventario redacta costos según `view_costs`. T-017 sigue pendiente.
 - **Integrador:** daryl, rama `plan/correccion-total`.
 
 ## Decisiones tomadas
 - PWA local sin backend ni React Router; rutas nativas por hash en `src/app/routes.tsx`.
 - Contratos en `src/contracts/` y `docs/CONTRATOS.md`; Dexie solo en `src/storage/`.
 - Compras ingresan lotes y movimientos dentro de la transacción de compra mediante `receiveLotIntoTx`; no abren transacciones anidadas.
+- `listProducts`, `listLots` y `listExpiringLots` obtienen la visibilidad del costo desde `AuthService.can('view_costs')`; las vistas usan `null` para ocultarlo.
 - Ventas a crédito de clientes (RF-RPT-03) siguen en fase 6; P6-08 a P6-10 se ejecutan según la matriz de trazabilidad.
 - Cobros admitidos: efectivo y QR con confirmación manual; no hay integración bancaria.
 

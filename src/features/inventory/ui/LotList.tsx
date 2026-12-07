@@ -1,15 +1,15 @@
 import type { Cents, Id, IsoDate, IsoDateTime } from '../../../contracts/common'
-import type { Lot } from '../../../contracts/entities'
+import type { LotView } from '../../../contracts/services'
 
 type Props = {
-  lots: Lot[]
+  lots: LotView[]
   today: IsoDate
   expiringLotIds: ReadonlySet<Id>
   showCosts: boolean
   canWaste: boolean
   canAdjust: boolean
-  onWaste: (lot: Lot) => void
-  onAdjust: (lot: Lot) => void
+  onWaste: (lot: LotView) => void
+  onAdjust: (lot: LotView) => void
 }
 
 const dateFormatter = new Intl.DateTimeFormat('es-BO', {
@@ -83,7 +83,7 @@ export function LotList({
                     <p className="mt-1 text-sm text-stone-600">
                       Ingresado el {formatTimestamp(lot.receivedAt)}
                     </p>
-                    {showCosts ? (
+                    {showCosts && lot.unitCostCents !== null ? (
                       <p className="mt-1 text-sm text-stone-600">
                         Costo unitario: {formatCents(lot.unitCostCents)}
                       </p>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AppError, Cents, Id, IsoDate } from '../../../contracts/common'
-import type { Product, Purchase, Supplier, SupplierPayment } from '../../../contracts/entities'
-import type { AuthService, InventoryService, PurchasesService } from '../../../contracts/services'
+import type { Purchase, Supplier, SupplierPayment } from '../../../contracts/entities'
+import type { AuthService, InventoryService, ProductView, PurchasesService } from '../../../contracts/services'
 import { todayInLaPaz } from '../../../shared/dates'
 import {
   analyzeCreditPurchases,
@@ -26,7 +26,7 @@ export type PurchasesScreenProps = {
   inventoryService?: InventoryService
   auth?: Pick<AuthService, 'can' | 'currentUser'>
   today?: IsoDate
-  products?: Product[]
+  products?: ProductView[]
   onBack?: () => void
 }
 
@@ -217,7 +217,7 @@ function TabContent({
   activeTab: Tab
   purchases: Purchase[]
   suppliers: Supplier[]
-  products: Product[]
+  products: ProductView[]
   filterSupplierId: string
   creditItems: CreditPurchaseSummary[]
   allPayments: SupplierPayment[]
@@ -318,7 +318,7 @@ function ModalsHost({
   formError: string | null
   purchaseTotalCents: number
   suppliers: Supplier[]
-  products: Product[]
+  products: ProductView[]
   today: string
   paymentAmountBs: string
   paymentNote: string
@@ -420,7 +420,7 @@ export function PurchasesScreen({
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [purchases, setPurchases] = useState<Purchase[]>([])
   const [allPayments, setAllPayments] = useState<SupplierPayment[]>([])
-  const [products, setProducts] = useState<Product[]>(initialProducts ?? [])
+  const [products, setProducts] = useState<ProductView[]>(initialProducts ?? [])
   const [isLoading, setIsLoading] = useState(true)
   const [screenError, setScreenError] = useState<AppError | null>(null)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)

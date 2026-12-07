@@ -10,7 +10,14 @@ import type {
   StockMovement,
   WasteReason,
 } from '../../contracts/entities'
-import type { Action, ExpiringLot, InventoryService, LotAllocation } from '../../contracts/services'
+import type {
+  Action,
+  ExpiringLot,
+  InventoryService,
+  LotAllocation,
+  LotView,
+  ProductView,
+} from '../../contracts/services'
 import fakeSource from './fake.ts?raw'
 import { createInventoryFake } from './fake'
 
@@ -108,7 +115,10 @@ describe('contrato de InventoryService', () => {
   })
 
   it('expone el CRUD de productos en InventoryService (RF-INV-02)', () => {
-    expectTypeOf<InventoryService['listProducts']>().toEqualTypeOf<() => Promise<Product[]>>()
+    expectTypeOf<InventoryService['listProducts']>().toEqualTypeOf<() => Promise<ProductView[]>>()
+    expectTypeOf<InventoryService['listLots']>().toEqualTypeOf<
+      (productId?: Id) => Promise<LotView[]>
+    >()
     expectTypeOf<InventoryService['createProduct']>().toEqualTypeOf<
       (input: {
         name: string

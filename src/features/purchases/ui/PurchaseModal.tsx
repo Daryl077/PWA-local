@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import type { Id, IsoDate } from '../../../contracts/common'
-import type { Product, Supplier } from '../../../contracts/entities'
+import type { Supplier } from '../../../contracts/entities'
+import type { ProductView } from '../../../contracts/services'
 import { formatBs } from './format'
 
 export type NewPurchaseLineState = {
@@ -22,7 +23,7 @@ export type PurchaseFormState = {
 
 export type PurchaseModalProps = {
   suppliers: Supplier[]
-  products: Product[]
+  products: ProductView[]
   form: PurchaseFormState
   formError: string | null
   totalCents: number
@@ -43,7 +44,7 @@ function PurchaseLineRow({
 }: {
   line: NewPurchaseLineState
   index: number
-  products: Product[]
+  products: ProductView[]
   onUpdate: (updates: Partial<NewPurchaseLineState>) => void
   onRemove: () => void
 }) {

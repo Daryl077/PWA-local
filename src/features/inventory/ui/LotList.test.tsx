@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Lot } from '../../../contracts/entities'
+import type { LotView } from '../../../contracts/services'
 import { LotList } from './LotList'
 
 const NORMAL_LOT: Lot = {
@@ -29,12 +30,12 @@ const EXPIRED_LOT: Lot = {
 }
 
 function renderList(options: {
-  lots?: Lot[]
+  lots?: LotView[]
   showCosts?: boolean
   canWaste?: boolean
   canAdjust?: boolean
-  onWaste?: (lot: Lot) => void
-  onAdjust?: (lot: Lot) => void
+  onWaste?: (lot: LotView) => void
+  onAdjust?: (lot: LotView) => void
 }) {
   return render(
     <LotList
@@ -76,6 +77,18 @@ describe('LotList', () => {
     expect(screen.queryByText(/Costo unitario/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Merma/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Ajuste/ })).not.toBeInTheDocument()
+  })
+
+  it('sigue mostrando lotes cuando el servicio devuelve el costo como null', () => {
+    renderList({
+      lots: [{ ...NORMAL_LOT, unitCostCents: null }],
+      showCosts: false,
+      canWaste: false,
+      canAdjust: false,
+    })
+
+    expect(screen.getByText(/01\/03\/2027/)).toBeInTheDocument()
+    expect(screen.queryByText(/Costo unitario/)).not.toBeInTheDocument()
   })
 
   it('avisa cuando el producto todavía no tiene lotes', () => {

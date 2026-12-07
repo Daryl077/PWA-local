@@ -103,7 +103,9 @@ describe('createAppServices', () => {
     })
     await storage.repositories.products.put(product)
 
-    await expect(services.inventory.listProducts()).resolves.toEqual([product])
+    await expect(services.inventory.listProducts()).resolves.toEqual([
+      { ...product, costCents: null },
+    ])
   })
 
   it('usa la fecha de hoy en La Paz cuando no se indica', () => {

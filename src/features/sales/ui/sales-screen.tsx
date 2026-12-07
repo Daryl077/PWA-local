@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import type { AppError, Cents, Id, IsoDate } from '../../../contracts/common'
-import type { Product } from '../../../contracts/entities'
 import type {
   CashService,
   InventoryService,
   NewPayment,
+  ProductView,
   SalesService,
 } from '../../../contracts/services'
 import { todayInLaPaz } from '../../../shared/dates'
@@ -27,7 +27,7 @@ type PaymentMethod = 'cash' | 'qr'
 type CashStatus = 'unknown' | 'checking' | 'open' | 'closed'
 type ScreenMessage = { tone: 'error' | 'success'; text: string }
 
-type CartLine = { product: Product; quantity: number }
+type CartLine = { product: ProductView; quantity: number }
 
 type PaymentDraft = { ok: true; value: NewPayment } | { ok: false; message: string }
 
@@ -210,7 +210,7 @@ export function SalesScreen({
 type ProductCatalogProps = {
   connected: boolean
   loadError: AppError | null
-  products: Product[] | null
+  products: ProductView[] | null
   quantities: Record<Id, number>
   search: string
   onAdd: (productId: Id) => void
@@ -293,7 +293,7 @@ function CatalogNotice({ notice }: { notice: CatalogNoticeData }) {
 
 type ProductGroupProps = {
   title: string
-  products: Product[]
+  products: ProductView[]
   quantities: Record<Id, number>
   onAdd: (productId: Id) => void
 }
@@ -314,7 +314,7 @@ function ProductGroup({ title, products, quantities, onAdd }: ProductGroupProps)
 }
 
 type ProductCardProps = {
-  product: Product
+  product: ProductView
   quantity: number
   onAdd: (productId: Id) => void
 }
@@ -548,7 +548,7 @@ function PaymentSection({
 }
 
 function useActiveProducts(inventoryService: SalesScreenInventory | undefined) {
-  const [products, setProducts] = useState<Product[] | null>(inventoryService ? null : [])
+  const [products, setProducts] = useState<ProductView[] | null>(inventoryService ? null : [])
   const [loadError, setLoadError] = useState<AppError | null>(null)
 
   useEffect(() => {
@@ -619,7 +619,7 @@ function canPayNow(input: CanPayInput): boolean {
 function catalogNotice(input: {
   connected: boolean
   loadError: AppError | null
-  products: Product[] | null
+  products: ProductView[] | null
   visibleCount: number
 }): CatalogNoticeData | null {
   if (!input.connected) {
@@ -643,7 +643,7 @@ function catalogNotice(input: {
 }
 
 function cartLinesFrom(
-  products: readonly Product[] | null,
+  products: readonly ProductView[] | null,
   quantities: Record<Id, number>,
 ): CartLine[] {
   if (!products) return []
@@ -654,7 +654,7 @@ function cartLinesFrom(
   })
 }
 
-function matchesSearch(product: Product, search: string): boolean {
+function matchesSearch(product: ProductView, search: string): boolean {
   const term = search.trim().toLocaleLowerCase('es')
   return term === '' || product.name.toLocaleLowerCase('es').includes(term)
 }

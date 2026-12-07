@@ -1,8 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 
 import type { AppError, Id, IsoDate, Result } from '../../../contracts/common'
-import type { Lot, Product, WasteReason } from '../../../contracts/entities'
-import type { Action, AuthService, ExpiringLot, InventoryService } from '../../../contracts/services'
+import type { Lot, WasteReason } from '../../../contracts/entities'
+import type {
+  Action,
+  AuthService,
+  ExpiringLot,
+  InventoryService,
+  LotView,
+  ProductView,
+} from '../../../contracts/services'
 import { LotForm, type NewLotInput } from './LotForm'
 import { LotList } from './LotList'
 
@@ -20,19 +27,19 @@ export type LotScreenInventory = Pick<
 export type LotScreenProps = {
   inventoryService: LotScreenInventory
   auth: Pick<AuthService, 'can' | 'currentUser'>
-  products: Product[]
+  products: ProductView[]
   today: IsoDate
-  loadLots: (productId: Id) => Promise<Lot[]>
+  loadLots: (productId: Id) => Promise<LotView[]>
 }
 
-type ActionSelection = { mode: 'waste' | 'adjust'; lot: Lot }
+type ActionSelection = { mode: 'waste' | 'adjust'; lot: LotView }
 
 type LotScreenBodyProps = {
-  availableProducts: Product[]
+  availableProducts: ProductView[]
   selectedProductId: Id
-  selectedProduct: Product | undefined
+  selectedProduct: ProductView | undefined
   stock: number | null
-  lots: Lot[] | null
+  lots: LotView[] | null
   expiringLotIds: ReadonlySet<Id>
   isLoading: boolean
   loadError: AppError | null
@@ -45,8 +52,8 @@ type LotScreenBodyProps = {
   today: IsoDate
   onProductChange: (productId: Id) => void
   onReceive: (input: NewLotInput) => Promise<Result<Lot>>
-  onWaste: (lot: Lot, quantity: number, reason: WasteReason) => void
-  onAdjust: (lot: Lot, delta: number, reason: string) => void
+  onWaste: (lot: LotView, quantity: number, reason: WasteReason) => void
+  onAdjust: (lot: LotView, delta: number, reason: string) => void
   onSelectAction: (selection: ActionSelection | null) => void
   onClearActionError: () => void
 }
@@ -67,7 +74,7 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
   const [chosenProductId, setChosenProductId] = useState<Id | null>(null)
   const selectedProductId = chosenProductId ?? availableProducts[0]?.id ?? ''
   const [stock, setStock] = useState<number | null>(null)
-  const [lots, setLots] = useState<Lot[] | null>(null)
+  const [lots, setLots] = useState<LotView[] | null>(null)
   const [expiringLotIds, setExpiringLotIds] = useState<ReadonlySet<Id>>(new Set())
   const [loadError, setLoadError] = useState<AppError | null>(null)
   const [action, setAction] = useState<ActionSelection | null>(null)
@@ -155,7 +162,7 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
     }
   }
 
-  async function handleWaste(lot: Lot, quantity: number, reason: WasteReason): Promise<void> {
+  async function handleWaste(lot: LotView, quantity: number, reason: WasteReason): Promise<void> {
     const error = await runMovement(auth, (userId) =>
       inventoryService.registerWaste({ lotId: lot.id, quantity, reason, userId }),
     )
@@ -169,7 +176,7 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
     await refreshSummary(lot.productId)
   }
 
-  async function handleAdjust(lot: Lot, delta: number, reason: string): Promise<void> {
+  async function handleAdjust(lot: LotView, delta: number, reason: string): Promise<void> {
     const error = await runMovement(auth, (userId) =>
       inventoryService.adjustStock({ lotId: lot.id, delta, reason, userId }),
     )
@@ -332,10 +339,10 @@ function ProductInventory({
   onSelectAction,
   onClearActionError,
 }: {
-  product: Product
-  availableProducts: Product[]
+  product: ProductView
+  availableProducts: ProductView[]
   stock: number | null
-  lots: Lot[] | null
+  lots: LotView[] | null
   expiringLotIds: ReadonlySet<Id>
   canReceive: boolean
   canWaste: boolean
@@ -345,8 +352,8 @@ function ProductInventory({
   actionError: AppError | null
   today: IsoDate
   onReceive: (input: NewLotInput) => Promise<Result<Lot>>
-  onWaste: (lot: Lot, quantity: number, reason: WasteReason) => void
-  onAdjust: (lot: Lot, delta: number, reason: string) => void
+  onWaste: (lot: LotView, quantity: number, reason: WasteReason) => void
+  onAdjust: (lot: LotView, delta: number, reason: string) => void
   onSelectAction: (selection: ActionSelection | null) => void
   onClearActionError: () => void
 }) {
@@ -405,7 +412,7 @@ function LotActionForm({
   onSubmitAdjust,
 }: {
   mode: 'waste' | 'adjust'
-  lot: Lot
+  lot: LotView
   error: AppError | null
   onCancel: () => void
   onSubmitWaste: (quantity: number, reason: WasteReason) => void
@@ -561,9 +568,9 @@ function LotActionForm({
 }
 
 function isInventoryLoading(
-  selectedProduct: Product | undefined,
+  selectedProduct: ProductView | undefined,
   stock: number | null,
-  lots: Lot[] | null,
+  lots: LotView[] | null,
   loadError: AppError | null,
 ): boolean {
   return selectedProduct !== undefined && stock === null && lots === null && loadError === null

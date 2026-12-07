@@ -21,7 +21,7 @@ describe('ProductScreen', () => {
   it('permite al Dueño crear un producto con validación del dominio', async () => {
     const storage = new MemoryStorage()
     await storage.categories.put({ id: 'cat-1', name: 'Cervezas', expiryAlertDays: 20 })
-    render(<ProductScreen inventoryService={new InventoryServiceImpl(storage, createAuth(['manage_products']))} auth={createAuth(['manage_products', 'view_costs'])} />)
+    render(<ProductScreen inventoryService={new InventoryServiceImpl(storage, createAuth(['manage_products', 'view_costs']))} auth={createAuth(['manage_products', 'view_costs'])} />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo producto' }))
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Cerveza rubia' } })

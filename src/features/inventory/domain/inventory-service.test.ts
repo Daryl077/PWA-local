@@ -367,10 +367,26 @@ describe('listExpiringLots', () => {
   })
 
   it('oculta el costo unitario al Vendedor pero mantiene la alerta (RF-SEG-02)', async () => {
-    const { service } = await createContext()
-    await receive(service, { quantity: 5, expiryDate: '2026-12-10' })
+    const { storage, service } = await createContext(createSellerAuth())
+    const lot = {
+      id: 'lot-seller',
+      productId: PRODUCT.id,
+      expiryDate: '2026-12-10',
+      unitCostCents: 800,
+      receivedAt: NOW,
+    }
+    await storage.repositories.lots.put(lot)
+    await storage.repositories.stockMovements.add({
+      id: 'movement-seller',
+      productId: PRODUCT.id,
+      lotId: lot.id,
+      occurredAt: NOW,
+      userId: OWNER,
+      type: 'receipt',
+      quantity: 5,
+    })
 
-    const expiring = await service.listExpiringLots(TODAY, 'seller')
+    const expiring = await service.listExpiringLots(TODAY, 'owner')
 
     expect(expiring).toHaveLength(1)
     expect(expiring[0]?.unitCostCents).toBeNull()
@@ -380,7 +396,7 @@ describe('listExpiringLots', () => {
     const { service } = await createContext()
     await receive(service, { quantity: 5, expiryDate: '2026-12-10', unitCostCents: 950 })
 
-    const expiring = await service.listExpiringLots(TODAY, 'owner')
+    const expiring = await service.listExpiringLots(TODAY, 'seller')
 
     expect(expiring[0]?.unitCostCents).toBe(950)
   })

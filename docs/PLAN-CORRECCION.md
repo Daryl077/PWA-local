@@ -260,7 +260,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: `SalesServiceImpl(storage, inventory, cash, auth, options)`. En `registerSale`: exigir `auth.can('sell')` y `sellerId === auth.currentUser().id`; rechazar productos inexistentes **o inactivos**; **fusionar líneas del mismo producto** antes de asignar lotes (evita sobreventa del mismo lote); tope de cantidad por línea (10 000). Eliminar el `it.todo` correspondiente.
   - Listo cuando: pruebas: vendedor A no vende como B; sesión bloqueada no vende; producto inactivo rechazado; dos líneas del mismo producto con stock para una sola ⇒ `INSUFFICIENT_STOCK`.
 
-- [ ] [A] **P2-02 Los costos no salen del servicio para el Vendedor** · M · Dep: P1-08
+- [x] [A] **P2-02 Los costos no salen del servicio para el Vendedor** · M · Dep: P1-08
   - Contrato C-5: `listProducts()` y `listLots()` devuelven `ProductView`/`LotView` con `costCents`/`unitCostCents: Cents | null` (`null` si el usuario no tiene `view_costs`). `listExpiringLots` deja de confiar en `viewerRole`: el rol sale de `auth` (el parámetro queda ignorado y marcado `@deprecated`).
   - Leer: `src/contracts/services.ts`, `inventory-service.ts`, `inventory-catalog-service.ts`, `ProductList.tsx`, `LotList.tsx`, `ExpirationAlerts.tsx`.
   - Listo cuando: prueba con Vendedor: ninguna respuesta de `listProducts`, `listLots` ni `listExpiringLots` contiene un costo numérico; el Dueño sí los ve; la UI sigue funcionando para ambos.

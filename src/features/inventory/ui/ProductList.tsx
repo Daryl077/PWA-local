@@ -1,11 +1,11 @@
-import type { Product } from '../../../contracts/entities'
+import type { ProductView } from '../../../contracts/services'
 
 type Props = {
-  products: readonly Product[]
+  products: readonly ProductView[]
   showCosts: boolean
   canManage: boolean
-  onEdit: (product: Product) => void
-  onDelete: (product: Product) => void
+  onEdit: (product: ProductView) => void
+  onDelete: (product: ProductView) => void
 }
 
 const wholeNumber = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 0 })
@@ -25,7 +25,7 @@ export function ProductList({ products, showCosts, canManage, onEdit, onDelete }
             <div>
               <h2 className="font-semibold text-stone-900">{product.name}</h2>
               <p className="mt-1 text-sm text-stone-600">Precio: {formatCents(product.priceCents)}</p>
-              {showCosts ? <p className="text-sm text-stone-600">Costo: {formatCents(product.costCents)}</p> : null}
+              {showCosts && product.costCents !== null ? <p className="text-sm text-stone-600">Costo: {formatCents(product.costCents)}</p> : null}
               <p className="text-sm text-stone-600">Stock mínimo: {product.minStock}</p>
               {!product.active ? <p className="mt-1 text-sm font-medium text-stone-500">Inactivo</p> : null}
             </div>

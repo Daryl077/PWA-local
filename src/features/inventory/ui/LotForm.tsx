@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 
 import type { AppError, Cents, Id, IsoDate, Result } from '../../../contracts/common'
-import type { Lot, Product } from '../../../contracts/entities'
+import type { Lot } from '../../../contracts/entities'
+import type { ProductView } from '../../../contracts/services'
 
 export type NewLotInput = {
   productId: Id
@@ -11,7 +12,7 @@ export type NewLotInput = {
 }
 
 type Props = {
-  products: Product[]
+  products: ProductView[]
   onSubmit: (input: NewLotInput) => Promise<Result<Lot>>
 }
 

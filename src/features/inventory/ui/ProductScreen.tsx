@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import type { AppError, Result } from '../../../contracts/common'
 import type { Category, Product } from '../../../contracts/entities'
-import type { AuthService, InventoryService } from '../../../contracts/services'
+import type { AuthService, InventoryService, ProductView } from '../../../contracts/services'
 import type { ProductInput } from '../domain/schemas'
 import { ProductForm } from './ProductForm'
 import { ProductList } from './ProductList'
@@ -15,7 +15,7 @@ export type ProductScreenService = Pick<
 type Props = { inventoryService: ProductScreenService; auth: Pick<AuthService, 'can'> }
 
 export function ProductScreen({ inventoryService, auth }: Props) {
-  const [products, setProducts] = useState<Product[]>([])
+  const [products, setProducts] = useState<ProductView[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<AppError | null>(null)
@@ -74,7 +74,7 @@ export function ProductScreen({ inventoryService, auth }: Props) {
     await reload()
   }
 
-  async function deleteProduct(product: Product) {
+  async function deleteProduct(product: ProductView) {
     if (!window.confirm(`¿Eliminar el producto ${product.name}?`)) return
     const result: Result<void> = await inventoryService.deleteProduct(product.id)
     if (!result.ok) {
@@ -96,7 +96,11 @@ export function ProductScreen({ inventoryService, auth }: Props) {
       {isLoading ? <p role="status" className="text-stone-600">Cargando productos…</p> : null}
       {!isLoading && products.length === 0 ? <p className="text-stone-600">Todavía no hay productos.</p> : null}
       {!isLoading ? <ProductList products={products} showCosts={showCosts} canManage={canManage}
-        onEdit={(product) => { setEditingProduct(product); setIsFormOpen(true) }} onDelete={(product) => { void deleteProduct(product) }} /> : null}
+        onEdit={(product) => {
+          if (product.costCents === null) return
+          setEditingProduct({ ...product, costCents: product.costCents })
+          setIsFormOpen(true)
+        }} onDelete={(product) => { void deleteProduct(product) }} /> : null}
       {isFormOpen ? <ProductForm categories={categories} initialProduct={editingProduct} onSubmit={saveProduct} onCancel={() => { setEditingProduct(null); setIsFormOpen(false) }} /> : null}
     </section>
   )

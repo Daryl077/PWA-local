@@ -17,14 +17,18 @@ const product: Product = {
   active: true,
 }
 
-function createAuth(canManageProducts = true): AuthService {
+function createAuth(canManageProducts = true, canViewCosts = true): AuthService {
   const user = { id: 'owner-1', name: 'Dueño', role: 'owner' as const, active: true }
   return {
     currentUser: () => user,
     login: async () => ({ ok: true, value: user }),
     logout: () => {},
     lock: () => {},
-    can: (action) => action !== 'manage_products' || canManageProducts,
+    can: (action) => {
+      if (action === 'manage_products') return canManageProducts
+      if (action === 'view_costs') return canViewCosts
+      return true
+    },
     createSeller: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     setSellerActive: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     listSellers: async () => [],
@@ -32,6 +36,68 @@ function createAuth(canManageProducts = true): AuthService {
 }
 
 describe('InventoryServiceImpl unificado', () => {
+  it('devuelve productos sin costo numérico cuando no hay permiso view_costs', async () => {
+    const storage = new MemoryStorage()
+    await storage.products.put(product)
+    const service = new InventoryServiceImpl(storage, createAuth(true, false))
+
+    await expect(service.listProducts()).resolves.toMatchObject([
+      { id: product.id, costCents: null },
+    ])
+  })
+
+  it('devuelve lotes sin costo numérico cuando no hay permiso view_costs', async () => {
+    const storage = new MemoryStorage()
+    const lot = { id: 'lot-a', productId: product.id, expiryDate: '2027-01-01', unitCostCents: 800, receivedAt: '2026-11-01T10:00:00.000Z' }
+    await storage.lots.put(lot)
+    const service = new InventoryServiceImpl(storage, createAuth(true, false))
+
+    await expect(service.listLots()).resolves.toMatchObject([
+      { id: lot.id, unitCostCents: null },
+    ])
+  })
+
+  it('devuelve los costos de productos y lotes al Dueño', async () => {
+    const storage = new MemoryStorage()
+    const lot = { id: 'lot-owner', productId: product.id, expiryDate: '2027-01-01', unitCostCents: 800, receivedAt: '2026-11-01T10:00:00.000Z' }
+    await storage.products.put(product)
+    await storage.lots.put(lot)
+    const service = new InventoryServiceImpl(storage, createAuth())
+
+    await expect(service.listProducts()).resolves.toMatchObject([
+      { id: product.id, costCents: product.costCents },
+    ])
+    await expect(service.listLots()).resolves.toMatchObject([
+      { id: lot.id, unitCostCents: lot.unitCostCents },
+    ])
+  })
+
+  it('usa view_costs de AuthService y no el viewerRole informado', async () => {
+    const storage = new MemoryStorage()
+    const service = new InventoryServiceImpl(storage, createAuth(true, false))
+    await storage.categories.put(category)
+    await storage.products.put(product)
+    await storage.lots.put({ id: 'lot-a', productId: product.id, expiryDate: '2026-11-25', unitCostCents: 800, receivedAt: '2026-11-01T10:00:00.000Z' })
+    await storage.stockMovements.add({ id: 'move-a', productId: product.id, lotId: 'lot-a', occurredAt: '2026-11-01T10:00:00.000Z', userId: 'owner-1', type: 'receipt', quantity: 5 })
+
+    await expect(service.listExpiringLots('2026-11-20', 'owner')).resolves.toMatchObject([
+      { unitCostCents: null },
+    ])
+  })
+
+  it('devuelve los costos al Dueño aunque viewerRole diga seller', async () => {
+    const storage = new MemoryStorage()
+    const service = new InventoryServiceImpl(storage, createAuth())
+    await storage.categories.put(category)
+    await storage.products.put(product)
+    await storage.lots.put({ id: 'lot-a', productId: product.id, expiryDate: '2026-11-25', unitCostCents: 800, receivedAt: '2026-11-01T10:00:00.000Z' })
+    await storage.stockMovements.add({ id: 'move-a', productId: product.id, lotId: 'lot-a', occurredAt: '2026-11-01T10:00:00.000Z', userId: 'owner-1', type: 'receipt', quantity: 5 })
+
+    await expect(service.listExpiringLots('2026-11-20', 'seller')).resolves.toMatchObject([
+      { unitCostCents: 800 },
+    ])
+  })
+
   it('lista lotes por producto y movimientos por rango de fecha', async () => {
     const storage = new MemoryStorage()
     const service = new InventoryServiceImpl(storage, createAuth())
@@ -75,7 +141,7 @@ describe('InventoryServiceImpl unificado', () => {
 
   it('filtra costos de lotes de vencimiento para vendedores', async () => {
     const storage = new MemoryStorage()
-    const sellerAuth = createAuth()
+    const sellerAuth = createAuth(true, false)
     const service = new InventoryServiceImpl(storage, sellerAuth, {
       now: () => '2026-11-20T12:00:00.000Z',
       newId: () => 'generated-id',

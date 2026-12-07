@@ -1,10 +1,11 @@
-import type { Product, Purchase, PurchaseLine, Supplier } from '../../../contracts/entities'
+import type { Purchase, PurchaseLine, Supplier } from '../../../contracts/entities'
+import type { ProductView } from '../../../contracts/services'
 import { formatBs } from './format'
 
 export type PurchasesTabProps = {
   purchases: Purchase[]
   suppliers: Supplier[]
-  products: Product[]
+  products: ProductView[]
   filterSupplierId: string
   onFilterChange: (supplierId: string) => void
   onOpenCreatePurchase: () => void
@@ -37,7 +38,7 @@ function PurchaseLinesList({
   products,
 }: {
   lines: PurchaseLine[]
-  products: Product[]
+  products: ProductView[]
 }) {
   return (
     <div className="mt-3 border-t border-stone-100 pt-3">
@@ -71,7 +72,7 @@ function PurchaseCard({
 }: {
   purchase: Purchase
   supplier?: Supplier
-  products: Product[]
+  products: ProductView[]
 }) {
   const isCredit = purchase.paymentTerm === 'credit'
   const balanceCents = purchase.totalCents - purchase.paidCents

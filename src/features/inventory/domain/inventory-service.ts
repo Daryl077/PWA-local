@@ -1,6 +1,13 @@
 import type { AppError, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
-import type { Category, Lot, Product, Role, StockMovement, WasteReason } from '../../../contracts/entities'
-import type { AuthService, ExpiringLot, InventoryService, LotAllocation } from '../../../contracts/services'
+import type { Category, Lot, Role, StockMovement, WasteReason } from '../../../contracts/entities'
+import type {
+  AuthService,
+  ExpiringLot,
+  InventoryService,
+  LotAllocation,
+  LotView,
+  ProductView,
+} from '../../../contracts/services'
 import type { Repositories, Storage } from '../../../contracts/storage'
 import { todayInLaPaz } from '../../../shared/dates'
 import { InventoryServiceImpl as InventoryCatalogServiceImpl } from './inventory-catalog-service'
@@ -47,7 +54,7 @@ export class LotInventoryServiceImpl implements LotInventoryService {
 
   constructor(
     private readonly storage: Storage,
-    private readonly auth: AuthService,
+    protected readonly auth: AuthService,
     options: InventoryServiceOptions = {},
   ) {
     this.now = options.now ?? (() => new Date().toISOString())
@@ -81,6 +88,7 @@ export class LotInventoryServiceImpl implements LotInventoryService {
 
   /** Lotes con stock que vencen dentro del umbral de su categoría (RF-INV-04, R-03). */
   async listExpiringLots(today: IsoDate, viewerRole: Role): Promise<ExpiringLot[]> {
+    void viewerRole
     const [lots, movements, products, categories] = await Promise.all([
       this.storage.repositories.lots.list(),
       this.storage.repositories.stockMovements.list(),
@@ -109,7 +117,7 @@ export class LotInventoryServiceImpl implements LotInventoryService {
         productName: product.name,
         expiryDate: lot.expiryDate,
         daysLeft,
-        unitCostCents: viewerRole === 'owner' ? lot.unitCostCents : null,
+        unitCostCents: this.auth.can('view_costs') ? lot.unitCostCents : null,
       })
     }
 
@@ -269,14 +277,20 @@ export class InventoryServiceImpl extends LotInventoryServiceImpl implements Inv
     return this.catalog.deleteCategory(id)
   }
 
-  listProducts(): Promise<Product[]> {
+  listProducts(): Promise<ProductView[]> {
     return this.catalog.listProducts()
   }
 
-  listLots(productId?: Id): Promise<Lot[]> {
-    return this.repositoriesStorage.repositories.lots.list().then((lots) =>
-      productId === undefined ? lots : lots.filter((lot) => lot.productId === productId),
-    )
+  async listLots(productId?: Id): Promise<LotView[]> {
+    const lots = await this.repositoriesStorage.repositories.lots.list()
+    const canViewCosts = this.auth.can('view_costs')
+
+    return lots
+      .filter((lot) => productId === undefined || lot.productId === productId)
+      .map((lot) => ({
+        ...lot,
+        unitCostCents: canViewCosts ? lot.unitCostCents : null,
+      }))
   }
 
   async listMovements(filter?: {

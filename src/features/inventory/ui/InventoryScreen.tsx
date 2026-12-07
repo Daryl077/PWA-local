@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import type { AppError, IsoDate } from '../../../contracts/common'
-import type { Product } from '../../../contracts/entities'
-import type { AuthService, InventoryService } from '../../../contracts/services'
+import type { AuthService, InventoryService, ProductView } from '../../../contracts/services'
 import { CategoryScreen } from './CategoryScreen'
 import { ExpirationAlerts } from './ExpirationAlerts'
 import { LotScreen } from './LotScreen'
@@ -27,7 +26,7 @@ function InventoryTabPanel({ tab, inventoryService, auth, today, products }: {
   inventoryService: InventoryService
   auth: AuthService
   today: IsoDate
-  products: Product[]
+  products: ProductView[]
 }) {
   return <>
     {tab === 'products' ? <ProductScreen inventoryService={inventoryService} auth={auth} /> : null}
@@ -42,7 +41,7 @@ export function InventoryScreen({ inventoryService, auth, today }: Props) {
   const tabs = availableTabs(auth)
   const [activeTab, setActiveTab] = useState<Tab | null>(null)
   const selectedTab = tabs.find((tab) => tab.id === activeTab) ?? tabs[0]
-  const [products, setProducts] = useState<Product[]>([])
+  const [products, setProducts] = useState<ProductView[]>([])
   const [loadError, setLoadError] = useState<AppError | null>(null)
 
   useEffect(() => {
