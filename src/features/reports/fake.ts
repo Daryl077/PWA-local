@@ -49,6 +49,22 @@ export function createReportsFake(options?: {
     ): Promise<Result<WasteAndExpiryReport>> {
       return service.getWasteAndExpiryReport(from, to, today)
     },
+    async getReceivables(_today: IsoDate) {
+      void _today
+      if (!auth.can('view_reports')) {
+        return { ok: false, error: notAuthorizedReceivablesError() }
+      }
+      return { ok: true, value: [] }
+    },
+  }
+}
+
+function notAuthorizedReceivablesError(): AppError {
+  return {
+    code: 'NOT_AUTHORIZED',
+    what: 'No se puede ver el reporte de cuentas por cobrar.',
+    why: 'Solo el Dueño con la sesión activa puede consultar los reportes.',
+    how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
   }
 }
 

@@ -20,15 +20,19 @@ export type CustomersFakeOptions = {
   initialCustomerPayments?: CustomerPayment[]
   can?: (action: Action) => boolean
   newId?: () => Id
+  now?: () => IsoDateTime
+  hasOpenCashSession?: boolean
 }
 
 /** Versión en memoria de CustomersService, con los mismos permisos y saldos del dominio. */
 export function createCustomersFake(options: CustomersFakeOptions = {}): CustomersService {
   const customers = [...(options.initialCustomers ?? [])]
   const sales = options.initialSales ?? []
-  const payments = options.initialCustomerPayments ?? []
+  const payments = [...(options.initialCustomerPayments ?? [])]
   const can = options.can ?? (() => true)
   const newId = options.newId ?? (() => globalThis.crypto.randomUUID())
+  const now = options.now ?? (() => new Date().toISOString())
+  const hasOpenCashSession = options.hasOpenCashSession ?? true
 
   return {
     async listCustomers(): Promise<Customer[]> {
@@ -76,17 +80,80 @@ export function createCustomersFake(options: CustomersFakeOptions = {}): Custome
       customers[index] = customer
       return { ok: true, value: customer }
     },
+
+    async registerPayment(input): Promise<Result<CustomerPayment>> {
+      if (!can('sell')) return { ok: false, error: fakeNotAuthorizedError() }
+      if (input.method === 'cash' && !hasOpenCashSession) {
+        return { ok: false, error: fakeNoOpenCashSessionError() }
+      }
+      if (input.method === 'qr' && input.receiptConfirmed !== true) {
+        return { ok: false, error: fakeUnconfirmedQrError() }
+      }
+
+      const customer = customers.find((item) => item.id === input.customerId)
+      if (!customer) return { ok: false, error: fakePaymentError('CUSTOMER_NOT_FOUND') }
+      if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
+        return { ok: false, error: fakePaymentError('INVALID_CUSTOMER_PAYMENT') }
+      }
+
+      const outstandingCents = fakeOutstandingCredit(customer, sales, payments)
+      if (input.amountCents > outstandingCents) {
+        return { ok: false, error: fakePaymentError('PAYMENT_EXCEEDS_BALANCE') }
+      }
+
+      const payment: CustomerPayment = {
+        id: newId(),
+        customerId: input.customerId,
+        amountCents: input.amountCents,
+        method: input.method,
+        paidAt: now(),
+        userId: 'fake-user',
+      }
+      payments.push(payment)
+      return { ok: true, value: payment }
+    },
   }
 }
 
 function fakeAvailableCredit(customer: Customer, sales: Sale[], payments: CustomerPayment[]): Cents {
+  return Math.max(0, customer.creditLimitCents - fakeOutstandingCredit(customer, sales, payments))
+}
+
+function fakeOutstandingCredit(customer: Customer, sales: Sale[], payments: CustomerPayment[]): Cents {
   const creditSalesCents = sales
     .filter((sale) => sale.payment.type === 'credit' && sale.payment.customerId === customer.id)
     .reduce((total, sale) => total + sale.totalCents, 0)
   const paidCents = payments
     .filter((payment) => payment.customerId === customer.id)
     .reduce((total, payment) => total + payment.amountCents, 0)
-  return Math.max(0, customer.creditLimitCents - Math.max(0, creditSalesCents - paidCents))
+  return Math.max(0, creditSalesCents - paidCents)
+}
+
+function fakePaymentError(code: string) {
+  return {
+    code,
+    what: 'No se pudo registrar el abono.',
+    why: 'El cliente no existe, el monto no es válido o supera el saldo pendiente.',
+    how: 'Revisa el saldo y registra un monto menor o igual al adeudado.',
+  }
+}
+
+function fakeNoOpenCashSessionError() {
+  return {
+    code: 'NO_OPEN_CASH_SESSION',
+    what: 'No se pudo recibir el abono en efectivo.',
+    why: 'No tienes una caja abierta para este turno.',
+    how: 'Abre tu caja y vuelve a registrar el abono.',
+  }
+}
+
+function fakeUnconfirmedQrError() {
+  return {
+    code: 'QR_NOT_CONFIRMED',
+    what: 'No se pudo registrar el abono por QR.',
+    why: 'No se confirmó el comprobante del pago.',
+    how: 'Verifica el comprobante y confirma el pago antes de continuar.',
+  }
 }
 
 function fakeNotAuthorizedError() {

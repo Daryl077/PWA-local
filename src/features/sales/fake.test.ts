@@ -144,4 +144,31 @@ describe('createCustomersFake', () => {
     const updated = await customers.updateCustomer({ id: 'customer-new', active: false })
     expect(updated.ok && updated.value.active).toBe(false)
   })
+
+  it('registra abonos confirmados hasta el saldo pendiente', async () => {
+    const customer: Customer = {
+      id: 'customer-1', name: 'Cliente', phone: '', creditLimitCents: 10000, creditDays: 15, active: true,
+    }
+    const customers = createCustomersFake({
+      initialCustomers: [customer],
+      initialSales: [createSale({
+        totalCents: 3000,
+        payment: { type: 'credit', customerId: customer.id, dueDate: '2026-12-16' },
+      })],
+      now: () => NOW,
+      newId: () => 'payment-1',
+    })
+
+    const result = await customers.registerPayment({ customerId: customer.id, amountCents: 3000, method: 'cash' })
+
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        id: 'payment-1', customerId: customer.id, amountCents: 3000,
+        method: 'cash', paidAt: NOW, userId: 'fake-user',
+      },
+    })
+    const excessive = await customers.registerPayment({ customerId: customer.id, amountCents: 1, method: 'cash' })
+    expect(excessive.ok).toBe(false)
+  })
 })

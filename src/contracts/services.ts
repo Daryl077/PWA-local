@@ -4,6 +4,7 @@ import type {
   CashExpense,
   CashSession,
   Customer,
+  CustomerPayment,
   Category,
   Lot,
   Product,
@@ -195,6 +196,23 @@ export interface SalesService {
 /** Vista reducida para POS: no expone teléfono ni límite total del cliente. */
 export type CustomerOption = { id: Id; name: string; availableCreditCents: Cents }
 
+/** Saldo pendiente de un cliente separado por días desde el vencimiento. */
+export type CustomerReceivable = {
+  customerId: Id
+  customerName: string
+  outstandingCents: Cents
+  aging: {
+    days0To30Cents: Cents
+    days31To60Cents: Cents
+    days61To90Cents: Cents
+    over90DaysCents: Cents
+  }
+}
+
+export type NewCustomerPayment =
+  | { customerId: Id; amountCents: Cents; method: 'cash' }
+  | { customerId: Id; amountCents: Cents; method: 'qr'; receiptConfirmed: true }
+
 export interface CustomersService {
   /** Solo el Dueño (`manage_purchases`) recibe las fichas completas. */
   listCustomers(): Promise<Customer[]>
@@ -215,6 +233,8 @@ export interface CustomersService {
     creditDays?: number
     active?: boolean
   }): Promise<Result<Customer>>
+  /** El Vendedor y el Dueño pueden registrar abonos con el permiso `sell`. */
+  registerPayment(input: NewCustomerPayment): Promise<Result<CustomerPayment>>
 }
 
 export interface BackupService {
@@ -319,4 +339,6 @@ export interface ReportsService {
     to: IsoDate,
     today: IsoDate,
   ): Promise<Result<WasteAndExpiryReport>>
+  /** Solo el Dueño (`view_reports`) consulta los saldos por antigüedad. */
+  getReceivables(today: IsoDate): Promise<Result<CustomerReceivable[]>>
 }

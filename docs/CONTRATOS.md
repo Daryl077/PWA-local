@@ -63,6 +63,9 @@ type CustomerPayment = {
   id: Id; customerId: Id; saleId?: Id; amountCents: Cents;
   method: 'cash' | 'qr'; paidAt: IsoDateTime; userId: Id;
 };
+type NewCustomerPayment =
+  | { customerId: Id; amountCents: Cents; method: 'cash' }
+  | { customerId: Id; amountCents: Cents; method: 'qr'; receiptConfirmed: true };
 
 // Si differenceCents !== 0, explanation es obligatoria
 type CashClosing = { countedCents: Cents; expectedCents: Cents; differenceCents: Cents; explanation: string };
@@ -209,6 +212,8 @@ interface CustomersService {
     id: Id; name?: string; phone?: string; creditLimitCents?: Cents;
     creditDays?: number; active?: boolean;
   }): Promise<Result<Customer>>;
+  // Dueño y Vendedor pueden registrar abonos con `sell`; QR exige confirmación manual.
+  registerPayment(input: NewCustomerPayment): Promise<Result<CustomerPayment>>;
 }
 
 interface BackupService {
@@ -261,11 +266,20 @@ type WasteAndExpiryReport = {
   totalWasteLossCents: Cents;
   expiringLots: ExpiringLot[];
 };
+type CustomerReceivable = {
+  customerId: Id; customerName: string; outstandingCents: Cents;
+  aging: {
+    days0To30Cents: Cents; days31To60Cents: Cents;
+    days61To90Cents: Cents; over90DaysCents: Cents;
+  };
+};
 
 interface ReportsService {
   getDailyShiftSummary(date: IsoDate): Promise<Result<DailyShiftReport[]>>;
   getProductProfits(from: IsoDate, to: IsoDate): Promise<Result<ProductProfitReport[]>>;
   getWasteAndExpiryReport(from: IsoDate, to: IsoDate, today: IsoDate): Promise<Result<WasteAndExpiryReport>>;
+  // Solo el Dueño (view_reports); lo no vencido se incluye en 0–30 días.
+  getReceivables(today: IsoDate): Promise<Result<CustomerReceivable[]>>;
 }
 ```
 

@@ -19,6 +19,7 @@ import type {
   CashService,
   CashSessionSummary,
   CustomerOption,
+  CustomerReceivable,
   CustomersService,
   ExpiringLot,
   InventoryService,
@@ -214,5 +215,18 @@ describe('servicios y almacenamiento', () => {
     expectTypeOf<Parameters<CustomersService['createCustomer']>[0]['creditDays']>().toEqualTypeOf<
       number | undefined
     >()
+    expectTypeOf<Parameters<CustomersService['registerPayment']>[0]>().toEqualTypeOf<
+      | { customerId: string; amountCents: number; method: 'cash' }
+      | { customerId: string; amountCents: number; method: 'qr'; receiptConfirmed: true }
+    >()
+    expectTypeOf<Awaited<ReturnType<ReportsService['getReceivables']>>>().toEqualTypeOf<
+      Result<CustomerReceivable[]>
+    >()
+    expectTypeOf<CustomerReceivable['aging']>().toEqualTypeOf<{
+      days0To30Cents: number
+      days31To60Cents: number
+      days61To90Cents: number
+      over90DaysCents: number
+    }>()
   })
 })
