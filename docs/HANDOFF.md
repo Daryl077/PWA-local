@@ -1,14 +1,17 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: `plan/correccion-total` · Última tarea: P6-01 (supuestos y requisitos)
-- Remoto sincronizado hasta `dfa80ee` en `origin/plan/correccion-total`.
+- Rama: `plan/correccion-total` · Tarea en curso: P6-08 (clientes y crédito)
+- Remoto sincronizado hasta `a787616` en `origin/plan/correccion-total`.
 
 ## Estado
 - Fase F2 completa · 18 de 31 tareas `[A]`/`[B]` hechas.
-- P6-01 cerrado. Siguiente: P6-08, clientes y crédito: contrato y dominio.
+- P6-01 cerrado. P6-08 está en progreso; el contrato C-9 ya tiene commit propio.
 
 ## Hecho en este checkpoint
+- P6-08: contrato C-9 en `a787616` (`Customer`, pago `credit`, `CustomerPayment` append-only, `CustomersService`, repositorios/snapshot y campos nuevos del resumen de caja).
+- El contrato reutiliza permisos existentes: `manage_purchases` para altas/edición y `view_stock` para la vista reducida de cliente del POS.
+- Prueba roja confirmada: `npm run typecheck` falla aún en implementaciones afectadas por la ampliación del contrato; falta persistencia/snapshot v3 y la implementación de dominio/caja. No se relajaron tipos.
 - P6-01 documentó A-1 como R-12 (crédito a clientes) y A-12 como R-13 (restauración y contraseña del Dueño), bajo “Supuestos adoptados (confirmar con el dueño del negocio)”.
 - `docs/REQUISITOS-AÑADIDOS.md` confirma que los requisitos nuevos implementados son RF-SEG-06 y RF-SEG-07; RF-RPT-03 es existente y no se modificó en `docs/Requerimientos.md`.
 - `docs/TRAZABILIDAD.md` confirma RF-RPT-03 ❌; P6-08 a P6-10 siguen en alcance.
@@ -23,7 +26,7 @@
 - Los registros temporales de prueba del navegador siguen pendientes de limpieza al final: cuenta de Vendedor, categoría y producto inventados (precio Bs 100, costo Bs 40); no hay lote ni venta. No registrar credenciales aquí.
 
 ## En progreso
-- Ninguna.
+- P6-08 C-9 comprometido en `a787616`; typecheck rojo por implementaciones todavía no actualizadas.
 
 ## Bloqueos / observaciones
 - La suite completa requiere permiso ampliado en este entorno: las pruebas CLI de `context-pack` usan `spawnSync` y el sandbox responde `EPERM`.
@@ -43,7 +46,7 @@
 - `8e8f53e` — implementación P2-04: bloqueo e inactividad, con el ticket montado.
 
 ## Siguiente paso exacto
-1. Empezar P6-08. Confirmar que RF-RPT-03 siga ❌ en `docs/TRAZABILIDAD.md`; está confirmado al 2026-12-07. Luego leer la tarea P6-08 y los contratos relevantes antes de proponer el cambio C-6.
+1. P6-08 micro-paso storage: escribir primero una prueba de migración desde Dexie v2 que conserve los datos existentes; agregar `customers` y `customerPayments` en v3, repositorios, lista de tablas transaccionales y pruebas de snapshot. Después, en micro-paso separado, actualizar esquema/migración del respaldo y sus fakes.
 
 ## Decisiones y supuestos
 - P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
@@ -52,6 +55,7 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- P6-08 contrato C-9 ✅ 2026-12-07: prueba de tipos escrita primero; rojo esperado en `npm run typecheck` por consumidores aún pendientes; `git diff --check` verde. Commit `a787616` publicado.
 - P6-01 ✅ 2026-12-07: `git diff --check`; comprobado que las reglas y requisitos agregados conservan texto previo y solo añaden contenido.
 - P5-03 ✅ 2026-12-07: `npm run lint`, `npm run typecheck`, `npm run test` (502/502), `npm run build`; grep del criterio vacío.
 - P5-01 ✅: 506 pruebas/53 archivos en su VC; lint, typecheck y build verdes.
