@@ -80,7 +80,7 @@ async function addProduct(name: string, times = 1) {
 }
 
 describe('SalesScreen', () => {
-  it('muestra favoritos, buscador y el catálogo sin Tarjeta ni Prototipo', async () => {
+  it('muestra favoritos, buscador y el catálogo sin métodos de pago no admitidos', async () => {
     renderScreen()
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Vender' })).toBeInTheDocument()
@@ -92,7 +92,6 @@ describe('SalesScreen', () => {
     expect(screen.getByText('Vino Tinto')).toBeInTheDocument()
     expect(screen.queryByText('Producto descontinuado')).not.toBeInTheDocument()
     expect(screen.queryByText('Tarjeta')).not.toBeInTheDocument()
-    expect(screen.queryByText('Prototipo')).not.toBeInTheDocument()
   })
 
   it('filtra los productos con el buscador', async () => {

@@ -353,7 +353,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: a `src/shared/dates.ts` agregar `daysBetween`, `addDays` y `dateInLaPaz`; reemplazar las copias (inventory, reports, purchases/credit-alerts, demo-seed). En `reports-service.ts` importar `UserInfo` y `Lot` desde `contracts` en vez de redeclararlos.
   - Listo cuando: `grep -rn "function daysBetween" src` devuelve una sola definición y las pruebas siguen verdes.
 
-- [ ] [A] **P5-03 Eliminar código residual** · S · Dep: P1-08
+- [x] [A] **P5-03 Eliminar código residual** · S · Dep: P1-08
   - Hacer: borrar `src/features/cash/domain/cash-summary.ts` (+test; contradice R-05 con `cardCents` y R-08 al ignorar gastos), `src/app/demo-seed.ts`, `src/app/InventoryRoute.tsx`, `src/app/PrototypeScreen.tsx`; quitar de `src/app.test.tsx` las expectativas de "Prototipo"; limpiar `it.todo` ya resueltos.
   - Listo cuando: `grep -rn "Prototipo\|cardCents\|demo-seed" src` no devuelve nada y VR verde.
 
