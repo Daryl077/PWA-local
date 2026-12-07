@@ -270,7 +270,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: botón "Restablecer contraseña" en `SellersScreen`; botón "Mi cuenta" en el encabezado con formulario para cambiar la propia contraseña (Zod, mínimo 8, distinta de la actual). Un Vendedor restaurado con hash vacío vuelve a ser utilizable tras el reinicio.
   - Listo cuando: pruebas: solo el Dueño restablece; la contraseña anterior deja de servir; un Vendedor no puede restablecer a otro; cuenta con hash vacío puede entrar tras restablecer.
 
-- [ ] [B] **P2-04 Bloqueo por inactividad (sin perder el ticket)** · M · Dep: P2-03 · Req: RF-SEG-07 (nuevo), RNF-PLA-09
+- [x] [B] **P2-04 Bloqueo por inactividad (sin perder el ticket)** · M · Dep: P2-03 · Req: RF-SEG-07 (nuevo), RNF-PLA-09
   - Problema añadido: hoy, al bloquear, `AppRoot` desmonta `App` y **se pierde el ticket en curso**.
   - Hacer: `AppRoot` mantiene `App` montada pero oculta e inerte (`hidden` + `inert`) mientras está bloqueada. Temporizador de inactividad (eventos de puntero/teclado) que llama a `auth.lock()`; setting `autoLockMinutes` (por defecto 5; 0 = desactivado) editable por el Dueño en una sección "Seguridad" de la ruta de respaldo.
   - Listo cuando: pruebas con timers falsos: tras N minutos sin actividad aparece el bloqueo; al desbloquear, el ticket sigue como estaba; la actividad reinicia el contador.

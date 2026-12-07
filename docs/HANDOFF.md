@@ -1,11 +1,11 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: plan/correccion-total · Último commit: implementación P2-03 (`Plan-Task: P2-03`)
+- Rama: plan/correccion-total · Último commit: implementación P2-04 (`Plan-Task: P2-04`)
 - Remoto sincronizado: sí, con este checkpoint
 
 ## Estado
-- Fase actual: F2 · Tareas hechas: 13 de 31 (`[A]` y `[B]`, sección 0.5)
+- Fase actual: F2 · Tareas hechas: 14 de 31 (`[A]` y `[B]`, sección 0.5)
 - Tarea en curso: ninguna
 
 ## Hecho desde el último checkpoint
@@ -19,11 +19,12 @@
 - La contraseña se guarda con PBKDF2; una cuenta de Vendedor con hash vacío puede iniciar sesión después del restablecimiento. “Mi cuenta” y SellersScreen muestran errores y confirmación de guardado.
 - Contrato C-4 publicado en `6d3798e`; corrección contractual de `Action` en `b2602e6` tras hallar que faltaba en el primer commit. La suite afectada pasó: 187 pruebas; lint, typecheck y `git diff --check` verdes.
 - RF-SEG-06 documentado en `docs/REQUISITOS-AÑADIDOS.md`.
+- P2-04 (RF-SEG-07, RNF-PLA-09): bloqueo automático 5 minutos por defecto, 0 desactiva; actividad de puntero/teclado reinicia el temporizador. La app queda oculta e inerte pero montada para conservar el ticket. El Dueño edita `auto-lock-minutes` en Seguridad de Respaldo.
+- El valor se guarda en la tabla `settings` existente; no hubo cambio de contrato ni de Dexie. VR: 35 pruebas, lint, typecheck y diff check verdes.
 - Artefactos ajenos preservados en `stash@{0}`: `relevo: artefactos sin verificar ajenos a P1-06`.
 
 ## En progreso
-- P2-03 quedó completada: las pruebas TDD de dominio fallaron primero (6 métodos ausentes y 2 permisos); la prueba de App verifica que la contraseña anterior deja de servir.
-- Typecheck detectó que `change_own_password` estaba en la documentación pero faltaba en `Action`; corregido en `b2602e6`.
+- Ninguno.
 
 ## Bloqueos / observaciones
 - La suite completa requiere permiso ampliado en este entorno porque pruebas CLI de `context-pack` usan `spawnSync` y el sandbox responde `EPERM`.
@@ -39,11 +40,11 @@
 - `a95683a` — permisos e identidad del vendedor.
 - `caf188d` — contrato C-5; implementación P2-02 — costos redactados por permiso.
 - `6d3798e`, `b2602e6` — contrato C-4 y acción `change_own_password` (P2-03).
-- Implementación P2-03 — restablecimiento y cambio propio de contraseña, validación y permisos (RF-SEG-06).
+- `53d2401` — implementación P2-03 (RF-SEG-06).
 
 ## Siguiente paso exacto
-1. Continuar P2-04 `[B]`: bloqueo automático por inactividad conservando el ticket; presentar plan y esperar confirmación antes de tocar código porque afecta varios archivos.
-3. Después ejecutar P2-06 (compuerta F2) y añadir al listado “Para revisión humana” los commits de contratos, Dexie, transacciones y permisos.
+1. Ejecutar P2-06 (compuerta F2): VC completa y revisión manual de permisos/costos para Vendedor.
+2. Añadir bajo “Para revisión humana” todos los commits de contratos, Dexie, transacciones y permisos; publicar `plan-f2-done` si VC pasa.
 
 ## Decisiones y supuestos
 - P1-07 sigue opcional `[B]`; no se implementó.
@@ -51,5 +52,5 @@
 - RF-SEG-04 queda parcial solo por administración remota; los datos locales tienen límites de seguridad.
 
 ## Última verificación
-- VR P2-03: ✅ 2026-12-07; 187 pruebas afectadas, lint y typecheck.
-- Comando: `npx vitest run` sobre los 14 tests afectados; `npm run lint && npm run typecheck && git diff --check`.
+- VR P2-04: ✅ 2026-12-07; 35 pruebas afectadas, lint, typecheck y diff check.
+- Comando: `npx vitest run src/app.test.tsx src/app/routes.test.tsx src/app/shell.test.tsx src/features/backup/ui/BackupScreen.test.tsx && npm run lint && npm run typecheck && git diff --check`.

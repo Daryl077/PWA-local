@@ -3,6 +3,23 @@ import { fireEvent, render, screen } from '@testing-library/react'
 
 import { createBackupFake } from '../fake'
 import { BackupScreen } from './BackupScreen'
+import type { Setting } from '../../../contracts/entities'
+import type { Repository } from '../../../contracts/storage'
+
+function createSettingsRepository(): Repository<Setting> & { snapshot: () => Setting[] } {
+  const settings = new Map<string, Setting>()
+  return {
+    get: async (id) => settings.get(id),
+    list: async () => [...settings.values()],
+    put: async (setting) => {
+      settings.set(setting.id, setting)
+    },
+    delete: async (id) => {
+      settings.delete(id)
+    },
+    snapshot: () => [...settings.values()],
+  }
+}
 
 function makeFile(contents: string): File {
   return new File([contents], 'respaldo.json', { type: 'application/json' })
@@ -37,6 +54,27 @@ describe('BackupScreen', () => {
 
     expect(screen.getByRole('heading', { name: /Exportar respaldo/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /Importar respaldo/i })).toBeInTheDocument()
+  })
+
+  it('permite configurar el bloqueo automático, incluso desactivarlo con cero (RF-SEG-07)', async () => {
+    const settings = createSettingsRepository()
+    const onAutoLockMinutesChange = vi.fn()
+    render(
+      <BackupScreen
+        backupService={createBackupFake()}
+        settings={settings}
+        onAutoLockMinutesChange={onAutoLockMinutesChange}
+      />,
+    )
+
+    const input = await screen.findByLabelText('Bloqueo automático (minutos)')
+    expect(input).toHaveValue(5)
+    fireEvent.change(input, { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar seguridad' }))
+
+    expect(await screen.findByText('Ajuste de seguridad guardado.')).toBeInTheDocument()
+    expect((await settings.get('auto-lock-minutes'))?.value).toBe(0)
+    expect(onAutoLockMinutesChange).toHaveBeenCalledWith(0)
   })
 
   it('desactiva el botón de importar hasta elegir un archivo', () => {

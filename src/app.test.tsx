@@ -2,7 +2,7 @@
 // jsdom no trae crypto.subtle; se usa el Web Crypto de Node para PBKDF2.
 import 'fake-indexeddb/auto'
 import { webcrypto } from 'node:crypto'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppRoot } from './app-root'
@@ -21,9 +21,13 @@ beforeEach(async () => {
   storage = new StorageImpl()
   await storage.db.open()
   await storage.db.users.clear()
+  await storage.db.categories.clear()
+  await storage.db.products.clear()
+  await storage.db.settings.clear()
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   storage.db.close()
 })
 
@@ -34,6 +38,24 @@ async function seedUser(name: string, role: Role, password: string) {
     role,
     active: true,
     passwordHash: await hashPassword(password),
+  })
+}
+
+async function seedProduct() {
+  await storage.repositories.categories.put({
+    id: 'category-1',
+    name: 'Cervezas',
+    expiryAlertDays: 30,
+  })
+  await storage.repositories.products.put({
+    id: 'product-1',
+    name: 'Cerveza Paceña',
+    categoryId: 'category-1',
+    priceCents: 700,
+    costCents: 400,
+    minStock: 1,
+    isFavorite: true,
+    active: true,
   })
 }
 
@@ -63,7 +85,7 @@ describe('flujo de autenticación y navegación de la app', () => {
     expect(screen.getByText(/Ana · Dueño/)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Bloquear' }))
-    expect(await screen.findByRole('dialog', { name: 'Pantalla bloqueada' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Pantalla bloqueada' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Vender' })).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'incorrecta' } })
@@ -128,6 +150,59 @@ describe('flujo de autenticación y navegación de la app', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('El nombre o la contraseña')
     submitLogin('Ana', 'clave-nueva')
     expect(await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })).toBeInTheDocument()
+  }, 30_000)
+
+  it('bloquea tras cinco minutos, reinicia con actividad y conserva el ticket (RF-SEG-07)', async () => {
+    await seedUser('Ana', 'owner', 'clave-segura')
+    await seedProduct()
+    renderApp()
+
+    await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })
+    submitLogin('Ana', 'clave-segura')
+    await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })
+    fireEvent.click(await screen.findByRole('button', { name: 'Agregar Cerveza Paceña' }))
+    expect(await screen.findByLabelText('Cantidad de Cerveza Paceña')).toHaveTextContent('1')
+
+    vi.useFakeTimers()
+    fireEvent.pointerMove(window)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4 * 60 * 1000)
+    })
+    fireEvent.keyDown(window, { key: 'Shift' })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4 * 60 * 1000 + 59_000)
+    })
+    expect(screen.queryByRole('dialog', { name: 'Pantalla bloqueada' })).not.toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(screen.getByRole('dialog', { name: 'Pantalla bloqueada' })).toBeInTheDocument()
+    expect(document.querySelector('[inert]')).toHaveAttribute('hidden')
+
+    vi.useRealTimers()
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'clave-segura' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Desbloquear' }))
+    await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })
+    expect(await screen.findByLabelText('Cantidad de Cerveza Paceña', {}, { timeout: 10_000 })).toHaveTextContent('1')
+  }, 30_000)
+
+  it('desactiva el bloqueo automático cuando el Dueño guarda cero (RF-SEG-07)', async () => {
+    await storage.repositories.settings.put({ id: 'auto-lock-minutes', value: 0 })
+    await seedUser('Ana', 'owner', 'clave-segura')
+    renderApp()
+
+    await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })
+    submitLogin('Ana', 'clave-segura')
+    await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })
+
+    vi.useFakeTimers()
+    fireEvent.pointerMove(window)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+    })
+
+    expect(screen.queryByRole('dialog', { name: 'Pantalla bloqueada' })).not.toBeInTheDocument()
   }, 30_000)
 
   it('recupera el acceso si el Dueño se quedó sin contraseña válida (P1-05)', async () => {

@@ -24,6 +24,7 @@ type Props = {
   onLogout: (message?: string) => void
   auth?: AuthService
   services?: AppServices
+  onAutoLockMinutesChange?: (minutes: number) => void
   today?: IsoDate
   routes?: readonly AppRoute[]
 }
@@ -62,6 +63,7 @@ export default function App({
   onLogout,
   auth,
   services,
+  onAutoLockMinutesChange,
   today,
   routes: routesProp,
 }: Props) {
@@ -167,7 +169,15 @@ export default function App({
           ) : null}
 
           {activeRoute?.render
-            ? activeRoute.render({ user, can, auth, services, today: appToday, onLogout })
+            ? activeRoute.render({
+                user,
+                can,
+                auth,
+                services,
+                today: appToday,
+                onLogout,
+                onAutoLockMinutesChange,
+              })
             : null}
         </main>
 

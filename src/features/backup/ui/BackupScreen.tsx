@@ -1,18 +1,51 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { z } from 'zod'
 
+import type { Setting } from '../../../contracts/entities'
 import type { BackupService } from '../../../contracts/services'
+import type { Repository } from '../../../contracts/storage'
 
 export type BackupScreenProps = {
   backupService: BackupService
+  settings?: Repository<Setting>
+  onAutoLockMinutesChange?: (minutes: number) => void
   onRestored?: (message: string) => void
 }
 
 const EXPORT_FILE_NAME = 'respaldo-licoreria.json'
+const AUTO_LOCK_SETTING_ID = 'auto-lock-minutes'
+const DEFAULT_AUTO_LOCK_MINUTES = 5
+const autoLockMinutesSchema = z.number().int().min(0)
 
-export function BackupScreen({ backupService, onRestored }: BackupScreenProps) {
+export function BackupScreen({
+  backupService,
+  settings,
+  onAutoLockMinutesChange,
+  onRestored,
+}: BackupScreenProps) {
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle')
   const [message, setMessage] = useState<string>('')
   const [importFile, setImportFile] = useState<File | null>(null)
+  const [autoLockMinutes, setAutoLockMinutes] = useState(String(DEFAULT_AUTO_LOCK_MINUTES))
+  const [securityMessage, setSecurityMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    if (!settings) return
+
+    void settings
+      .get(AUTO_LOCK_SETTING_ID)
+      .then((setting) => {
+        const parsed = autoLockMinutesSchema.safeParse(setting?.value)
+        if (!cancelled && parsed.success) setAutoLockMinutes(String(parsed.data))
+      })
+      .catch(() => {
+        if (!cancelled) setSecurityMessage('No se pudo cargar el ajuste de seguridad.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [settings])
 
   const handleExport = useCallback(async () => {
     setStatus('idle')
@@ -57,6 +90,28 @@ export function BackupScreen({ backupService, onRestored }: BackupScreenProps) {
     }
   }
 
+  async function handleSaveSecurity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!settings) return
+    setSecurityMessage(null)
+
+    const value = Number(autoLockMinutes)
+    const parsed = autoLockMinutesSchema.safeParse(value)
+    if (!autoLockMinutes.trim() || !parsed.success) {
+      setSecurityMessage('Escribe un número entero igual o mayor a cero.')
+      return
+    }
+
+    try {
+      await settings.put({ id: AUTO_LOCK_SETTING_ID, value: parsed.data })
+      setAutoLockMinutes(String(parsed.data))
+      onAutoLockMinutesChange?.(parsed.data)
+      setSecurityMessage('Ajuste de seguridad guardado.')
+    } catch {
+      setSecurityMessage('No se pudo guardar el ajuste de seguridad. Inténtalo otra vez.')
+    }
+  }
+
   return (
     <div className="mx-auto max-w-md space-y-6">
       <section className="rounded-xl border border-stone-200 bg-white p-5">
@@ -97,6 +152,40 @@ export function BackupScreen({ backupService, onRestored }: BackupScreenProps) {
           Importar respaldo
         </button>
       </section>
+
+      {settings ? (
+        <section className="rounded-xl border border-stone-200 bg-white p-5">
+          <h2 className="text-lg font-semibold text-stone-900">Seguridad</h2>
+          <form className="mt-3 space-y-3" onSubmit={(event) => void handleSaveSecurity(event)}>
+            <div>
+              <label htmlFor="auto-lock-minutes" className="block text-sm font-medium text-stone-800">
+                Bloqueo automático (minutos)
+              </label>
+              <input
+                id="auto-lock-minutes"
+                type="number"
+                min="0"
+                step="1"
+                value={autoLockMinutes}
+                onChange={(event) => setAutoLockMinutes(event.target.value)}
+                className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 px-3 text-base"
+              />
+              <p className="mt-1 text-xs text-stone-500">Usa 0 para desactivar el bloqueo automático.</p>
+            </div>
+            {securityMessage ? (
+              <p role={securityMessage.includes('No se pudo') || securityMessage.startsWith('Escribe') ? 'alert' : 'status'}>
+                {securityMessage}
+              </p>
+            ) : null}
+            <button
+              type="submit"
+              className="min-h-11 rounded-lg bg-amber-600 px-4 font-medium text-white hover:bg-amber-700"
+            >
+              Guardar seguridad
+            </button>
+          </form>
+        </section>
+      ) : null}
 
       {status === 'success' ? (
         <p className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{message}</p>
