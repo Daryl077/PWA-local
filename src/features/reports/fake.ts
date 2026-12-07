@@ -61,6 +61,8 @@ function createPermissiveAuth(user: UserInfo): AuthService {
     can: (action: Action) => action === 'view_reports' ? user.role === 'owner' : true,
     createSeller: async () => ({ ok: false, error: notImplementedError() }),
     setSellerActive: async () => ({ ok: false, error: notImplementedError() }),
+    resetSellerPassword: async () => ({ ok: false, error: notImplementedError() }),
+    changeOwnPassword: async () => ({ ok: false, error: notImplementedError() }),
     listSellers: async () => [],
   }
 }

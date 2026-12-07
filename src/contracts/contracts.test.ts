@@ -119,6 +119,7 @@ describe('servicios y almacenamiento', () => {
       | 'manage_categories'
       | 'manage_products'
       | 'manage_purchases'
+      | 'change_own_password'
     >()
   })
 

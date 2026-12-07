@@ -4,7 +4,7 @@ import type { Action, AuthService } from '../../../contracts/services'
 import type { Storage } from '../../../contracts/storage'
 import { can } from './permissions'
 import { hashPassword, verifyPassword } from './password'
-import { sellerInputSchema } from './seller-input'
+import { passwordInputSchema, sellerInputSchema } from './seller-input'
 
 /**
  * Autenticación local (RF-SEG-01). La sesión vive en memoria: al recargar la
@@ -136,6 +136,50 @@ export class AuthServiceImpl implements AuthService {
     return { ok: true, value: toUserInfo(updated) }
   }
 
+  /** El Dueño asigna una contraseña nueva a una cuenta de Vendedor (RF-SEG-06). */
+  async resetSellerPassword(id: Id, newPassword: string): Promise<Result<void>> {
+    if (!this.can('manage_sellers')) return { ok: false, error: notAuthorizedError() }
+
+    const parsedPassword = passwordInputSchema.safeParse(newPassword)
+    if (!parsedPassword.success) {
+      return { ok: false, error: invalidPasswordChangeError(parsedPassword.error.issues[0]?.message) }
+    }
+
+    const record = await this.storage.repositories.users.get(id)
+    if (!record || record.role !== 'seller') {
+      return { ok: false, error: sellerNotFoundError() }
+    }
+
+    const passwordHash = await hashPassword(parsedPassword.data)
+    await this.storage.repositories.users.put({ ...record, passwordHash })
+    return { ok: true, value: undefined }
+  }
+
+  /** El usuario actual verifica su contraseña antes de cambiarla (RF-SEG-06). */
+  async changeOwnPassword(currentPassword: string, newPassword: string): Promise<Result<void>> {
+    const user = this.currentUser()
+    if (!user || !this.can('change_own_password')) {
+      return { ok: false, error: notAuthenticatedError() }
+    }
+
+    const parsedPassword = passwordInputSchema.safeParse(newPassword)
+    if (!parsedPassword.success) {
+      return { ok: false, error: invalidPasswordChangeError(parsedPassword.error.issues[0]?.message) }
+    }
+    if (currentPassword === parsedPassword.data) {
+      return { ok: false, error: invalidPasswordChangeError('La nueva contraseña debe ser distinta de la actual.') }
+    }
+
+    const record = await this.storage.repositories.users.get(user.id)
+    if (!record?.active || !(await verifyPassword(currentPassword, record.passwordHash))) {
+      return { ok: false, error: invalidCurrentPasswordError() }
+    }
+
+    const passwordHash = await hashPassword(parsedPassword.data)
+    await this.storage.repositories.users.put({ ...record, passwordHash })
+    return { ok: true, value: undefined }
+  }
+
   /** Solo el Dueño ve la lista de vendedores (RF-SEG-03). */
   async listSellers(): Promise<UserInfo[]> {
     if (this.currentUser()?.role !== 'owner') return []
@@ -224,6 +268,24 @@ function invalidPasswordError() {
     what: 'No se pudo desbloquear la pantalla.',
     why: 'La contraseña no es correcta.',
     how: 'Escríbela otra vez. Si no la recuerdas, cierra la sesión y entra de nuevo.',
+  }
+}
+
+function invalidCurrentPasswordError(): AppError {
+  return {
+    code: 'INVALID_CURRENT_PASSWORD',
+    what: 'No se pudo cambiar la contraseña.',
+    why: 'La contraseña actual no es correcta.',
+    how: 'Escríbela otra vez y vuelve a guardar.',
+  }
+}
+
+function invalidPasswordChangeError(detail = 'La contraseña no es válida.'): AppError {
+  return {
+    code: 'INVALID_PASSWORD_CHANGE',
+    what: 'No se pudo guardar la contraseña nueva.',
+    why: detail,
+    how: 'Usa entre 8 y 128 caracteres y vuelve a intentarlo.',
   }
 }
 

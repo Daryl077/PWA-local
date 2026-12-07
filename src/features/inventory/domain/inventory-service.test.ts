@@ -20,6 +20,8 @@ function createOwnerAuth(): AuthService {
     can: () => true,
     createSeller: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     setSellerActive: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    resetSellerPassword: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    changeOwnPassword: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     listSellers: async () => [],
   }
 }
@@ -35,6 +37,8 @@ function createSellerAuth(): AuthService {
     can: (action: Action) => action === 'sell' || action === 'view_stock' || action === 'open_own_cash',
     createSeller: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     setSellerActive: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    resetSellerPassword: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    changeOwnPassword: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     listSellers: async () => [],
   }
 }

@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import type { AppError } from '../../../contracts/common'
 import type { UserInfo } from '../../../contracts/entities'
 import type { AuthService } from '../../../contracts/services'
-import { sellerInputSchema } from '../domain/seller-input'
+import { passwordInputSchema, sellerInputSchema } from '../domain/seller-input'
 import { RoleGuard } from './guards'
 
 type Props = {
@@ -31,6 +31,9 @@ function SellersPanel({ auth }: Props) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [togglingId, setTogglingId] = useState<string | null>(null)
+  const [resettingSellerId, setResettingSellerId] = useState<string | null>(null)
+  const [resetPassword, setResetPassword] = useState('')
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -106,6 +109,36 @@ function SellersPanel({ auth }: Props) {
     }
   }
 
+  async function handleResetPassword(event: FormEvent<HTMLFormElement>, seller: UserInfo) {
+    event.preventDefault()
+    setErrorMessage(null)
+    setSuccessMessage(null)
+
+    const parsed = passwordInputSchema.safeParse(resetPassword)
+    if (!parsed.success) {
+      setErrorMessage(parsed.error.issues[0]?.message ?? 'La contraseña no es válida.')
+      return
+    }
+
+    setIsSaving(true)
+    try {
+      const result = await auth.resetSellerPassword(seller.id, parsed.data)
+      if (!result.ok) {
+        setErrorMessage(formatError(result.error))
+        return
+      }
+      setResetPassword('')
+      setResettingSellerId(null)
+      setSuccessMessage('Contraseña actualizada.')
+    } catch {
+      setErrorMessage(
+        'No se pudo restablecer la contraseña porque el dispositivo no respondió. Inténtalo otra vez.',
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   if (isLoading) {
     return <p role="status">Cargando vendedores…</p>
   }
@@ -170,26 +203,71 @@ function SellersPanel({ auth }: Props) {
       ) : (
         <ul className="mt-8 max-w-md divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white">
           {sellers.map((seller) => (
-            <li key={seller.id} className="flex items-center justify-between gap-3 px-4 py-3">
-              <div>
-                <p className="font-medium text-stone-900">{seller.name}</p>
-                <p className="text-sm text-stone-600">{seller.active ? 'Activo' : 'Inactivo'}</p>
+            <li key={seller.id} className="space-y-3 px-4 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-medium text-stone-900">{seller.name}</p>
+                  <p className="text-sm text-stone-600">{seller.active ? 'Activo' : 'Inactivo'}</p>
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={togglingId === seller.id}
+                    aria-label={
+                      seller.active ? `Desactivar ${seller.name}` : `Activar ${seller.name}`
+                    }
+                    className="min-h-11 shrink-0 rounded-lg border border-stone-300 px-4 text-sm font-medium text-stone-800 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:opacity-60"
+                    onClick={() => void handleToggleActive(seller)}
+                  >
+                    {seller.active ? 'Desactivar' : 'Activar'}
+                  </button>
+                  <button
+                    type="button"
+                    className="min-h-11 shrink-0 rounded-lg border border-stone-300 px-4 text-sm font-medium text-stone-800 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
+                    onClick={() => {
+                      setResettingSellerId(seller.id)
+                      setResetPassword('')
+                      setErrorMessage(null)
+                    }}
+                  >
+                    Restablecer contraseña de {seller.name}
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                disabled={togglingId === seller.id}
-                aria-label={
-                  seller.active ? `Desactivar ${seller.name}` : `Activar ${seller.name}`
-                }
-                className="min-h-11 shrink-0 rounded-lg border border-stone-300 px-4 text-sm font-medium text-stone-800 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:opacity-60"
-                onClick={() => void handleToggleActive(seller)}
-              >
-                {seller.active ? 'Desactivar' : 'Activar'}
-              </button>
+              {resettingSellerId === seller.id ? (
+                <form
+                  className="max-w-md space-y-2 rounded-lg bg-stone-50 p-3"
+                  onSubmit={(event) => void handleResetPassword(event, seller)}
+                  noValidate
+                >
+                  <label
+                    htmlFor={`seller-new-password-${seller.id}`}
+                    className="block text-sm font-medium text-stone-800"
+                  >
+                    Nueva contraseña para {seller.name}
+                  </label>
+                  <input
+                    id={`seller-new-password-${seller.id}`}
+                    className={fieldClasses}
+                    type="password"
+                    autoComplete="new-password"
+                    value={resetPassword}
+                    onChange={(event) => setResetPassword(event.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSaving}
+                    className="min-h-11 rounded-lg bg-amber-600 px-4 font-medium text-white hover:bg-amber-700 disabled:opacity-60"
+                  >
+                    Guardar contraseña de {seller.name}
+                  </button>
+                </form>
+              ) : null}
             </li>
           ))}
         </ul>
       )}
+      {successMessage ? <p role="status" className="mt-4 text-sm text-green-800">{successMessage}</p> : null}
     </main>
   )
 }

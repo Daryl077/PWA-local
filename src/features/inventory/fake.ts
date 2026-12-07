@@ -14,6 +14,8 @@ function createPermissiveAuth(): AuthService {
     can: () => true,
     createSeller: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     setSellerActive: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    resetSellerPassword: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    changeOwnPassword: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     listSellers: async () => [],
   }
 }

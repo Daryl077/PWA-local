@@ -20,6 +20,7 @@ const rolesByAction: Record<Action, readonly Role[]> = {
   manage_categories: ['owner'],
   manage_products: ['owner'],
   manage_purchases: ['owner'],
+  change_own_password: ['owner', 'seller'],
 }
 
 /** Indica si el rol puede hacer la acción (RF-SEG-02 y RF-SEG-04). */

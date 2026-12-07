@@ -13,6 +13,8 @@ function createAuth(actions: Action[]): AuthService {
     logout: () => {}, lock: () => {}, can: (action) => actions.includes(action),
     createSeller: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     setSellerActive: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    resetSellerPassword: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    changeOwnPassword: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     listSellers: async () => [],
   }
 }

@@ -2,7 +2,7 @@
 // jsdom no trae crypto.subtle; se usa el Web Crypto de Node para PBKDF2.
 import 'fake-indexeddb/auto'
 import { webcrypto } from 'node:crypto'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppRoot } from './app-root'
@@ -94,6 +94,40 @@ describe('flujo de autenticación y navegación de la app', () => {
     expect(screen.getByText(/Beto · Vendedor/)).toBeInTheDocument()
     expect(screen.queryAllByRole('link', { name: 'Respaldo' })).toHaveLength(0)
     expect(screen.getAllByRole('link', { name: 'Vender' }).length).toBeGreaterThan(0)
+  }, 30_000)
+
+  it('cambia la contraseña propia desde Mi cuenta y la anterior deja de servir (RF-SEG-06)', async () => {
+    await seedUser('Ana', 'owner', 'clave-segura')
+    renderApp()
+
+    await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })
+    submitLogin('Ana', 'clave-segura')
+    await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mi cuenta' }))
+    fireEvent.change(screen.getByLabelText('Contraseña actual'), {
+      target: { value: 'clave-segura' },
+    })
+    fireEvent.change(screen.getByLabelText('Nueva contraseña'), {
+      target: { value: 'clave-nueva' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+    expect(
+      await within(screen.getByRole('dialog')).findByRole(
+        'status',
+        {},
+        { timeout: 10_000 },
+      ),
+    ).toHaveTextContent('Contraseña actualizada.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+    await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })
+
+    submitLogin('Ana', 'clave-segura')
+    expect(await screen.findByRole('alert')).toHaveTextContent('El nombre o la contraseña')
+    submitLogin('Ana', 'clave-nueva')
+    expect(await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })).toBeInTheDocument()
   }, 30_000)
 
   it('recupera el acceso si el Dueño se quedó sin contraseña válida (P1-05)', async () => {

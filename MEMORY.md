@@ -1,7 +1,7 @@
 # MEMORY.md
 
 ## Estado actual
-- **Plan de corrección:** F1 completada; P2-01 y P2-02 hechos, F2 en progreso (12 tareas de 31). Siguiente: P2-03 (restablecer/cambiar contraseñas).
+- **Plan de corrección:** F1 completada; P2-01, P2-02 y P2-03 hechos, F2 en progreso (13 tareas de 31). Siguiente: P2-04 (bloqueo por inactividad, opcional `[B]`).
 - **Base:** lint, typecheck, suite completa y build pasan. Node >=22.12.0; React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5.
 - **Storage:** Dexie v2 (`version(1)` intacta; v2 agrega `suppliers`, `purchases`, `supplierPayments`).
 - **Módulos:** auth de referencia; compras/proveedores/crédito listas y atómicas; ventas validan permiso, identidad, producto activo, líneas fusionadas y límite 10.000; inventario redacta costos según `view_costs`. T-017 sigue pendiente.
@@ -12,6 +12,7 @@
 - Contratos en `src/contracts/` y `docs/CONTRATOS.md`; Dexie solo en `src/storage/`.
 - Compras ingresan lotes y movimientos dentro de la transacción de compra mediante `receiveLotIntoTx`; no abren transacciones anidadas.
 - `listProducts`, `listLots` y `listExpiringLots` obtienen la visibilidad del costo desde `AuthService.can('view_costs')`; las vistas usan `null` para ocultarlo.
+- RF-SEG-06: `AuthService` restringe restablecimiento de contraseña al Dueño, permite cambio propio con verificación y hash PBKDF2; la acción `change_own_password` aplica a ambos roles.
 - Ventas a crédito de clientes (RF-RPT-03) siguen en fase 6; P6-08 a P6-10 se ejecutan según la matriz de trazabilidad.
 - Cobros admitidos: efectivo y QR con confirmación manual; no hay integración bancaria.
 

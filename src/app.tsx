@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react'
 
 import type { IsoDate } from './contracts/common'
 import type { UserInfo } from './contracts/entities'
 import type { Action, AuthService } from './contracts/services'
 import { BackupReminder } from './features/backup'
+import { changePasswordInputSchema } from './features/auth'
 import { MoreMenu } from './app/MoreMenu'
 import { RouteIcon } from './app/RouteIcon'
 import { defaultRoutes } from './app/routes'
@@ -78,6 +79,7 @@ export default function App({
   )
   const liveToday = useToday()
   const appToday = resolveAppToday(today, liveToday)
+  const [isAccountOpen, setIsAccountOpen] = useState(false)
 
   // Guardia de hash forzado: una ruta no visible nunca se monta. Si el hash
   // no pertenece al usuario actual, se reemplaza por la primera ruta visible
@@ -138,22 +140,21 @@ export default function App({
       </aside>
 
       <div className="flex min-h-dvh flex-1 flex-col">
-        <header className="flex min-h-14 items-center justify-between gap-2 border-b border-stone-200 bg-white px-4">
-          <div>
-            <p className="text-lg font-semibold">Licorería</p>
-            <p className="text-xs text-stone-600">
-              {user.name} · {roleLabels[user.role]}
-            </p>
-          </div>
-          <div className="flex items-center gap-1">
-            <button type="button" onClick={onLock} className={actionButtonClasses}>
-              Bloquear
-            </button>
-            <button type="button" onClick={() => onLogout()} className={actionButtonClasses}>
-              Cerrar sesión
-            </button>
-          </div>
-        </header>
+        <AppHeader
+          user={user}
+          auth={auth}
+          can={can}
+          onOpenAccount={() => setIsAccountOpen(true)}
+          onLock={onLock}
+          onLogout={onLogout}
+        />
+
+        <AccountPasswordPanel
+          open={isAccountOpen}
+          auth={auth}
+          user={user}
+          onClose={() => setIsAccountOpen(false)}
+        />
 
         <main className="flex-1 px-4 pt-6 pb-24 md:px-8 md:pt-8 md:pb-8">
           {services && can('make_backup') ? (
@@ -213,6 +214,163 @@ export default function App({
           </ul>
         </nav>
       </div>
+    </div>
+  )
+}
+
+function AppHeader({
+  user,
+  auth,
+  can,
+  onOpenAccount,
+  onLock,
+  onLogout,
+}: {
+  user: UserInfo
+  auth?: AuthService
+  can: (action: Action) => boolean
+  onOpenAccount: () => void
+  onLock: () => void
+  onLogout: (message?: string) => void
+}) {
+  return (
+    <header className="flex min-h-14 items-center justify-between gap-2 border-b border-stone-200 bg-white px-4">
+      <div>
+        <p className="text-lg font-semibold">Licorería</p>
+        <p className="text-xs text-stone-600">
+          {user.name} · {roleLabels[user.role]}
+        </p>
+      </div>
+      <div className="flex items-center gap-1">
+        {auth && can('change_own_password') ? (
+          <button type="button" onClick={onOpenAccount} className={actionButtonClasses}>
+            Mi cuenta
+          </button>
+        ) : null}
+        <button type="button" onClick={onLock} className={actionButtonClasses}>
+          Bloquear
+        </button>
+        <button type="button" onClick={() => onLogout()} className={actionButtonClasses}>
+          Cerrar sesión
+        </button>
+      </div>
+    </header>
+  )
+}
+
+function AccountPasswordPanel({
+  open,
+  auth,
+  user,
+  onClose,
+}: {
+  open: boolean
+  auth?: AuthService
+  user: UserInfo
+  onClose: () => void
+}) {
+  if (!open || !auth) return null
+  return <AccountPasswordDialog auth={auth} user={user} onClose={onClose} />
+}
+
+function AccountPasswordDialog({
+  auth,
+  user,
+  onClose,
+}: {
+  auth: AuthService
+  user: UserInfo
+  onClose: () => void
+}) {
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [message, setMessage] = useState<string | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setMessage(null)
+    const parsed = changePasswordInputSchema.safeParse({ currentPassword, newPassword })
+    if (!parsed.success) {
+      setMessage(parsed.error.issues[0]?.message ?? 'Revisa los datos de la contraseña.')
+      return
+    }
+
+    setIsSaving(true)
+    try {
+      const result = await auth.changeOwnPassword(
+        parsed.data.currentPassword,
+        parsed.data.newPassword,
+      )
+      if (!result.ok) {
+        setMessage(`${result.error.why} ${result.error.how}`)
+        return
+      }
+      setCurrentPassword('')
+      setNewPassword('')
+      setMessage('Contraseña actualizada.')
+    } catch {
+      setMessage('No se pudo cambiar la contraseña porque el dispositivo no respondió. Inténtalo otra vez.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-stone-950/40 p-4">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="account-dialog-title"
+        className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl"
+      >
+        <h2 id="account-dialog-title" className="text-xl font-semibold">Mi cuenta</h2>
+        <p className="mt-1 text-sm text-stone-600">Cambia la contraseña de {user.name}.</p>
+        <form className="mt-4 space-y-4" onSubmit={(event) => void handleSubmit(event)} noValidate>
+          <div>
+            <label htmlFor="account-current-password" className="block text-sm font-medium">
+              Contraseña actual
+            </label>
+            <input
+              id="account-current-password"
+              className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 px-3 text-base"
+              type="password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="account-new-password" className="block text-sm font-medium">
+              Nueva contraseña
+            </label>
+            <input
+              id="account-new-password"
+              className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 px-3 text-base"
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+            />
+            <p className="mt-1 text-xs text-stone-500">Entre 8 y 128 caracteres.</p>
+          </div>
+          {message ? (
+            <p role={message === 'Contraseña actualizada.' ? 'status' : 'alert'} className="text-sm text-stone-700">
+              {message}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose} className={actionButtonClasses}>Cerrar</button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="min-h-11 rounded-lg bg-amber-600 px-4 font-medium text-white hover:bg-amber-700 disabled:opacity-60"
+            >
+              {isSaving ? 'Guardando…' : 'Guardar contraseña'}
+            </button>
+          </div>
+        </form>
+      </section>
     </div>
   )
 }

@@ -82,6 +82,8 @@ function createAuth(user: UserInfo): AuthService {
     can: (action: Action) => roleCan(user.role, action),
     createSeller: async () => success,
     setSellerActive: async () => success,
+    resetSellerPassword: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
+    changeOwnPassword: async () => ({ ok: false, error: { code: '', what: '', why: '', how: '' } }),
     listSellers: async () => [],
   }
 }

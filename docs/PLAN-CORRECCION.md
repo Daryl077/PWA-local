@@ -265,7 +265,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Leer: `src/contracts/services.ts`, `inventory-service.ts`, `inventory-catalog-service.ts`, `ProductList.tsx`, `LotList.tsx`, `ExpirationAlerts.tsx`.
   - Listo cuando: prueba con Vendedor: ninguna respuesta de `listProducts`, `listLots` ni `listExpiringLots` contiene un costo numérico; el Dueño sí los ve; la UI sigue funcionando para ambos.
 
-- [ ] [A] **P2-03 Restablecer y cambiar contraseñas** · M · Dep: P1-08 · Req: RF-SEG-06 (nuevo)
+- [x] [A] **P2-03 Restablecer y cambiar contraseñas** · M · Dep: P1-08 · Req: RF-SEG-06 (nuevo)
   - Contrato C-4: `AuthService.resetSellerPassword(id, newPassword)` (solo Dueño), `changeOwnPassword(current, next)`; nuevo `Action` `change_own_password` (Dueño y Vendedor).
   - Hacer: botón "Restablecer contraseña" en `SellersScreen`; botón "Mi cuenta" en el encabezado con formulario para cambiar la propia contraseña (Zod, mínimo 8, distinta de la actual). Un Vendedor restaurado con hash vacío vuelve a ser utilizable tras el reinicio.
   - Listo cuando: pruebas: solo el Dueño restablece; la contraseña anterior deja de servir; un Vendedor no puede restablecer a otro; cuenta con hash vacío puede entrar tras restablecer.

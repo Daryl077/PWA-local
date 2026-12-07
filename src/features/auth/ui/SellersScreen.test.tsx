@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { AppError, Result } from '../../../contracts/common'
 import type { UserInfo } from '../../../contracts/entities'
 import type { Action, AuthService } from '../../../contracts/services'
-import { sellerInputSchema } from '../domain/seller-input'
+import { passwordInputSchema, sellerInputSchema } from '../domain/seller-input'
 import { SellersScreen } from './SellersScreen'
 
 const owner: UserInfo = { id: 'owner-1', name: 'Ana', role: 'owner', active: true }
@@ -55,7 +55,8 @@ function createFakeAuth({ role, sellers = [] }: FakeAuthOptions): AuthService {
     },
     logout: () => {},
     lock: () => {},
-    can: (action: Action) => role === 'owner' && action === 'manage_sellers',
+    can: (action: Action) =>
+      action === 'change_own_password' || (role === 'owner' && action === 'manage_sellers'),
     createSeller: async (name, password) => {
       if (role !== 'owner') return { ok: false, error: notAuthorized }
 
@@ -100,6 +101,15 @@ function createFakeAuth({ role, sellers = [] }: FakeAuthOptions): AuthService {
       sellerList = sellerList.map((seller, i) => (i === index ? updated : seller))
       return { ok: true, value: updated }
     },
+    resetSellerPassword: async (id, newPassword) => {
+      if (role !== 'owner') return { ok: false, error: notAuthorized }
+      const parsed = passwordInputSchema.safeParse(newPassword)
+      const seller = sellerList.find((item) => item.id === id)
+      if (!seller || !parsed.success) return { ok: false, error: notAuthorized }
+      passwords.set(seller.name.toLowerCase(), parsed.data)
+      return { ok: true, value: undefined }
+    },
+    changeOwnPassword: async () => ({ ok: true, value: undefined }),
     listSellers: async () => (role === 'owner' ? sellerList.map((seller) => ({ ...seller })) : []),
   }
 }
@@ -183,6 +193,21 @@ describe('SellersScreen', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Desactivar Beto' })).toBeInTheDocument()
     })
+  })
+
+  it('el Dueño restablece la contraseña del Vendedor y rechaza la anterior (RF-SEG-06)', async () => {
+    render(<SellersScreen auth={ownerAuth} />)
+
+    await screen.findByText('Carla')
+    fireEvent.click(screen.getByRole('button', { name: 'Restablecer contraseña de Carla' }))
+    fireEvent.change(screen.getByLabelText('Nueva contraseña para Carla'), {
+      target: { value: 'clave-nueva' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña de Carla' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Contraseña actualizada.')
+    expect((await ownerAuth.login('Carla', 'clave-vendedor')).ok).toBe(false)
+    expect((await ownerAuth.login('Carla', 'clave-nueva')).ok).toBe(true)
   })
 
   it('bloquea la pantalla al Vendedor (RF-SEG-02)', async () => {

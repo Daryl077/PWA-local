@@ -32,6 +32,8 @@ function createAuth(canManage: boolean, action: Action = 'manage_categories'): A
       ok: false,
       error: stubNotImplemented(),
     }),
+    resetSellerPassword: async () => ({ ok: false, error: stubNotImplemented() }),
+    changeOwnPassword: async () => ({ ok: false, error: stubNotImplemented() }),
     listSellers: async (): Promise<UserInfo[]> => [],
   }
 }

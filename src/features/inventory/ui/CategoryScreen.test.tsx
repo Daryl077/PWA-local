@@ -25,6 +25,8 @@ function createAuth(canManageCategories: boolean): AuthService {
     can: (action: Action) => canManageCategories && action === 'manage_categories',
     createSeller: async () => ({ ok: false, error: unavailableError }),
     setSellerActive: async () => ({ ok: false, error: unavailableError }),
+    resetSellerPassword: async () => ({ ok: false, error: unavailableError }),
+    changeOwnPassword: async () => ({ ok: false, error: unavailableError }),
     listSellers: async () => [],
   }
 }
