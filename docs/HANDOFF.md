@@ -2,7 +2,7 @@
 
 - Actualizado: 2026-12-07 (America/La_Paz)
 - Rama: `plan/correccion-total` · Tarea en curso: P6-08 (clientes y crédito)
-- Remoto sincronizado hasta `87ecce9` en `origin/plan/correccion-total`.
+- Remoto sincronizado hasta `9a1dd15` en `origin/plan/correccion-total`.
 
 ## Estado
 - Fase F2 completa · 18 de 31 tareas `[A]`/`[B]` hechas.
@@ -60,6 +60,8 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- Relevo 2026-12-07: P6-01 revalidada; `git show --format= --check dfa80ee` verde y su diff de `docs/REGLAS.md`/`docs/REQUISITOS-AÑADIDOS.md` solo agrega contenido.
+- Se guardaron en stash `P6-08: pruebas rojas de CustomersService antes de implementar el contrato opcional` los cambios sin commit recibidos (`src/contracts/contracts.test.ts` y `src/features/sales/domain/customers-service.test.ts`): las pruebas estaban en rojo por la implementación pendiente, como exige TDD. Recuperar el stash al continuar P6-08.
 - P6-08 ventas/caja ✅ 2026-12-07: ventas 23/23, caja y pantalla 29/29, lint, typecheck y `git diff --check` verdes. Commits `089033d` y `87ecce9`.
 - P6-08 contrato C-9 ✅ 2026-12-07: prueba de tipos escrita primero; commit `a787616` publicado.
 - P6-08 storage ✅ 2026-12-07: migración v2→v3 y snapshot, prueba roja primero; `src/storage/storage.test.ts` 16/16 y `git diff --check`; commit `3180842` publicado.
