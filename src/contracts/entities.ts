@@ -59,6 +59,7 @@ export type StockMovement =
 export type Payment =
   | { type: 'cash'; receivedCents: Cents; changeCents: Cents }
   | { type: 'qr'; receiptConfirmed: true }
+  | { type: 'credit'; customerId: Id; dueDate: IsoDate }
 
 export type SaleLine = {
   productId: Id
@@ -76,6 +77,26 @@ export type Sale = {
   totalCents: Cents
   payment: Payment
   createdAt: IsoDateTime
+}
+
+export type Customer = {
+  id: Id
+  name: string
+  phone: string
+  creditLimitCents: Cents
+  creditDays: number
+  active: boolean
+}
+
+/** Abono inmutable de una cuenta por cobrar. */
+export type CustomerPayment = {
+  id: Id
+  customerId: Id
+  saleId?: Id
+  amountCents: Cents
+  method: 'cash' | 'qr'
+  paidAt: IsoDateTime
+  userId: Id
 }
 
 /** Si differenceCents no es 0, explanation dice por qué falta o sobra dinero. */

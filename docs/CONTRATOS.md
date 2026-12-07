@@ -45,11 +45,23 @@ type StockMovement =
 
 type Payment =
   | { type: 'cash'; receivedCents: Cents; changeCents: Cents }
-  | { type: 'qr'; receiptConfirmed: true };
+  | { type: 'qr'; receiptConfirmed: true }
+  | { type: 'credit'; customerId: Id; dueDate: IsoDate };
 type SaleLine = { productId: Id; lotId: Id; quantity: number; unitPriceCents: Cents; unitCostCents: Cents };
 type Sale = {
   id: Id; cashSessionId: Id; sellerId: Id;
   lines: SaleLine[]; totalCents: Cents; payment: Payment; createdAt: IsoDateTime;
+};
+
+type Customer = {
+  id: Id; name: string; phone: string; creditLimitCents: Cents;
+  creditDays: number; active: boolean;
+};
+
+// Abonos append-only a cuentas por cobrar.
+type CustomerPayment = {
+  id: Id; customerId: Id; saleId?: Id; amountCents: Cents;
+  method: 'cash' | 'qr'; paidAt: IsoDateTime; userId: Id;
 };
 
 // Si differenceCents !== 0, explanation es obligatoria
@@ -152,6 +164,8 @@ type CashSessionSummary = {
   totalSalesCents: Cents;
   expensesCents: Cents;
   expectedCashCents: Cents;
+  creditSalesCents: Cents;
+  customerPaymentsCashCents: Cents;
 };
 
 interface CashService {
@@ -163,7 +177,10 @@ interface CashService {
   closeSession(input: { cashSessionId: Id; countedCents: Cents; explanation?: string }): Promise<Result<CashSession>>;
 }
 
-type NewPayment = { type: 'cash'; receivedCents: Cents } | { type: 'qr'; receiptConfirmed: true };
+type NewPayment =
+  | { type: 'cash'; receivedCents: Cents }
+  | { type: 'qr'; receiptConfirmed: true }
+  | { type: 'credit'; customerId: Id; dueDate: IsoDate };
 type NewSale = {
   id: Id; // Clave de idempotencia. Si ya existe, registerSale no la duplica y devuelve la existente.
   sellerId: Id;
@@ -175,6 +192,23 @@ interface SalesService {
   // SalesService asigna lotes con InventoryService.allocateForSale, crea los StockMovement ('sale') y guarda la venta en una sola transacción.
   registerSale(sale: NewSale, today: IsoDate): Promise<Result<Sale>>;
   listSales(filter?: { cashSessionId?: Id; from?: IsoDateTime; to?: IsoDateTime }): Promise<Sale[]>;
+}
+
+type CustomerOption = { id: Id; name: string; availableCreditCents: Cents };
+
+interface CustomersService {
+  // Solo el Dueño (manage_purchases) recibe las fichas completas.
+  listCustomers(): Promise<Customer[]>;
+  // Dueño y Vendedor (view_stock) consultan solo nombre y crédito disponible.
+  listCustomerOptions(): Promise<CustomerOption[]>;
+  // Las operaciones de alta y edición validan manage_purchases.
+  createCustomer(input: {
+    name: string; phone: string; creditLimitCents: Cents; creditDays: number; active?: boolean;
+  }): Promise<Result<Customer>>;
+  updateCustomer(input: {
+    id: Id; name?: string; phone?: string; creditLimitCents?: Cents;
+    creditDays?: number; active?: boolean;
+  }): Promise<Result<Customer>>;
 }
 
 interface BackupService {
@@ -261,6 +295,8 @@ type Repositories = {
   suppliers: Repository<Supplier>;
   purchases: Repository<Purchase>;
   supplierPayments: AppendOnlyRepository<SupplierPayment>;
+  customers: Repository<Customer>;
+  customerPayments: AppendOnlyRepository<CustomerPayment>;
 };
 
 type StorageSnapshot = {
@@ -276,6 +312,8 @@ type StorageSnapshot = {
   suppliers: Supplier[];
   purchases: Purchase[];
   supplierPayments: SupplierPayment[];
+  customers: Customer[];
+  customerPayments: CustomerPayment[];
 };
 
 interface Storage {

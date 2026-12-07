@@ -3,6 +3,7 @@ import type { Cents, Id, IsoDate, IsoDateTime, Result } from './common'
 import type {
   CashExpense,
   CashSession,
+  Customer,
   Category,
   Lot,
   Product,
@@ -144,6 +145,8 @@ export type CashSessionSummary = {
   totalSalesCents: Cents
   expensesCents: Cents
   expectedCashCents: Cents
+  creditSalesCents: Cents
+  customerPaymentsCashCents: Cents
 }
 
 export interface CashService {
@@ -164,7 +167,9 @@ export interface CashService {
 }
 
 export type NewPayment =
-  { type: 'cash'; receivedCents: Cents } | { type: 'qr'; receiptConfirmed: true }
+  | { type: 'cash'; receivedCents: Cents }
+  | { type: 'qr'; receiptConfirmed: true }
+  | { type: 'credit'; customerId: Id; dueDate: IsoDate }
 
 export type NewSale = {
   /** Clave de idempotencia. Si la venta ya existe, registerSale no la duplica. */
@@ -185,6 +190,31 @@ export interface SalesService {
     from?: IsoDateTime
     to?: IsoDateTime
   }): Promise<Sale[]>
+}
+
+/** Vista reducida para POS: no expone teléfono ni límite total del cliente. */
+export type CustomerOption = { id: Id; name: string; availableCreditCents: Cents }
+
+export interface CustomersService {
+  /** Solo el Dueño (`manage_purchases`) recibe las fichas completas. */
+  listCustomers(): Promise<Customer[]>
+  /** Dueño y Vendedor (`view_stock`) consultan solo nombre y crédito disponible. */
+  listCustomerOptions(): Promise<CustomerOption[]>
+  createCustomer(input: {
+    name: string
+    phone: string
+    creditLimitCents: Cents
+    creditDays: number
+    active?: boolean
+  }): Promise<Result<Customer>>
+  updateCustomer(input: {
+    id: Id
+    name?: string
+    phone?: string
+    creditLimitCents?: Cents
+    creditDays?: number
+    active?: boolean
+  }): Promise<Result<Customer>>
 }
 
 export interface BackupService {

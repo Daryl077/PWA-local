@@ -3,6 +3,8 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { AppError, Result } from './common'
 import type {
   CashSession,
+  Customer,
+  CustomerPayment,
   Payment,
   Role,
   Sale,
@@ -15,13 +17,16 @@ import type {
   AuthService,
   BackupService,
   CashService,
+  CashSessionSummary,
+  CustomerOption,
+  CustomersService,
   ExpiringLot,
   InventoryService,
   PurchasesService,
   ReportsService,
   SalesService,
 } from './services'
-import type { AppendOnlyRepository, Repository, Storage } from './storage'
+import type { AppendOnlyRepository, Repository, Storage, StorageSnapshot } from './storage'
 
 const error: AppError = {
   code: 'STOCK_INSUFFICIENT',
@@ -99,6 +104,33 @@ describe('entidades del dominio', () => {
     const unconfirmed: Payment = { type: 'qr', receiptConfirmed: false }
     expect(unconfirmed.type).toBe('qr')
   })
+
+  it('el crédito conserva cliente y vencimiento, y sus abonos son registros completos', () => {
+    const customer: Customer = {
+      id: 'customer-1',
+      name: 'Cliente de prueba',
+      phone: '70000000',
+      creditLimitCents: 50000,
+      creditDays: 15,
+      active: true,
+    }
+    const payment: Payment = { type: 'credit', customerId: customer.id, dueDate: '2026-12-22' }
+    const customerPayment: CustomerPayment = {
+      id: 'customer-payment-1',
+      customerId: customer.id,
+      saleId: 'sale-1',
+      amountCents: 1000,
+      method: 'cash',
+      paidAt: '2026-12-07T10:00:00.000Z',
+      userId: 'seller-1',
+    }
+
+    expect([payment.type, customerPayment.amountCents]).toEqual(['credit', 1000])
+
+    // @ts-expect-error La venta a crédito siempre identifica cliente y vencimiento.
+    const incompleteCredit: Payment = { type: 'credit', customerId: customer.id }
+    expect(incompleteCredit.type).toBe('credit')
+  })
 })
 
 describe('servicios y almacenamiento', () => {
@@ -144,5 +176,38 @@ describe('servicios y almacenamiento', () => {
     expectTypeOf<Storage['repositories']['stockMovements']>().toEqualTypeOf<
       AppendOnlyRepository<StockMovement>
     >()
+    expectTypeOf<Storage['repositories']['customers']>().toEqualTypeOf<Repository<Customer>>()
+    expectTypeOf<Storage['repositories']['customerPayments']>().toEqualTypeOf<
+      AppendOnlyRepository<CustomerPayment>
+    >()
+    expectTypeOf<keyof StorageSnapshot>().toEqualTypeOf<
+      | 'users'
+      | 'categories'
+      | 'products'
+      | 'lots'
+      | 'stockMovements'
+      | 'sales'
+      | 'cashSessions'
+      | 'cashExpenses'
+      | 'settings'
+      | 'suppliers'
+      | 'purchases'
+      | 'supplierPayments'
+      | 'customers'
+      | 'customerPayments'
+    >()
+  })
+
+  it('CustomersService limita el resumen de consulta y Caja separa crédito de efectivo', () => {
+    expectTypeOf<CustomerOption>().toEqualTypeOf<{
+      id: string
+      name: string
+      availableCreditCents: number
+    }>()
+    expectTypeOf<Awaited<ReturnType<CustomersService['listCustomerOptions']>>>().toEqualTypeOf<
+      CustomerOption[]
+    >()
+    expectTypeOf<CashSessionSummary['creditSalesCents']>().toEqualTypeOf<number>()
+    expectTypeOf<CashSessionSummary['customerPaymentsCashCents']>().toEqualTypeOf<number>()
   })
 })

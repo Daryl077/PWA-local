@@ -4,6 +4,8 @@ import type {
   CashExpense,
   CashSession,
   Category,
+  Customer,
+  CustomerPayment,
   Lot,
   Product,
   Purchase,
@@ -44,6 +46,8 @@ export type Repositories = {
   suppliers: Repository<Supplier>
   purchases: Repository<Purchase>
   supplierPayments: AppendOnlyRepository<SupplierPayment>
+  customers: Repository<Customer>
+  customerPayments: AppendOnlyRepository<CustomerPayment>
 }
 
 /** Contenido completo de todas las tablas, para exportar y restaurar el respaldo. */
@@ -60,6 +64,8 @@ export type StorageSnapshot = {
   suppliers: Supplier[]
   purchases: Purchase[]
   supplierPayments: SupplierPayment[]
+  customers: Customer[]
+  customerPayments: CustomerPayment[]
 }
 
 export interface Storage {
