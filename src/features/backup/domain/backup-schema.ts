@@ -75,7 +75,7 @@ const stockMovementSchema = z.discriminatedUnion('type', [
   }),
 ])
 
-const paymentSchema = z.discriminatedUnion('type', [
+const legacyPaymentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('cash'),
     receivedCents: z.number(),
@@ -84,6 +84,16 @@ const paymentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('qr'),
     receiptConfirmed: z.literal(true),
+  }),
+])
+
+const paymentSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('cash'), receivedCents: z.number(), changeCents: z.number() }),
+  z.object({ type: z.literal('qr'), receiptConfirmed: z.literal(true) }),
+  z.object({
+    type: z.literal('credit'),
+    customerId: z.string(),
+    dueDate: z.string(),
   }),
 ])
 
@@ -104,6 +114,8 @@ const saleSchema = z.object({
   payment: paymentSchema,
   createdAt: z.string().datetime(),
 })
+
+const legacySaleSchema = saleSchema.extend({ payment: legacyPaymentSchema })
 
 const cashClosingSchema = z.object({
   countedCents: z.number(),
@@ -174,15 +186,32 @@ const supplierPaymentSchema = z.object({
   paidAt: z.string().datetime(),
 })
 
-export const backupSchema = z.object({
+const customerSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  phone: z.string(),
+  creditLimitCents: z.number(),
+  creditDays: z.number(),
+  active: z.boolean(),
+})
+
+const customerPaymentSchema = z.object({
+  id: z.string(),
+  customerId: z.string(),
+  saleId: z.string().optional(),
+  amountCents: z.number(),
+  method: z.enum(['cash', 'qr'] as const),
+  paidAt: z.string().datetime(),
+  userId: z.string(),
+})
+
+const backupBaseSchema = z.object({
   exportedAt: z.string().datetime(),
-  version: z.number(),
   users: z.array(userSchema),
   categories: z.array(categorySchema),
   products: z.array(productSchema),
   lots: z.array(lotSchema),
   stockMovements: z.array(stockMovementSchema),
-  sales: z.array(saleSchema),
   cashSessions: z.array(cashSessionSchema),
   cashExpenses: z.array(cashExpenseSchema),
   settings: z.array(settingSchema),
@@ -191,4 +220,25 @@ export const backupSchema = z.object({
   supplierPayments: z.array(supplierPaymentSchema),
 })
 
+const backupV1Schema = backupBaseSchema.extend({
+  version: z.literal(1),
+  sales: z.array(legacySaleSchema),
+})
+
+const backupV2Schema = backupBaseSchema.extend({
+  version: z.literal(2),
+  sales: z.array(saleSchema),
+  customers: z.array(customerSchema),
+  customerPayments: z.array(customerPaymentSchema),
+})
+
+export const backupSchema = z.discriminatedUnion('version', [backupV1Schema, backupV2Schema])
+
 export type BackupData = z.infer<typeof backupSchema>
+export type CurrentBackupData = z.infer<typeof backupV2Schema>
+
+export function migrateBackupData(backup: BackupData): CurrentBackupData {
+  if (backup.version === 2) return backup
+
+  return { ...backup, version: 2, customers: [], customerPayments: [] }
+}

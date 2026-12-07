@@ -79,6 +79,8 @@ async function clearAllTables(storage: StorageImpl): Promise<void> {
   await storage.db.suppliers.clear()
   await storage.db.purchases.clear()
   await storage.db.supplierPayments.clear()
+  await storage.db.customers.clear()
+  await storage.db.customerPayments.clear()
 }
 
 async function toBackupFile(blob: Blob): Promise<File> {
@@ -98,13 +100,76 @@ describe('BackupService: exportar', () => {
     expect(parsed.categories[0].name).toBe('Bebidas')
     expect(parsed.products[0].name).toBe('Cerveza')
     expect(parsed.lots[0].id).toBe('lot-1')
-    expect(parsed.version).toBe(1)
+    expect(parsed.version).toBe(2)
     expect(parsed.exportedAt).toMatch(/\d{4}-\d{2}-\d{2}T/)
   })
 
   it('devuelve un Blob con tipo application/json', async () => {
     const blob = await backup.exportBackup()
     expect(blob.type).toBe('application/json')
+  })
+
+  it('exporta venta a crédito, clientes y abonos en el formato v2', async () => {
+    const customer = {
+      id: 'customer-1',
+      name: 'Cliente de prueba',
+      phone: '70000000',
+      creditLimitCents: 50000,
+      creditDays: 15,
+      active: true,
+    }
+    const sale = {
+      id: 'sale-credit-1',
+      cashSessionId: 'cash-1',
+      sellerId: 'owner-1',
+      lines: [],
+      totalCents: 2500,
+      payment: { type: 'credit' as const, customerId: customer.id, dueDate: '2026-12-22' },
+      createdAt: '2026-12-07T10:00:00.000Z',
+    }
+    const payment = {
+      id: 'customer-payment-1',
+      customerId: customer.id,
+      saleId: sale.id,
+      amountCents: 1000,
+      method: 'cash' as const,
+      paidAt: '2026-12-07T11:00:00.000Z',
+      userId: 'owner-1',
+    }
+    await storage.repositories.customers.put(customer)
+    await storage.repositories.sales.add(sale)
+    await storage.repositories.customerPayments.add(payment)
+
+    const blob = await backup.exportBackup()
+    const parsed = JSON.parse(await blob.text())
+
+    expect(parsed.version).toBe(2)
+    expect(parsed.customers).toEqual([customer])
+    expect(parsed.customerPayments).toEqual([payment])
+    expect(parsed.sales[0].payment).toEqual(sale.payment)
+
+    await clearAllTables(storage)
+    const imported = await backup.importBackup(await toBackupFile(blob))
+
+    expect(imported.ok).toBe(true)
+    await expect(storage.repositories.customers.list()).resolves.toEqual([customer])
+    await expect(storage.repositories.customerPayments.list()).resolves.toEqual([payment])
+    await expect(storage.repositories.sales.list()).resolves.toEqual([sale])
+  })
+
+  it('importa respaldo v1 sin tablas de clientes y las migra vacías', async () => {
+    const exported = JSON.parse(await (await backup.exportBackup()).text())
+    exported.version = 1
+    delete exported.customers
+    delete exported.customerPayments
+
+    const result = await backup.importBackup(
+      new File([JSON.stringify(exported)], 'respaldo-v1.json', { type: 'application/json' }),
+    )
+
+    expect(result.ok).toBe(true)
+    await expect(storage.repositories.customers.list()).resolves.toEqual([])
+    await expect(storage.repositories.customerPayments.list()).resolves.toEqual([])
   })
 })
 

@@ -2,7 +2,12 @@ import type { AppError, Result } from '../../../contracts/common'
 import type { UserRecord } from '../../../contracts/entities'
 import type { AuthService, BackupService } from '../../../contracts/services'
 import type { Storage, StorageSnapshot } from '../../../contracts/storage'
-import { backupSchema, type BackupData } from './backup-schema'
+import {
+  backupSchema,
+  migrateBackupData,
+  type BackupData,
+  type CurrentBackupData,
+} from './backup-schema'
 
 type ReadResult = { ok: true; value: string } | { ok: false; error: AppError }
 
@@ -26,7 +31,7 @@ export class BackupServiceImpl implements BackupService {
 
     const backup: BackupData = {
       exportedAt: new Date().toISOString(),
-      version: 1,
+      version: 2,
       users: snapshot.users.map(toBackupUser),
       categories: snapshot.categories,
       products: snapshot.products,
@@ -39,6 +44,8 @@ export class BackupServiceImpl implements BackupService {
       suppliers: snapshot.suppliers,
       purchases: snapshot.purchases,
       supplierPayments: snapshot.supplierPayments,
+      customers: snapshot.customers,
+      customerPayments: snapshot.customerPayments,
     }
 
     const json = JSON.stringify(backup, null, 2)
@@ -64,11 +71,12 @@ export class BackupServiceImpl implements BackupService {
       }
     }
 
+    const backup = migrateBackupData(validated.data)
     const importer = await currentUserRecord(this.storage, this.auth)
-    const users = buildUsersSnapshot(validated.data.users, importer)
-    const restoredTables = countRestoredTables(validated.data)
+    const users = buildUsersSnapshot(backup.users, importer)
+    const restoredTables = countRestoredTables(backup)
 
-    await this.storage.restoreSnapshot(toStorageSnapshot(validated.data, users))
+    await this.storage.restoreSnapshot(toStorageSnapshot(backup, users))
     this.auth.logout()
 
     return {
@@ -131,7 +139,7 @@ function normalizeName(name: string): string {
   return name.trim().toLowerCase()
 }
 
-function toStorageSnapshot(backup: BackupData, users: UserRecord[]): StorageSnapshot {
+function toStorageSnapshot(backup: CurrentBackupData, users: UserRecord[]): StorageSnapshot {
   return {
     users,
     categories: backup.categories,
@@ -145,6 +153,8 @@ function toStorageSnapshot(backup: BackupData, users: UserRecord[]): StorageSnap
     suppliers: backup.suppliers,
     purchases: backup.purchases,
     supplierPayments: backup.supplierPayments,
+    customers: backup.customers,
+    customerPayments: backup.customerPayments,
   }
 }
 
