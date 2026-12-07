@@ -9,11 +9,11 @@
 
 | Estado | Cantidad |
 | --- | --- |
-| ✅ Hecho | 26 |
-| 🟡 Parcial | 8 |
+| ✅ Hecho | 27 |
+| 🟡 Parcial | 7 |
 | ❌ Falta | 10 |
 
-Must pendientes o parciales: **RF-RPT-03** (🟡, servicios y pruebas listos; falta la pantalla de P6-10), **RF-SEG-04** (🟡 por la administración remota, fuera del alcance local) y **RNF-PLA-01, 03, 04, 05, 06** (🟡 por pruebas de dispositivo, medición o respaldo aún en corrección).
+Must pendientes o parciales: **RF-SEG-04** (🟡 por la administración remota, fuera del alcance local) y **RNF-PLA-01, 03, 04, 05, 06** (🟡 por pruebas de dispositivo, medición o respaldo aún en corrección).
 
 ## Inventario
 
@@ -65,7 +65,7 @@ Must pendientes o parciales: **RF-RPT-03** (🟡, servicios y pruebas listos; fa
 | --- | --- | --- | --- | --- | --- |
 | RF-RPT-01 | Must | ✅ | `src/features/reports/domain/reports-service.ts`, `ui/ReportsScreen.tsx` | `reports-service.test.ts`, `ReportsScreen.test.tsx` | Resumen por sesión/turno y vendedor. |
 | RF-RPT-02 | Must | ✅ | `reports-service.ts` (`getProductProfits`, permiso `view_reports`) | `reports-service.test.ts`, `ReportsScreen.test.tsx` | Ganancias y margen solo para el Dueño; el servicio valida el permiso. |
-| RF-RPT-03 | Must | 🟡 | `src/features/sales/domain/customers-service.ts`, `src/features/reports/domain/reports-service.ts` | `customers-service.test.ts`, `reports-service.test.ts` | Abonos y antigüedad por vencimiento listos; falta integrar la pantalla en P6-10. |
+| RF-RPT-03 | Must | ✅ | `src/features/sales/domain/customers-service.ts`, `src/features/sales/ui/customers-screen.tsx`, `src/features/sales/ui/sales-screen.tsx`, `src/features/reports/domain/reports-service.ts`, `src/features/reports/ui/ReportsScreen.tsx`, `src/app/routes.tsx` | `customers-service.test.ts`, `customers-screen.test.tsx`, `sales-service.test.ts`, `sales-screen.test.tsx`, `reports-service.test.ts`, `ReportsScreen.test.tsx`, `routes.test.tsx` | Clientes, crédito en POS, abonos, saldos por antigüedad y permisos por rol cubiertos. |
 | RF-RPT-04 | Must | ✅ | `reports-service.ts` (`getWasteAndExpiryReport`) | `reports-service.test.ts` | Mermas y vencimientos por período. |
 | RF-RPT-05 | Should | ✅ | `ui/ReportsScreen.tsx`, rutas de `src/app/routes.tsx` | `ReportsScreen.test.tsx`, `app.test.tsx` | Consulta en el dispositivo del local; ver desde otro celular queda fuera (nota de arquitectura). |
 | RF-RPT-06 | Could | ❌ | — | — | Exportación para el contador no existe. Diferida (P6-20). |
@@ -96,7 +96,7 @@ Must pendientes o parciales: **RF-RPT-03** (🟡, servicios y pruebas listos; fa
 
 ## Hallazgos que afectan al plan
 
-1. **RF-RPT-03 está parcial.** P6-08 y P6-09 implementan clientes, crédito, abonos y reporte de antigüedad; P6-10 agrega la experiencia en pantalla.
+1. **RF-RPT-03 está completo.** P6-08 a P6-10 implementan clientes, crédito en POS, abonos y reporte de antigüedad con acceso por rol.
 2. **No hay contradicciones con la fase 6.** Todos los faltantes funcionales (`RF-INV-07`, `RF-POS-05/06`, `RF-CAJ-04`, `RF-COM-02/04/05/06`, `RF-RPT-06`, `RF-SEG-05`) ya están marcados `[DIFERIDA]`.
 3. **Alerta de stock mínimo (futuro RF-INV-08):** `minStock` se guarda, pero no hay cálculo ni alerta. P6-02 está diferida, así que no se agrega tarea.
 4. **RNF-PLA-06** no puede marcarse ✅ hasta que terminen P1-02 a P1-04; la matriz debe actualizarse en P6-21.

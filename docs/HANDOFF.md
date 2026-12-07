@@ -1,12 +1,12 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: `plan/correccion-total` · Tarea en curso: P6-10 (pantallas de clientes y crédito)
-- Código P6-09 `0c236a0` publicado en `origin/plan/correccion-total`.
+- Rama: `plan/correccion-total` · Tarea siguiente: P6-21 (revisión de trazabilidad final)
+- Código P6-10 `c3bd212` publicado en `origin/plan/correccion-total`.
 
 ## Estado
-- Fase F2 completa · 20 de 31 tareas `[A]`/`[B]` hechas.
-- P6-01, P6-08 y P6-09 cerrados. P6-10 es la siguiente tarea `[A]`.
+- Fase F2 completa · 21 de 31 tareas `[A]`/`[B]` hechas.
+- P6-01, P6-08, P6-09 y P6-10 cerrados. P6-21 es la siguiente tarea `[A]`.
 
 ## Hecho en este checkpoint
 - P6-10 (micro-paso 1): `CustomersScreen` permite al Dueño crear/editar y activar/desactivar clientes, consultar saldos y registrar abonos en efectivo o QR confirmado. El test cubre rol, alta/edición/estado y abono completo hasta saldo Bs 0,00. Exportada por `features/sales/index.ts`.
@@ -30,7 +30,7 @@
 - `CashSessionSummary` separa ventas a crédito y abonos cash; solo efectivo de ventas y abonos del turno afecta el esperado. Cash y pantalla muestran el desglose; pruebas 29/29, lint y typecheck verdes; commit `87ecce9`.
 - P6-01 documentó A-1 como R-12 (crédito a clientes) y A-12 como R-13 (restauración y contraseña del Dueño), bajo “Supuestos adoptados (confirmar con el dueño del negocio)”.
 - `docs/REQUISITOS-AÑADIDOS.md` confirma que los requisitos nuevos implementados son RF-SEG-06 y RF-SEG-07; RF-RPT-03 es existente y no se modificó en `docs/Requerimientos.md`.
-- `docs/TRAZABILIDAD.md` marca RF-RPT-03 🟡: dominio y pruebas de P6-08/P6-09 listos; falta la pantalla de P6-10.
+- `docs/TRAZABILIDAD.md` marca RF-RPT-03 ✅ tras completar P6-10: gestión de clientes, crédito en POS, abonos, reporte y permisos por rol.
 - VR documental: cambios de `docs/REGLAS.md` y `docs/REQUISITOS-AÑADIDOS.md` solo agregan texto; `git diff --check` verde.
 - Los commits de P6-01 llevan `Plan-Task: P6-01`.
 - P5-03 se revalidó al relevo: grep sin resultados, 30 pruebas focalizadas, lint y typecheck verdes.
@@ -42,7 +42,7 @@
 - Los registros temporales de prueba del navegador siguen pendientes de limpieza al final: cuenta de Vendedor, categoría y producto inventados (precio Bs 100, costo Bs 40); no hay lote ni venta. No registrar credenciales aquí.
 
 ## En progreso
-- P6-09 quedó cerrada y marcada `[x]`. P6-10 está en curso: pantallas, roles y flujo completo listos; falta ejecutar VC antes de marcarla.
+- P6-10 quedó cerrada y marcada `[x]` después de pasar VC completa.
 
 ## Bloqueos / observaciones
 - La suite completa requiere permiso ampliado en este entorno: las pruebas CLI de `context-pack` usan `spawnSync` y el sandbox responde `EPERM`.
@@ -69,11 +69,11 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Ejecutar VC (`npm run lint && npm run typecheck && npm run test && npm run build`). Si queda verde, marcar P6-10 `[x]`, actualizar `docs/TRAZABILIDAD.md` y HANDOFF, hacer commit `Plan-Task: P6-10` y publicar.
+1. Continuar con P6-21: revalidar la matriz de trazabilidad y anotar las tareas diferidas sin inventar nuevos requisitos.
 
 ## Decisiones y supuestos
 - P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
-- RF-RPT-03 sigue pendiente según `docs/TRAZABILIDAD.md`; ejecutar P6-08 a P6-10 sujeto a confirmación de esa matriz.
+- RF-RPT-03 queda ✅ según `docs/TRAZABILIDAD.md`; P6-21 es el siguiente paso del plan.
 - RF-SEG-04 queda parcial solo por administración remota; los datos locales tienen límites de seguridad.
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
@@ -82,7 +82,8 @@
 - P6-10 POS (micro-paso 2) ✅ 2026-12-07: `sales-screen.test.tsx` incluye prueba de venta a crédito con cliente y disponible; VR conjunta temporal ventas/rutas/composición 29/29, lint, typecheck y `git diff --check` verdes.
 - P6-10 shell (micro-paso 3) ✅ 2026-12-07: rutas, composición y POS 29/29; lint, typecheck y `git diff --check` verdes. La ruta `#/clientes` aparece al Dueño y queda fuera de las rutas del Vendedor.
 - P6-10 Reportes (micro-paso 4) ✅ 2026-12-07: `ReportsScreen.test.tsx` 3/3; lint, typecheck y `git diff --check` verdes. Verifica `today`, los cuatro rangos de saldo exactos y que Vendedor no vea Cuentas por cobrar.
-- P6-10 flujo integrado (micro-paso 5) ✅ 2026-12-07: test de POS → venta crédito → Clientes → abono QR completo → saldo Bs 0,00, verde. Falta VC completa para cerrar P6-10.
+- P6-10 flujo integrado (micro-paso 5) ✅ 2026-12-07: test de POS → venta crédito → Clientes → abono QR completo → saldo Bs 0,00, verde.
+- P6-10 ✅ 2026-12-07: VC completa verde; lint, typecheck, Vitest verbose 530/530 en 54 archivos y build PWA exitoso. Permanece el aviso conocido de chunk JS 642,96 kB (>500 kB).
 - Relevo: criterio P6-09 reejecutado en `customers-service.test.ts` + `reports-service.test.ts`, 24/24; lint verde. Typecheck inicial se bloqueó por el import TDD todavía rojo de P6-10 y quedó verde tras implementar el componente.
 - P6-09 ✅ 2026-12-07: VR focal 43/43 en 4 suites; suite completa 525/525 en 53 archivos; lint, typecheck y build verdes. Cubre pago mayor al saldo, permisos, caja/QR, centavos exactos y los cuatro rangos de antigüedad. Build conserva el aviso de chunk JS >500 kB.
 - P6-08 ✅ 2026-12-07: cumplimiento del “Listo cuando” verificado; 7 suites focalizadas 89/89, suite completa 518/518 en 53 archivos, lint, typecheck y build verdes. Incluye crédito dentro/fuera del límite, idempotencia, resumen de efectivo/abonos, backup v2 y migración/snapshot Dexie v3. Build conserva el aviso de chunk JS >500 kB.

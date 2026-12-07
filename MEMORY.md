@@ -1,7 +1,7 @@
 # MEMORY.md
 
 ## Estado actual
-- **Plan de corrección:** F1/F2 completadas; P5-01, P5-03 y P6-01/P6-08/P6-09 hechos; 20 tareas de 31. P6-09: suite completa 525/525, lint, typecheck y build verdes.
+- **Plan de corrección:** F1/F2 completadas; P5-01, P5-03 y P6-01/P6-08/P6-09/P6-10 hechos; 21 tareas de 31. P6-10: VC verde, 530/530 pruebas en 54 archivos, lint, typecheck y build.
 - **Base:** Node >=22.12.0; React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5.
 - **Storage:** Dexie v3 (`version(1)`/`version(2)` intactas; v2 agrega proveedores/compras y v3 clientes/abonos).
 - **Módulos:** auth de referencia; compras/proveedores/crédito listas y atómicas; ventas validan permiso, identidad, producto activo, líneas fusionadas y límite 10.000; inventario redacta costos según `view_costs`. T-017 sigue pendiente.
@@ -18,7 +18,7 @@
 - RF-PLA-02: `src/shared/money.ts` centraliza formato y parseo de centavos; importes agrupados ambiguos se rechazan y el parseo limita montos a Bs 1.000.000.000.
 - P5-03 eliminó `cash-summary` obsoleto y las pantallas/semillas de prototipo; no quedaban `it.todo` ejecutables.
 - P6-01 adoptó como supuestos A-1 (R-12 crédito a clientes) y A-12 (R-13 restauración conserva la contraseña del Dueño); RF-SEG-06/07 son los requisitos nuevos ya implementados.
-- Ventas a crédito de clientes (RF-RPT-03): P6-08 y P6-09 están implementadas; P6-10 (pantallas) sigue en alcance según la matriz de trazabilidad.
+- Ventas a crédito de clientes (RF-RPT-03): P6-08 a P6-10 están implementadas; POS muestra crédito disponible, Clientes registra abonos y Reportes agrupa saldos por antigüedad, con pantallas restringidas por rol.
 - Cobros admitidos: efectivo y QR con confirmación manual; no hay integración bancaria.
 - El saldo de crédito se calcula con ventas de tipo `credit` menos todos los abonos registrados del cliente; la lista del POS solo incluye clientes activos y no expone teléfono ni límite total.
 

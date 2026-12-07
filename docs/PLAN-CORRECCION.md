@@ -420,7 +420,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: `CustomersService.registerPayment`; `ReportsService.getReceivables(today)` con antigüedad de saldos (0–30, 31–60, 61–90, +90 días) por cliente; el abono no puede superar el saldo.
   - Listo cuando: pruebas con un caso por rango de antigüedad en centavos exactos.
 
-- [ ] [A] **P6-10 Clientes y crédito: pantallas** · L · Dep: P6-09
+- [x] [A] **P6-10 Clientes y crédito: pantallas** · L · Dep: P6-09
   - Hacer: pantalla Clientes (Dueño: alta, límite, plazo, estado; abonos); en el POS, método de pago "Crédito" con selector de cliente que muestra el disponible; reporte de cuentas por cobrar en Reportes (Dueño).
   - Listo cuando: pruebas de UI por rol; flujo completo venta a crédito → abono → saldo 0.
 
