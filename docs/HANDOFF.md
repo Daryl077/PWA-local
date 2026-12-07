@@ -2,7 +2,7 @@
 
 - Actualizado: 2026-12-07 (America/La_Paz)
 - Rama: `plan/correccion-total` · Tarea en curso: P6-09 (abonos y cuentas por cobrar)
-- Remoto sincronizado hasta `28bc2aa` en `origin/plan/correccion-total`.
+- Cierre P6-08 `b55d597` publicado en `origin/plan/correccion-total`.
 
 ## Estado
 - Fase F2 completa · 19 de 31 tareas `[A]`/`[B]` hechas.
