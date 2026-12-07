@@ -186,7 +186,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: copiar este archivo a `docs/PLAN-CORRECCION.md` (si no está); crear `docs/HANDOFF.md` con la plantilla del Apéndice A; agregar a `AGENTS.md` una sección breve "Plan de corrección" (5 líneas: dónde está el plan, que solo se ejecuta lo marcado `[A]`/`[B]` (sección 0.5), que la rama del plan actúa como Integrador, que `docs/HANDOFF.md` va en git, que los commits están autorizados en esa rama). No tocar otras reglas.
   - Listo cuando: ambos archivos existen y `npm run test -- scripts/context-pack.test.mjs` sigue verde (la prueba exige encabezados fijos en `AGENTS.md`).
 
-- [ ] [A] **P0-03 Matriz de trazabilidad de requisitos** · M · Dep: P0-01 · Leer: `docs/Requerimientos.md`, `docs/REGLAS.md`, listado `src/features/**`
+- [x] [A] **P0-03 Matriz de trazabilidad de requisitos** · M · Dep: P0-01 · Leer: `docs/Requerimientos.md`, `docs/REGLAS.md`, listado `src/features/**`
   - Hacer: crear `docs/TRAZABILIDAD.md` con una fila por cada RF/RNF: `ID | Prioridad | Estado (✅ hecho / 🟡 parcial / ❌ falta) | Código | Prueba | Notas`. Solo lectura y búsqueda; no cambies código. Marca ✅ únicamente si existe código **y** una prueba que lo ejercita.
   - Importante: confirma o corrige lo que este plan da por pendiente (por ejemplo: ¿hay alerta de stock mínimo?, ¿existe relevo de turno?, ¿conteo cíclico?). Si algo contradice la fase 6, anótalo en el HANDOFF y ajusta esa tarea.
   - Listo cuando: todas las filas de `Requerimientos.md` están en la matriz. **Esta matriz decide si P6-08 a P6-10 se hacen** (ver 0.5).
