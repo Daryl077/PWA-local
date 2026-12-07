@@ -2,11 +2,11 @@
 
 - Actualizado: 2026-12-07 (America/La_Paz)
 - Rama: plan/correccion-total · Último commit: implementación P2-04 (`Plan-Task: P2-04`)
-- Remoto sincronizado: sí, con este checkpoint
+- Remoto sincronizado: sí, hasta `8e8f53e`
 
 ## Estado
 - Fase actual: F2 · Tareas hechas: 14 de 31 (`[A]` y `[B]`, sección 0.5)
-- Tarea en curso: ninguna
+- Tarea en curso: P2-06 · VC automatizada verde; falta prueba manual porque el host de navegador no está disponible
 
 ## Hecho desde el último checkpoint
 - P2-02 (RF-SEG-02): `listProducts`, `listLots` y `listExpiringLots` deciden la visibilidad del costo con `auth.can('view_costs')`. `ProductView` y `LotView` devuelven `costCents`/`unitCostCents: null` al no tener permiso.
@@ -21,6 +21,8 @@
 - RF-SEG-06 documentado en `docs/REQUISITOS-AÑADIDOS.md`.
 - P2-04 (RF-SEG-07, RNF-PLA-09): bloqueo automático 5 minutos por defecto, 0 desactiva; actividad de puntero/teclado reinicia el temporizador. La app queda oculta e inerte pero montada para conservar el ticket. El Dueño edita `auto-lock-minutes` en Seguridad de Respaldo.
 - El valor se guarda en la tabla `settings` existente; no hubo cambio de contrato ni de Dexie. VR: 35 pruebas, lint, typecheck y diff check verdes.
+- P2-06: `npm run test` pasó con 501 pruebas/52 archivos; lint, typecheck y build pasaron. La suite incluye pruebas de Vendedor sin costos en Inventario, reportes inaccesibles por servicio y ruta de Reportes oculta.
+- CUA no encontró navegador y devolvió “The browser access host is unavailable”; la comprobación manual visual queda pendiente. No marcar P2-06 ni crear `plan-f2-done` hasta completar ese paso.
 - Artefactos ajenos preservados en `stash@{0}`: `relevo: artefactos sin verificar ajenos a P1-06`.
 
 ## En progreso
@@ -41,10 +43,12 @@
 - `caf188d` — contrato C-5; implementación P2-02 — costos redactados por permiso.
 - `6d3798e`, `b2602e6` — contrato C-4 y acción `change_own_password` (P2-03).
 - `53d2401` — implementación P2-03 (RF-SEG-06).
+- `62886dc` — implementación P2-02: costos redactados por permiso.
+- `8e8f53e` — implementación P2-04: bloqueo e inactividad, con el ticket montado.
 
 ## Siguiente paso exacto
-1. Ejecutar P2-06 (compuerta F2): VC completa y revisión manual de permisos/costos para Vendedor.
-2. Añadir bajo “Para revisión humana” todos los commits de contratos, Dexie, transacciones y permisos; publicar `plan-f2-done` si VC pasa.
+1. Completar manualmente como Vendedor: confirmar que Inventario no muestra costos y que Reportes no aparece; probar acceso directo a `#/reportes`.
+2. Después marcar P2-06 `[x]`, actualizar HANDOFF/MEMORY, incluir la lista de contratos, Dexie, transacciones y permisos, crear el commit de cierre y tag `plan-f2-done`.
 
 ## Decisiones y supuestos
 - P1-07 sigue opcional `[B]`; no se implementó.
@@ -52,5 +56,5 @@
 - RF-SEG-04 queda parcial solo por administración remota; los datos locales tienen límites de seguridad.
 
 ## Última verificación
-- VR P2-04: ✅ 2026-12-07; 35 pruebas afectadas, lint, typecheck y diff check.
-- Comando: `npx vitest run src/app.test.tsx src/app/routes.test.tsx src/app/shell.test.tsx src/features/backup/ui/BackupScreen.test.tsx && npm run lint && npm run typecheck && git diff --check`.
+- VC P2-06: automatizada ✅ 2026-12-07; 501 pruebas/52 archivos, lint, typecheck y build. Manual pendiente: no hay host de navegador.
+- Comando: `npm run test && npm run lint && npm run typecheck && npm run build`.
