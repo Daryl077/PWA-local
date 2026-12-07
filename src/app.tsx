@@ -8,6 +8,7 @@ import { MoreMenu } from './app/MoreMenu'
 import { RouteIcon } from './app/RouteIcon'
 import { defaultRoutes } from './app/routes'
 import type { AppRoute, AppServices } from './app/types'
+import { useToday } from './shared/use-today'
 
 const roleLabels = { owner: 'Dueño', seller: 'Vendedor' } as const
 
@@ -49,6 +50,10 @@ function subscribeToHash(callback: () => void): () => void {
   }
 }
 
+function resolveAppToday(today: IsoDate | undefined, liveToday: IsoDate): IsoDate {
+  return today ?? liveToday
+}
+
 export default function App({
   user,
   can,
@@ -71,6 +76,8 @@ export default function App({
     currentHashSnapshot,
     serverHashSnapshot,
   )
+  const liveToday = useToday()
+  const appToday = resolveAppToday(today, liveToday)
 
   // Guardia de hash forzado: una ruta no visible nunca se monta. Si el hash
   // no pertenece al usuario actual, se reemplaza por la primera ruta visible
@@ -159,7 +166,7 @@ export default function App({
           ) : null}
 
           {activeRoute?.render
-            ? activeRoute.render({ user, can, auth, services, today })
+            ? activeRoute.render({ user, can, auth, services, today: appToday })
             : null}
         </main>
 

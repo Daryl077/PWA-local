@@ -74,7 +74,7 @@ function expectNotAuthorized(
 
 describe('createAppServices', () => {
   it('instancia todos los servicios reales sobre el mismo Storage (T-024)', async () => {
-    const services = createAppServices(storage, auth, TODAY)
+    const services = createAppServices(storage, auth)
 
     expect(services.storage).toBe(storage)
     expect(services.auth).toBe(auth)
@@ -84,7 +84,7 @@ describe('createAppServices', () => {
     expect(services.backup).toBeInstanceOf(BackupServiceImpl)
     expect(services.reports).toBeInstanceOf(ReportsServiceImpl)
     expect(services.purchases).toBeInstanceOf(PurchasesServiceImpl)
-    expect(services.today).toBe(TODAY)
+    expect(services.getToday()).toMatch(/^\d{4}-\d{2}-\d{2}$/)
 
     const product: Product = {
       id: 'prod-1',
@@ -109,7 +109,7 @@ describe('createAppServices', () => {
   it('usa la fecha de hoy en La Paz cuando no se indica', () => {
     const services = createAppServices(storage, auth)
 
-    expect(services.today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(services.getToday()).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 })
 
@@ -119,7 +119,7 @@ describe('permisos de Vendedor en el dominio (RF-SEG-02)', () => {
   })
 
   it('niega todos los reportes al Vendedor', async () => {
-    const services = createAppServices(storage, auth, TODAY)
+    const services = createAppServices(storage, auth)
 
     expectNotAuthorized(await services.reports.getDailyShiftSummary(TODAY))
     expectNotAuthorized(await services.reports.getProductProfits(TODAY, TODAY))
@@ -127,7 +127,7 @@ describe('permisos de Vendedor en el dominio (RF-SEG-02)', () => {
   })
 
   it('niega las escrituras de inventario al Vendedor', async () => {
-    const services = createAppServices(storage, auth, TODAY)
+    const services = createAppServices(storage, auth)
 
     expectNotAuthorized(
       await services.inventory.createProduct({
@@ -170,7 +170,7 @@ describe('permisos de Vendedor en el dominio (RF-SEG-02)', () => {
   })
 
   it('niega las escrituras de compras y oculta sus listas al Vendedor', async () => {
-    const services = createAppServices(storage, auth, TODAY)
+    const services = createAppServices(storage, auth)
 
     expectNotAuthorized(
       await services.purchases.createSupplier({

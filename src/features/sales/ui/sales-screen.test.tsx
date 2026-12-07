@@ -1,9 +1,15 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { CashSession, Product } from '../../../contracts/entities'
+import type { IsoDate, Result } from '../../../contracts/common'
+import type { CashSession, Product, Sale } from '../../../contracts/entities'
+import type { NewSale, SalesService } from '../../../contracts/services'
 import { createSalesFake } from '../fake'
 import { SalesScreen } from './sales-screen'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const OPEN_SESSION: CashSession = {
   id: 'session-1',
@@ -173,4 +179,59 @@ describe('SalesScreen', () => {
     ).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Cobrar' })).toBeDisabled())
   })
+
+  it('calcula la fecha al cobrar y rechaza el lote vencido al cruzar la medianoche de La Paz (R-02)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-06T03:59:00.000Z')) // 23:59 del 5 de diciembre en La Paz
+
+    const registerSale = registerSaleWithExpiry('2026-12-05')
+    render(
+      <SalesScreen
+        inventoryService={{ listProducts: async () => PRODUCTS }}
+        salesService={{ registerSale }}
+        cashService={{ getOpenSession: async () => OPEN_SESSION }}
+        sellerId="seller-1"
+      />,
+    )
+
+    await addProduct('Cerveza Paceña')
+    fireEvent.change(screen.getByLabelText('Efectivo recibido (Bs)'), {
+      target: { value: '10' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Cobrar' }))
+
+    expect(await screen.findByText('Venta de Bs 7,00 registrada.')).toBeInTheDocument()
+    expect(registerSale).toHaveBeenLastCalledWith(expect.anything(), '2026-12-05')
+
+    await addProduct('Cerveza Paceña')
+    fireEvent.change(screen.getByLabelText('Efectivo recibido (Bs)'), {
+      target: { value: '10' },
+    })
+
+    vi.setSystemTime(new Date('2026-12-06T04:01:00.000Z')) // 00:01 del 6 de diciembre en La Paz
+    fireEvent.click(screen.getByRole('button', { name: 'Cobrar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Stock insuficiente.')
+    expect(registerSale).toHaveBeenLastCalledWith(expect.anything(), '2026-12-06')
+  })
 })
+
+function registerSaleWithExpiry(expiryDate: IsoDate): SalesService['registerSale'] {
+  const fake = createSalesFake({ pricesByProductId: { cerveza: 700 } })
+
+  return vi.fn(async (sale: NewSale, today: IsoDate): Promise<Result<Sale>> => {
+    if (today > expiryDate) {
+      return {
+        ok: false,
+        error: {
+          code: 'INSUFFICIENT_STOCK',
+          what: 'Stock insuficiente.',
+          why: 'El lote disponible ya venció.',
+          how: 'Revisa el inventario o pide un ajuste al dueño.',
+        },
+      }
+    }
+
+    return fake.registerSale(sale, today)
+  })
+}

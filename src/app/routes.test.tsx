@@ -99,7 +99,7 @@ function createContext(role: Role): RouteContext {
     user,
     can: (action) => roleCan(role, action),
     auth,
-    services: createAppServices(storage, auth, TODAY),
+    services: createAppServices(storage, auth),
     today: TODAY,
   }
 }

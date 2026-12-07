@@ -199,7 +199,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
 
 ### FASE 1 — Críticos de datos
 
-- [ ] [A] **P1-01 El reloj deja de congelarse** · M · Dep: P0-01 · Req: R-02, RF-INV-04
+- [x] [A] **P1-01 El reloj deja de congelarse** · M · Dep: P0-01 · Req: R-02, RF-INV-04
   - Problema: `createAppServices` calcula `today` una sola vez; una PWA abierta varios días sigue vendiendo lotes ya vencidos y muestra alertas con fecha vieja.
   - Leer: `src/app/services.ts`, `src/app/types.ts`, `src/app-root.tsx`, `src/app/routes.tsx`, `src/features/sales/ui/sales-screen.tsx`, `src/shared/dates.ts`.
   - Hacer: crear `src/shared/use-today.ts` (hook que devuelve la fecha de La Paz y se actualiza a medianoche de La Paz [04:00 UTC] y en `visibilitychange`/`focus`). `AppServices.today` pasa a `getToday: () => IsoDate`. Las rutas usan el hook. `SalesScreen` calcula la fecha **en el momento de cobrar**, no con una prop congelada (la prop queda opcional solo para pruebas).

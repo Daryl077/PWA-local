@@ -24,7 +24,7 @@ function resolveAuth(ctx: RouteContext) {
 }
 
 function resolveToday(ctx: RouteContext) {
-  return ctx.today ?? ctx.services?.today
+  return ctx.today ?? ctx.services?.getToday()
 }
 
 /**
@@ -39,8 +39,7 @@ export const defaultRoutes: readonly AppRoute[] = [
     action: 'sell',
     group: 'primary',
     render: (ctx) => {
-      const today = resolveToday(ctx)
-      if (!ctx.services || !today) return missingServiceNotice('Vender')
+      if (!ctx.services) return missingServiceNotice('Vender')
 
       return (
         <SalesScreen
@@ -48,7 +47,6 @@ export const defaultRoutes: readonly AppRoute[] = [
           salesService={ctx.services.sales}
           cashService={ctx.services.cash}
           sellerId={ctx.user.id}
-          today={today}
         />
       )
     },

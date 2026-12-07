@@ -43,7 +43,7 @@ export function SalesScreen({
   salesService,
   cashService,
   sellerId,
-  today = todayInLaPaz(),
+  today,
 }: SalesScreenProps) {
   const { loadError, products } = useActiveProducts(inventoryService)
   const [search, setSearch] = useState('')
@@ -116,6 +116,7 @@ export function SalesScreen({
     }
 
     const saleId = pendingSaleId ?? globalThis.crypto.randomUUID()
+    const saleDate = today ?? todayInLaPaz()
     checkoutInFlight.current = true
     setPendingSaleId(saleId)
     setSaving(true)
@@ -132,7 +133,7 @@ export function SalesScreen({
           })),
           payment: payment.value,
         },
-        today,
+        saleDate,
       )
 
       if (!result.ok) {

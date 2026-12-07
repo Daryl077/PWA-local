@@ -1,4 +1,3 @@
-import type { IsoDate } from '../contracts/common'
 import type { AuthService } from '../contracts/services'
 import type { Storage } from '../contracts/storage'
 import { BackupServiceImpl } from '../features/backup'
@@ -15,11 +14,7 @@ import type { AppServices } from './types'
  * `Storage` y el mismo `AuthService`; así una venta, su caja y su stock ven
  * exactamente los mismos datos y permisos.
  */
-export function createAppServices(
-  storage: Storage,
-  auth: AuthService,
-  today: IsoDate = todayInLaPaz(),
-): AppServices {
+export function createAppServices(storage: Storage, auth: AuthService): AppServices {
   const inventory = new InventoryServiceImpl(storage, auth)
   const cash = new CashServiceImpl(storage, auth)
 
@@ -32,6 +27,6 @@ export function createAppServices(
     backup: new BackupServiceImpl(storage),
     reports: new ReportsServiceImpl({ storage, auth }),
     purchases: new PurchasesServiceImpl(storage, auth, inventory),
-    today,
+    getToday: () => todayInLaPaz(),
   }
 }

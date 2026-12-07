@@ -24,7 +24,7 @@ export type AppServices = {
   backup: BackupService
   reports: ReportsService
   purchases: PurchasesService
-  today: IsoDate
+  getToday: () => IsoDate
 }
 
 /** Dónde se muestra la ruta: navegación principal o sección del Dueño. */

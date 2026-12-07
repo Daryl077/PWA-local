@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import App from './app'
 import { createAppServices } from './app/services'
 import type { AppServices } from './app/types'
-import type { IsoDate, Result } from './contracts/common'
+import type { Result } from './contracts/common'
 import type { UserInfo } from './contracts/entities'
 import type { Storage } from './contracts/storage'
 import {
@@ -19,7 +19,6 @@ type Props = {
   storage: Storage
   auth: AuthServiceImpl
   services?: AppServices
-  today?: IsoDate
 }
 
 /**
@@ -27,12 +26,12 @@ type Props = {
  * vive en el servicio y se pierde al recargar, como corresponde a un
  * dispositivo compartido en el local.
  */
-export function AppRoot({ storage, auth, services, today }: Props) {
+export function AppRoot({ storage, auth, services }: Props) {
   const [user, setUser] = useState<UserInfo | null>(null)
   const [isLocked, setIsLocked] = useState(false)
   const resolvedServices = useMemo(
-    () => services ?? createAppServices(storage, auth, today),
-    [storage, auth, services, today],
+    () => services ?? createAppServices(storage, auth),
+    [storage, auth, services],
   )
 
   function handleLogout() {
@@ -80,7 +79,6 @@ export function AppRoot({ storage, auth, services, today }: Props) {
           can={(action) => auth.can(action)}
           auth={auth}
           services={resolvedServices}
-          today={resolvedServices.today}
           onLock={() => {
             auth.lock()
             setIsLocked(true)
