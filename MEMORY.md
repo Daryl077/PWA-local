@@ -1,11 +1,11 @@
 # MEMORY.md
 
 ## Estado actual
-- **Plan de corrección:** F1/F2 completadas; P5-01, P5-03 y P6-01/P6-08 hechos; 19 tareas de 31. P6-08: suite completa 518/518, lint, typecheck y build verdes.
+- **Plan de corrección:** F1/F2 completadas; P5-01, P5-03 y P6-01/P6-08/P6-09 hechos; 20 tareas de 31. P6-09: suite completa 525/525, lint, typecheck y build verdes.
 - **Base:** Node >=22.12.0; React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5.
 - **Storage:** Dexie v3 (`version(1)`/`version(2)` intactas; v2 agrega proveedores/compras y v3 clientes/abonos).
 - **Módulos:** auth de referencia; compras/proveedores/crédito listas y atómicas; ventas validan permiso, identidad, producto activo, líneas fusionadas y límite 10.000; inventario redacta costos según `view_costs`. T-017 sigue pendiente.
-- **Clientes/crédito (RF-RPT-03):** ventas a crédito validan estado y límite dentro de transacción; `CustomersServiceImpl` aplica permisos y 15 días por defecto; caja separa ventas a crédito de abonos en efectivo.
+- **Clientes/crédito (RF-RPT-03):** ventas y abonos validan saldo en transacción; `CustomersServiceImpl` aplica permisos y 15 días por defecto; `ReportsServiceImpl` agrupa saldos por días desde vencimiento, con pagos FIFO.
 - **Integrador:** daryl, rama `plan/correccion-total`.
 
 ## Decisiones tomadas
@@ -18,7 +18,7 @@
 - RF-PLA-02: `src/shared/money.ts` centraliza formato y parseo de centavos; importes agrupados ambiguos se rechazan y el parseo limita montos a Bs 1.000.000.000.
 - P5-03 eliminó `cash-summary` obsoleto y las pantallas/semillas de prototipo; no quedaban `it.todo` ejecutables.
 - P6-01 adoptó como supuestos A-1 (R-12 crédito a clientes) y A-12 (R-13 restauración conserva la contraseña del Dueño); RF-SEG-06/07 son los requisitos nuevos ya implementados.
-- Ventas a crédito de clientes (RF-RPT-03): P6-08 ya está implementada; P6-09 (abonos/reporte) y P6-10 (pantallas) siguen en alcance según la matriz de trazabilidad.
+- Ventas a crédito de clientes (RF-RPT-03): P6-08 y P6-09 están implementadas; P6-10 (pantallas) sigue en alcance según la matriz de trazabilidad.
 - Cobros admitidos: efectivo y QR con confirmación manual; no hay integración bancaria.
 - El saldo de crédito se calcula con ventas de tipo `credit` menos todos los abonos registrados del cliente; la lista del POS solo incluye clientes activos y no expone teléfono ni límite total.
 

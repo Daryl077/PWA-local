@@ -416,7 +416,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: `registerSale` acepta pago `credit` con `customerId`: valida cliente activo, límite y saldo disponible; **no** suma ni a efectivo ni a QR. `CashSessionSummary` agrega `creditSalesCents` y `customerPaymentsCashCents` (abonos en efectivo suman al esperado del turno donde se cobran).
   - Listo cuando: pruebas: venta a crédito dentro y fuera del límite; el esperado de caja no cambia por la venta a crédito y sí por un abono en efectivo; idempotencia.
 
-- [ ] [A] **P6-09 Cuentas por cobrar: abonos y reporte** · M · Dep: P6-08
+- [x] [A] **P6-09 Cuentas por cobrar: abonos y reporte** · M · Dep: P6-08
   - Hacer: `CustomersService.registerPayment`; `ReportsService.getReceivables(today)` con antigüedad de saldos (0–30, 31–60, 61–90, +90 días) por cliente; el abono no puede superar el saldo.
   - Listo cuando: pruebas con un caso por rango de antigüedad en centavos exactos.
 

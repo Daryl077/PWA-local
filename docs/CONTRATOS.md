@@ -212,7 +212,8 @@ interface CustomersService {
     id: Id; name?: string; phone?: string; creditLimitCents?: Cents;
     creditDays?: number; active?: boolean;
   }): Promise<Result<Customer>>;
-  // Dueño y Vendedor pueden registrar abonos con `sell`; QR exige confirmación manual.
+  // Usa la identidad y fecha activas. Requiere `sell`; cash exige caja abierta y QR confirmación manual.
+  // Registra en una transacción solo si el monto no supera el saldo pendiente.
   registerPayment(input: NewCustomerPayment): Promise<Result<CustomerPayment>>;
 }
 
@@ -278,7 +279,8 @@ interface ReportsService {
   getDailyShiftSummary(date: IsoDate): Promise<Result<DailyShiftReport[]>>;
   getProductProfits(from: IsoDate, to: IsoDate): Promise<Result<ProductProfitReport[]>>;
   getWasteAndExpiryReport(from: IsoDate, to: IsoDate, today: IsoDate): Promise<Result<WasteAndExpiryReport>>;
-  // Solo el Dueño (view_reports); lo no vencido se incluye en 0–30 días.
+  // Solo el Dueño (view_reports); usa días desde dueDate y aplica abonos a vencimientos antiguos primero.
+  // Lo aún no vencido se incluye en 0–30 días.
   getReceivables(today: IsoDate): Promise<Result<CustomerReceivable[]>>;
 }
 ```

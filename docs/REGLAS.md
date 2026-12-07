@@ -75,7 +75,7 @@ Ejemplo: compra a crédito de Bs 2.000,00 el 2026-11-01 a 30 días. Vence el 202
 Los siguientes supuestos guían la implementación y deben confirmarse con el dueño del negocio.
 
 ## R-12 Crédito a clientes (supuesto A-1; RF-RPT-03)
-Solo el Dueño registra clientes con límite de crédito y plazo; un límite de 0 significa que el cliente no puede comprar a crédito. El plazo predeterminado es de 15 días. El Vendedor puede registrar una venta a crédito si no supera el saldo disponible. Las ventas a crédito no aumentan el efectivo ni el QR esperado; los abonos en efectivo sí aumentan el efectivo esperado del turno en que se reciben.
+Solo el Dueño registra clientes con límite de crédito y plazo; un límite de 0 significa que el cliente no puede comprar a crédito. El plazo predeterminado es de 15 días. El Vendedor puede registrar una venta a crédito si no supera el saldo disponible. El Dueño y el Vendedor con permiso `sell` pueden registrar abonos: el efectivo requiere una caja abierta y el QR exige confirmar manualmente el comprobante. El abono no puede superar el saldo pendiente y se aplica primero a la deuda con vencimiento más antiguo. Las ventas a crédito no aumentan el efectivo ni el QR esperado; los abonos en efectivo sí aumentan el efectivo esperado del turno en que se reciben. Para las cuentas por cobrar, los saldos aún no vencidos entran en 0–30 días; los demás se agrupan por días desde el vencimiento.
 
 Ejemplo: un cliente tiene límite Bs 500,00 y saldo disponible Bs 300,00. Una venta a crédito de Bs 250,00 deja Bs 50,00 disponibles; una venta de Bs 350,00 se rechaza. Un abono en efectivo de Bs 40,00 se suma al efectivo esperado del turno que lo recibe.
 

@@ -1,18 +1,21 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: `plan/correccion-total` · Tarea en curso: P6-09 (abonos y cuentas por cobrar)
-- Cierre P6-08 `b55d597` publicado en `origin/plan/correccion-total`.
+- Rama: `plan/correccion-total` · Tarea en curso: P6-10 (pantallas de clientes y crédito)
+- Código P6-09 `0c236a0` publicado en `origin/plan/correccion-total`.
 
 ## Estado
-- Fase F2 completa · 19 de 31 tareas `[A]`/`[B]` hechas.
-- P6-01 y P6-08 cerrados. P6-09 es la siguiente tarea `[A]`.
+- Fase F2 completa · 20 de 31 tareas `[A]`/`[B]` hechas.
+- P6-01, P6-08 y P6-09 cerrados. P6-10 es la siguiente tarea `[A]`.
 
 ## Hecho en este checkpoint
 - P6-08: contrato C-9 en `a787616` (`Customer`, pago `credit`, `CustomerPayment` append-only, `CustomersService`, repositorios/snapshot y campos nuevos del resumen de caja).
 - P6-08: `eab3ceb` deja opcional `creditDays` al crear un cliente; el servicio aplica los 15 días predeterminados de R-12.
 - P6-08: `3638f00` implementa `CustomersServiceImpl` con permisos en dominio, vista reducida para POS, saldo calculado y alta/edición; 5 pruebas focalizadas.
 - P6-08: `28bc2aa` exporta `CustomersServiceImpl` y agrega `createCustomersFake`; pruebas del fake incluidas.
+- P6-09: contrato C-10 en `116e10f`; `registerPayment` usa `sell`, exige caja abierta para efectivo, confirmación manual de QR y rechaza montos sobre el saldo.
+- `f3b9487` registra abonos de forma transaccional con identidad y fecha del usuario activo.
+- `0c236a0` agrega `ReportsService.getReceivables(today)`: calcula buckets 0–30, 31–60, 61–90 y +90 desde vencimiento, aplicando abonos FIFO a la deuda más antigua.
 - El contrato reutiliza permisos existentes: `manage_purchases` para altas/edición y `view_stock` para la vista reducida de cliente del POS.
 - Dexie v3 en `3180842`: tablas `customers` y `customerPayments`, repositorios, lista transaccional, exportación/restauración y migración desde v2.
 - Storage VR: `npx vitest run src/storage/storage.test.ts` (16/16), incluye preservación de datos v2, tablas nuevas en transacción y round-trip con cliente/abono.
@@ -22,7 +25,7 @@
 - `CashSessionSummary` separa ventas a crédito y abonos cash; solo efectivo de ventas y abonos del turno afecta el esperado. Cash y pantalla muestran el desglose; pruebas 29/29, lint y typecheck verdes; commit `87ecce9`.
 - P6-01 documentó A-1 como R-12 (crédito a clientes) y A-12 como R-13 (restauración y contraseña del Dueño), bajo “Supuestos adoptados (confirmar con el dueño del negocio)”.
 - `docs/REQUISITOS-AÑADIDOS.md` confirma que los requisitos nuevos implementados son RF-SEG-06 y RF-SEG-07; RF-RPT-03 es existente y no se modificó en `docs/Requerimientos.md`.
-- `docs/TRAZABILIDAD.md` confirma RF-RPT-03 ❌; P6-08 a P6-10 siguen en alcance.
+- `docs/TRAZABILIDAD.md` marca RF-RPT-03 🟡: dominio y pruebas de P6-08/P6-09 listos; falta la pantalla de P6-10.
 - VR documental: cambios de `docs/REGLAS.md` y `docs/REQUISITOS-AÑADIDOS.md` solo agregan texto; `git diff --check` verde.
 - Los commits de P6-01 llevan `Plan-Task: P6-01`.
 - P5-03 se revalidó al relevo: grep sin resultados, 30 pruebas focalizadas, lint y typecheck verdes.
@@ -34,7 +37,7 @@
 - Los registros temporales de prueba del navegador siguen pendientes de limpieza al final: cuenta de Vendedor, categoría y producto inventados (precio Bs 100, costo Bs 40); no hay lote ni venta. No registrar credenciales aquí.
 
 ## En progreso
-- P6-08 quedó cerrada y marcada `[x]`. P6-09 requiere agregar operaciones de abono y cuentas por cobrar al contrato; antes de editar contratos, preparar y someter a aprobación el plan concreto de archivos y pruebas.
+- P6-09 quedó cerrada y marcada `[x]`. P6-10 implementará la pantalla de Clientes, selector de crédito en POS y reporte de cuentas por cobrar.
 
 ## Bloqueos / observaciones
 - La suite completa requiere permiso ampliado en este entorno: las pruebas CLI de `context-pack` usan `spawnSync` y el sandbox responde `EPERM`.
@@ -56,9 +59,12 @@
 - `3180842` — tablas de clientes/abonos y transacción atómica en Dexie v3 (P6-08).
 - `089033d`, `87ecce9` — transacciones de venta a crédito y resumen de caja (P6-08).
 - `3638f00` — permisos y administración de clientes en `CustomersService` (P6-08).
+- `116e10f` — contrato C-10 para abonos y antigüedad de saldos (P6-09).
+- `f3b9487` — abonos dentro de transacción y permiso `sell` (P6-09).
+- `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Preparar el plan concreto de P6-09: añadir `CustomersService.registerPayment` y `ReportsService.getReceivables(today)` al contrato, registrar abonos sin superar el saldo y calcular rangos 0–30, 31–60, 61–90 y +90 días. Presentar archivos y pruebas afectados y esperar aprobación antes de tocar el contrato.
+1. Preparar y presentar un plan concreto para P6-10 con archivos y pruebas afectados (pantalla Clientes, selector de crédito en POS y reporte en Reportes). Esperar aprobación antes de editar la UI, porque la tarea toca más de tres archivos.
 
 ## Decisiones y supuestos
 - P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
@@ -67,6 +73,7 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- P6-09 ✅ 2026-12-07: VR focal 43/43 en 4 suites; suite completa 525/525 en 53 archivos; lint, typecheck y build verdes. Cubre pago mayor al saldo, permisos, caja/QR, centavos exactos y los cuatro rangos de antigüedad. Build conserva el aviso de chunk JS >500 kB.
 - P6-08 ✅ 2026-12-07: cumplimiento del “Listo cuando” verificado; 7 suites focalizadas 89/89, suite completa 518/518 en 53 archivos, lint, typecheck y build verdes. Incluye crédito dentro/fuera del límite, idempotencia, resumen de efectivo/abonos, backup v2 y migración/snapshot Dexie v3. Build conserva el aviso de chunk JS >500 kB.
 - Relevo 2026-12-07: P6-01 revalidada; `git show --format= --check dfa80ee` verde y su diff de `docs/REGLAS.md`/`docs/REQUISITOS-AÑADIDOS.md` solo agrega contenido.
 - P6-08 ventas/caja ✅ 2026-12-07: ventas 23/23, caja y pantalla 29/29, lint, typecheck y `git diff --check` verdes. Commits `089033d` y `87ecce9`.
