@@ -3,6 +3,7 @@ import type { Purchase, PurchaseLine, Supplier, SupplierPayment } from '../../..
 import type { AuthService, InventoryService, NewPurchase, NewPurchaseLine, PurchasesService } from '../../../contracts/services'
 import type { Storage } from '../../../contracts/storage'
 import { isRealIsoDate, todayInLaPaz } from '../../../shared/dates'
+import { formatCents } from '../../../shared/money'
 import { receiveLotIntoTx } from '../../inventory'
 
 export type PurchasesServiceOptions = {
@@ -140,7 +141,7 @@ function resolveCreditPayment(
       ok: false,
       error: validationError(
         'El abono inicial supera el total de la compra.',
-        `El total de la compra es Bs ${(totalCents / 100).toFixed(2)} y el abono inicial fue Bs ${(initialPaid / 100).toFixed(2)}.`,
+        `El total de la compra es ${formatCents(totalCents)} y el abono inicial fue ${formatCents(initialPaid)}.`,
         'Ajusta el abono inicial para que sea menor o igual al total.',
       ),
     }
@@ -486,7 +487,7 @@ export class PurchasesServiceImpl implements PurchasesService {
         ok: false,
         error: validationError(
           'El abono supera el saldo pendiente.',
-          `El saldo restante es de Bs ${(pendingCents / 100).toFixed(2)} y se intentó abonar Bs ${(input.amountCents / 100).toFixed(2)}.`,
+          `El saldo restante es de ${formatCents(pendingCents)} y se intentó abonar ${formatCents(input.amountCents)}.`,
           'Ingresa un monto menor o igual al saldo pendiente.',
         ),
       }

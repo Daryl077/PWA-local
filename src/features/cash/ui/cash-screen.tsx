@@ -3,12 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { Cents } from '../../../contracts/common'
 import type { CashExpense, CashSession } from '../../../contracts/entities'
 import type { AuthService, CashService, CashSessionSummary } from '../../../contracts/services'
-
-const moneyFmt = new Intl.NumberFormat('es-BO', {
-  style: 'currency',
-  currency: 'BOB',
-  minimumFractionDigits: 2,
-})
+import { formatCents, parseBsToCents } from '../../../shared/money'
 
 const field =
   'mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 text-base focus:border-amber-600 focus:outline-2 focus:outline-offset-1 focus:outline-amber-600'
@@ -16,17 +11,6 @@ const btn =
   'min-h-11 w-full rounded-lg px-4 text-base font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600'
 const btnPrimary = `${btn} bg-amber-700 text-white hover:bg-amber-800`
 const btnSecondary = `${btn} border border-stone-300 text-stone-800 hover:bg-stone-100`
-
-function formatCents(cents: Cents): string {
-  return moneyFmt.format(cents / 100)
-}
-
-function parseBsToCents(value: string): Cents | null {
-  const n = value.trim().replace(',', '.')
-  if (!/^\d+(\.\d{1,2})?$/.test(n)) return null
-  const [w, f = ''] = n.split('.')
-  return Number(w) * 100 + Number(f.padEnd(2, '0'))
-}
 
 function differenceLabel(diff: Cents): string {
   if (diff > 0) return `Sobrante: ${formatCents(diff)}`

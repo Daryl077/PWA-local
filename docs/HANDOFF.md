@@ -1,12 +1,12 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: plan/correccion-total · Último commit: helper compartido de dinero (`Plan-Task: P5-01`)
-- Remoto sincronizado: sí, hasta `0d1d83c`
+- Rama: plan/correccion-total · Último commit: migración de caja, ventas y compras a dinero compartido (`Plan-Task: P5-01`)
+- Remoto sincronizado: sí, hasta `e747d88`
 
 ## Estado
 - Fase actual: F2 completa · Tareas hechas: 15 de 31 (`[A]` y `[B]`, sección 0.5)
-- Tarea en curso: P5-01 · helper compartido listo; falta migrar las copias existentes
+- Tarea en curso: P5-01 · helper y caja/ventas/compras migrados; falta Inventario y Reportes
 
 ## Hecho desde el último checkpoint
 - P2-02 (RF-SEG-02): `listProducts`, `listLots` y `listExpiringLots` deciden la visibilidad del costo con `auth.can('view_costs')`. `ProductView` y `LotView` devuelven `costCents`/`unitCostCents: null` al no tener permiso.
@@ -28,6 +28,7 @@
 - P2-06 cerrada: VC final verde (lint, typecheck, 501 pruebas/52 archivos y build); prueba manual de Vendedor confirmó costos ocultos, Reportes ausente del menú y `#/reportes` redirigido a Vender. Se creó `plan-f2-done`.
 - Datos temporales a limpiar al finalizar: cuenta Vendedor de prueba, categoría y producto ficticios (precio Bs 100, costo Bs 40). No se creó ningún lote ni venta.
 - P5-01: `src/shared/money.test.ts` falló inicialmente porque faltaba el módulo; agregado `src/shared/money.ts`. 5 pruebas pasan, lint y typecheck verdes. Regla aprobada: un solo separador decimal; `1.234,50` se rechaza; tope Bs 1.000.000.000.
+- P5-01 micro-paso 2: caja usa el helper; ventas y compras mantienen sus exportaciones públicas como reexportaciones; mensajes de compras usan `formatCents`. Pruebas focalizadas: 58/58; lint y typecheck verdes.
 - Artefactos ajenos preservados en `stash@{0}`: `relevo: artefactos sin verificar ajenos a P1-06`.
 
 ## En progreso
@@ -52,8 +53,8 @@
 - `8e8f53e` — implementación P2-04: bloqueo e inactividad, con el ticket montado.
 
 ## Siguiente paso exacto
-1. Migrar caja, ventas, compras, Inventario y Reportes a `src/shared/money.ts`, retirando las implementaciones repetidas y manteniendo las puertas públicas existentes.
-2. Reemplazar los mensajes `toFixed(2)` de compras, ejecutar las pruebas afectadas y el grep de `Intl.NumberFormat('es-BO')`; completar VR y commit P5-01.
+1. Migrar `ProductList`, `LotList`, `ExpirationAlerts` y `ReportsScreen` a `src/shared/money.ts`.
+2. Ejecutar pruebas de Inventario/Reportes, lint/typecheck, comprobar que `Intl.NumberFormat('es-BO')` solo quede en `src/shared/`, completar VR y commit P5-01.
 
 ## Decisiones y supuestos
 - P1-07 sigue opcional `[B]`; no se implementó.
@@ -65,3 +66,4 @@
 - Manual P2-06 ✅ 2026-12-07: costos ocultos con producto ficticio; Reportes ausente del menú y acceso directo redirigido a Vender.
 - VR correctivas P2-03/P2-04 ✅: `src/app.test.tsx` (7/7), lint y typecheck; commits `b620a01` y `e49cd56`.
 - VR P5-01 micro-paso 1 ✅: `npm run test -- src/shared/money.test.ts` (5/5), `npm run lint`, `npm run typecheck`.
+- VR P5-01 micro-paso 2 ✅: pruebas focalizadas de dinero, caja, ventas y compras (58/58), lint y typecheck.
