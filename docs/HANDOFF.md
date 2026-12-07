@@ -2,7 +2,7 @@
 
 - Actualizado: 2026-12-07 (America/La_Paz)
 - Rama: `plan/correccion-total` · Última tarea: P6-01 (supuestos y requisitos)
-- Remoto sincronizado hasta `c36235b` antes del checkpoint P6-01.
+- Remoto sincronizado hasta `dfa80ee` en `origin/plan/correccion-total`.
 
 ## Estado
 - Fase F2 completa · 18 de 31 tareas `[A]`/`[B]` hechas.
