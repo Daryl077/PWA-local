@@ -42,6 +42,8 @@ export interface AuthService {
   can(action: Action): boolean
   createSeller(name: string, password: string): Promise<Result<UserInfo>>
   setSellerActive(id: Id, active: boolean): Promise<Result<UserInfo>>
+  resetSellerPassword(id: Id, newPassword: string): Promise<Result<void>>
+  changeOwnPassword(currentPassword: string, newPassword: string): Promise<Result<void>>
   listSellers(): Promise<UserInfo[]>
 }
 

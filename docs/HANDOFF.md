@@ -1,12 +1,12 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: plan/correccion-total · Último commit: fix(inventory): oculta costos en servicios y vistas (P2-02)
-- Remoto sincronizado: pendiente de publicar
+- Rama: plan/correccion-total · Último commit: fix(inventory): oculta costos según permisos (P2-02)
+- Remoto sincronizado: sí, hasta `62886dc`
 
 ## Estado
 - Fase actual: F2 · Tareas hechas: 12 de 31 (`[A]` y `[B]`, sección 0.5)
-- Tarea en curso: ninguna
+- Tarea en curso: P2-03 · contrato C-4 aprobado; falta commit y luego implementación TDD
 
 ## Hecho desde el último checkpoint
 - P2-02 (RF-SEG-02): `listProducts`, `listLots` y `listExpiringLots` deciden la visibilidad del costo con `auth.can('view_costs')`. `ProductView` y `LotView` devuelven `costCents`/`unitCostCents: null` al no tener permiso.
@@ -18,7 +18,7 @@
 - Artefactos ajenos preservados en `stash@{0}`: `relevo: artefactos sin verificar ajenos a P1-06`.
 
 ## En progreso
-- Ninguno.
+- P2-03 aprobado: contrato separado de implementación. En curso el cambio C-4 para restablecer contraseña de Vendedor y cambiar la propia.
 
 ## Bloqueos / observaciones
 - La suite completa requiere permiso ampliado en este entorno porque pruebas CLI de `context-pack` usan `spawnSync` y el sandbox responde `EPERM`.
@@ -35,9 +35,9 @@
 - `caf188d` — contrato C-5; implementación P2-02 — costos redactados por permiso.
 
 ## Siguiente paso exacto
-1. Ejecutar P2-03: contrato C-4 para restablecer contraseña de Vendedor (solo Dueño) y cambiar la propia contraseña.
-2. Probar autorización del Dueño, rechazo al Vendedor, invalidez de contraseña anterior y recuperación de cuenta con hash vacío.
-3. Presentar el plan de archivos/commits y esperar confirmación antes de cambiar el contrato compartido.
+1. Cerrar y publicar el commit del contrato C-4 de P2-03.
+2. Escribir pruebas primero para permisos, cambio/restablecimiento de hash y cuenta con hash vacío; luego implementar la UI de SellersScreen y “Mi cuenta”.
+3. Ejecutar VR de P2-03, actualizar estado/MEMORY/HANDOFF, crear commit con `Plan-Task: P2-03` y publicar.
 
 ## Decisiones y supuestos
 - P1-07 sigue opcional `[B]`; no se implementó.

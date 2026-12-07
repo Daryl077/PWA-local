@@ -87,7 +87,8 @@ type Action =
   | 'sell' | 'view_stock' | 'open_own_cash'
   | 'view_costs' | 'edit_prices' | 'adjust_stock' | 'manage_sellers'
   | 'view_reports' | 'make_backup' | 'receive_lot' | 'register_waste'
-  | 'manage_categories' | 'manage_products' | 'manage_purchases';
+  | 'manage_categories' | 'manage_products' | 'manage_purchases'
+  | 'change_own_password';
 
 interface AuthService {
   currentUser(): UserInfo | null;
@@ -97,6 +98,8 @@ interface AuthService {
   can(action: Action): boolean;
   createSeller(name: string, password: string): Promise<Result<UserInfo>>;
   setSellerActive(id: Id, active: boolean): Promise<Result<UserInfo>>;
+  resetSellerPassword(id: Id, newPassword: string): Promise<Result<void>>;
+  changeOwnPassword(currentPassword: string, newPassword: string): Promise<Result<void>>;
   listSellers(): Promise<UserInfo[]>;
 }
 
