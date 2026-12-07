@@ -6,7 +6,7 @@
 
 ## Estado
 - Fase actual: F2 · Tareas hechas: 12 de 31 (`[A]` y `[B]`, sección 0.5)
-- Tarea en curso: P2-03 · contrato C-4 aprobado; falta commit y luego implementación TDD
+- Tarea en curso: P2-03 · commit C-4 `6d3798e`; corrigiendo la unión `Action` omitida antes de seguir
 
 ## Hecho desde el último checkpoint
 - P2-02 (RF-SEG-02): `listProducts`, `listLots` y `listExpiringLots` deciden la visibilidad del costo con `auth.can('view_costs')`. `ProductView` y `LotView` devuelven `costCents`/`unitCostCents: null` al no tener permiso.
@@ -18,7 +18,8 @@
 - Artefactos ajenos preservados en `stash@{0}`: `relevo: artefactos sin verificar ajenos a P1-06`.
 
 ## En progreso
-- P2-03 aprobado: contrato separado de implementación. En curso el cambio C-4 para restablecer contraseña de Vendedor y cambiar la propia.
+- P2-03 aprobado: contrato C-4 separado en `6d3798e`. Las pruebas TDD de dominio fallaron primero (6 métodos ausentes y 2 permisos); servicio implementado y 34 pruebas de auth/permisos pasan.
+- Typecheck detectó que `change_own_password` estaba en la documentación pero faltaba en `Action` de código; se añade como commit contractual correctivo antes de retomar la UI.
 
 ## Bloqueos / observaciones
 - La suite completa requiere permiso ampliado en este entorno porque pruebas CLI de `context-pack` usan `spawnSync` y el sandbox responde `EPERM`.
@@ -35,8 +36,8 @@
 - `caf188d` — contrato C-5; implementación P2-02 — costos redactados por permiso.
 
 ## Siguiente paso exacto
-1. Cerrar y publicar el commit del contrato C-4 de P2-03.
-2. Escribir pruebas primero para permisos, cambio/restablecimiento de hash y cuenta con hash vacío; luego implementar la UI de SellersScreen y “Mi cuenta”.
+1. Publicar el commit contractual correctivo de `Action` y añadir el método faltante al fake de Inventario.
+2. Cerrar pruebas UI de SellersScreen y “Mi cuenta”, y crear `docs/REQUISITOS-AÑADIDOS.md` para RF-SEG-06.
 3. Ejecutar VR de P2-03, actualizar estado/MEMORY/HANDOFF, crear commit con `Plan-Task: P2-03` y publicar.
 
 ## Decisiones y supuestos

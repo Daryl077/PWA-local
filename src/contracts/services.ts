@@ -33,6 +33,7 @@ export type Action =
   | 'manage_categories'
   | 'manage_products'
   | 'manage_purchases'
+  | 'change_own_password'
 
 export interface AuthService {
   currentUser(): UserInfo | null
