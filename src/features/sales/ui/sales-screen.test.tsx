@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IsoDate, Result } from '../../../contracts/common'
 import type { CashSession, Product, Sale } from '../../../contracts/entities'
 import type { NewSale, SalesService } from '../../../contracts/services'
-import { createSalesFake } from '../fake'
+import { createCustomersFake, createSalesFake } from '../fake'
 import { SalesScreen } from './sales-screen'
 
 afterEach(() => {
@@ -167,6 +167,47 @@ describe('SalesScreen', () => {
     expect(registerSale).toHaveBeenCalledWith(
       expect.objectContaining({ payment: { type: 'qr', receiptConfirmed: true } }),
       '2026-12-01',
+    )
+  })
+
+  it('permite vender a crédito y muestra el disponible del cliente (RF-RPT-03)', async () => {
+    const customer = {
+      id: 'customer-1', name: 'Cliente frecuente', phone: '',
+      creditLimitCents: 5000, creditDays: 15, active: true,
+    }
+    const sales = createSalesFake({ pricesByProductId: { cerveza: 700 }, initialCustomers: [customer] })
+    const registerSale = vi.spyOn(sales, 'registerSale')
+    const customers = createCustomersFake({
+      initialCustomers: [customer],
+      initialSales: [{
+        id: 'old-sale', cashSessionId: 'session-1', sellerId: 'seller-1', lines: [], totalCents: 3000,
+        payment: { type: 'credit', customerId: 'customer-1', dueDate: '2026-12-15' },
+        createdAt: '2026-12-01T12:00:00.000Z',
+      }],
+    })
+    render(
+      <SalesScreen
+        inventoryService={{ listProducts: async () => PRODUCTS }}
+        salesService={sales}
+        cashService={{ getOpenSession: async () => OPEN_SESSION }}
+        customersService={customers}
+        sellerId="seller-1"
+        today="2026-12-07"
+      />,
+    )
+    await addProduct('Cerveza Paceña')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Crédito' }))
+
+    expect(screen.getByLabelText('Cliente para crédito')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Cliente para crédito'), { target: { value: 'customer-1' } })
+    expect(screen.getByText('Disponible: Bs 20,00')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cobrar' }))
+
+    expect(await screen.findByText('Venta de Bs 7,00 registrada.')).toBeInTheDocument()
+    expect(registerSale).toHaveBeenCalledWith(
+      expect.objectContaining({ payment: { type: 'credit', customerId: 'customer-1' } }),
+      '2026-12-07',
     )
   })
 

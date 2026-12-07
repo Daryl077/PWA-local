@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { AppError, Cents, Id, IsoDate } from '../../../contracts/common'
 import type {
   CashService,
+  CustomerOption,
+  CustomersService,
   InventoryService,
   NewPayment,
   ProductView,
@@ -18,12 +20,13 @@ export type SalesScreenCash = Pick<CashService, 'getOpenSession'>
 export type SalesScreenProps = {
   inventoryService?: SalesScreenInventory
   salesService?: Pick<SalesService, 'registerSale'>
+  customersService?: Pick<CustomersService, 'listCustomerOptions'>
   cashService?: SalesScreenCash
   sellerId?: Id
   today?: IsoDate
 }
 
-type PaymentMethod = 'cash' | 'qr'
+type PaymentMethod = 'cash' | 'qr' | 'credit'
 type CashStatus = 'unknown' | 'checking' | 'open' | 'closed'
 type ScreenMessage = { tone: 'error' | 'success'; text: string }
 
@@ -41,6 +44,7 @@ const PRIMARY_BUTTON =
 export function SalesScreen({
   inventoryService,
   salesService,
+  customersService,
   cashService,
   sellerId,
   today,
@@ -49,6 +53,8 @@ export function SalesScreen({
   const [search, setSearch] = useState('')
   const [quantities, setQuantities] = useState<Record<Id, number>>({})
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
+  const [selectedCustomerId, setSelectedCustomerId] = useState('')
+  const { customerOptions, refreshCustomerOptions } = useCustomerOptions(customersService)
   const [receivedInput, setReceivedInput] = useState('')
   const [qrConfirmed, setQrConfirmed] = useState(false)
   const cashStatus = useCashStatus(cashService, sellerId)
@@ -71,6 +77,8 @@ export function SalesScreen({
     paymentMethod,
     qrConfirmed,
     receivedCents,
+    totalCents,
+    selectedCustomer: customerOptions.find((customer) => customer.id === selectedCustomerId),
     saving,
   })
 
@@ -85,6 +93,11 @@ export function SalesScreen({
 
   function changePaymentMethod(method: PaymentMethod) {
     setPaymentMethod(method)
+    setPendingSaleId(null)
+  }
+
+  function changeCustomer(customerId: string) {
+    setSelectedCustomerId(customerId)
     setPendingSaleId(null)
   }
 
@@ -109,7 +122,7 @@ export function SalesScreen({
     if (checkoutInFlight.current) return
     if (!salesService || !sellerId) return
 
-    const payment = buildPayment(paymentMethod, receivedInput, qrConfirmed)
+    const payment = buildPayment(paymentMethod, receivedInput, qrConfirmed, selectedCustomerId)
     if (!payment.ok) {
       setMessage({ tone: 'error', text: payment.message })
       return
@@ -146,6 +159,7 @@ export function SalesScreen({
         text: `Venta de ${formatCents(result.value.totalCents)} registrada.`,
       })
       resetTicket()
+      if (paymentMethod === 'credit') await refreshCustomerOptions()
     } catch {
       setMessage({ tone: 'error', text: describeError(storageError()) })
     } finally {
@@ -187,11 +201,15 @@ export function SalesScreen({
         />
         <TicketPanel
           canPay={canPay}
+          canUseCredit={Boolean(customersService)}
           cashStatus={cashStatus}
           cartLines={cartLines}
           changeCents={receivedCents === null ? null : receivedCents - totalCents}
           message={message}
           paymentMethod={paymentMethod}
+          customerOptions={customerOptions}
+          selectedCustomerId={selectedCustomerId}
+          onCustomerChange={changeCustomer}
           qrConfirmed={qrConfirmed}
           receivedInput={receivedInput}
           saving={saving}
@@ -344,16 +362,20 @@ function ProductCard({ product, quantity, onAdd }: ProductCardProps) {
 
 type TicketPanelProps = {
   canPay: boolean
+  canUseCredit: boolean
   cashStatus: CashStatus
   cartLines: CartLine[]
   changeCents: Cents | null
   message: ScreenMessage | null
   paymentMethod: PaymentMethod
+  customerOptions: CustomerOption[]
+  selectedCustomerId: string
   qrConfirmed: boolean
   receivedInput: string
   saving: boolean
   totalCents: Cents
   onMethodChange: (method: PaymentMethod) => void
+  onCustomerChange: (customerId: string) => void
   onQrConfirmedChange: (confirmed: boolean) => void
   onQuantityChange: (productId: Id, amount: 1 | -1) => void
   onReceivedChange: (value: string) => void
@@ -362,16 +384,20 @@ type TicketPanelProps = {
 
 function TicketPanel({
   canPay,
+  canUseCredit,
   cashStatus,
   cartLines,
   changeCents,
   message,
   paymentMethod,
+  customerOptions,
+  selectedCustomerId,
   qrConfirmed,
   receivedInput,
   saving,
   totalCents,
   onMethodChange,
+  onCustomerChange,
   onQrConfirmedChange,
   onQuantityChange,
   onReceivedChange,
@@ -436,6 +462,11 @@ function TicketPanel({
         <PaymentSection
           changeCents={changeCents}
           paymentMethod={paymentMethod}
+          canUseCredit={canUseCredit}
+          customerOptions={customerOptions}
+          selectedCustomerId={selectedCustomerId}
+          totalCents={totalCents}
+          onCustomerChange={onCustomerChange}
           qrConfirmed={qrConfirmed}
           receivedInput={receivedInput}
           onMethodChange={onMethodChange}
@@ -476,9 +507,14 @@ function TicketPanel({
 type PaymentSectionProps = {
   changeCents: Cents | null
   paymentMethod: PaymentMethod
+  canUseCredit: boolean
+  customerOptions: CustomerOption[]
+  selectedCustomerId: string
+  totalCents: Cents
   qrConfirmed: boolean
   receivedInput: string
   onMethodChange: (method: PaymentMethod) => void
+  onCustomerChange: (customerId: string) => void
   onQrConfirmedChange: (confirmed: boolean) => void
   onReceivedChange: (value: string) => void
 }
@@ -486,17 +522,24 @@ type PaymentSectionProps = {
 function PaymentSection({
   changeCents,
   paymentMethod,
+  canUseCredit,
+  customerOptions,
+  selectedCustomerId,
+  totalCents,
   qrConfirmed,
   receivedInput,
   onMethodChange,
+  onCustomerChange,
   onQrConfirmedChange,
   onReceivedChange,
 }: PaymentSectionProps) {
+  const methods: PaymentMethod[] = canUseCredit ? ['cash', 'qr', 'credit'] : ['cash', 'qr']
+  const selectedCustomer = customerOptions.find((customer) => customer.id === selectedCustomerId)
   return (
     <fieldset>
       <legend className="mb-2 text-sm font-semibold">Método de pago</legend>
-      <div className="grid grid-cols-2 gap-2">
-        {(['cash', 'qr'] as const).map((method) => (
+      <div className="grid grid-cols-3 gap-2">
+        {methods.map((method) => (
           <button
             aria-pressed={paymentMethod === method}
             className={`${PAGE_BUTTON} px-2 text-sm ${
@@ -506,7 +549,7 @@ function PaymentSection({
             type="button"
             onClick={() => onMethodChange(method)}
           >
-            {method === 'cash' ? 'Efectivo' : 'QR'}
+            {paymentMethodName(method)}
           </button>
         ))}
       </div>
@@ -532,7 +575,7 @@ function PaymentSection({
             </p>
           ) : null}
         </div>
-      ) : (
+      ) : paymentMethod === 'qr' ? (
         <label className="mt-3 flex min-h-11 items-center gap-2 text-sm font-medium text-stone-700">
           <input
             checked={qrConfirmed}
@@ -542,6 +585,32 @@ function PaymentSection({
           />
           Confirmo que recibí el comprobante QR
         </label>
+      ) : (
+        <div className="mt-3 space-y-2">
+          <label className="block text-sm font-semibold text-stone-700" htmlFor="credit-customer">
+            Cliente para crédito
+          </label>
+          <select
+            className="min-h-11 w-full rounded-lg border border-stone-300 px-3"
+            id="credit-customer"
+            value={selectedCustomerId}
+            onChange={(event) => onCustomerChange(event.target.value)}
+          >
+            <option value="">Elige un cliente</option>
+            {customerOptions.map((customer) => (
+              <option key={customer.id} value={customer.id}>
+                {customer.name} · {formatCents(customer.availableCreditCents)}
+              </option>
+            ))}
+          </select>
+          <p className="text-sm text-stone-700" role="status">
+            Disponible: {selectedCustomer ? formatCents(selectedCustomer.availableCreditCents) : formatCents(0)}
+          </p>
+          {selectedCustomer && selectedCustomer.availableCreditCents < totalCents ? (
+            <p className="text-sm text-red-800" role="alert">El crédito disponible no cubre esta venta.</p>
+          ) : null}
+          {customerOptions.length === 0 ? <p className="text-sm text-stone-600">No hay clientes activos disponibles.</p> : null}
+        </div>
       )}
     </fieldset>
   )
@@ -599,6 +668,33 @@ function useCashStatus(
   return status
 }
 
+function useCustomerOptions(customersService: SalesScreenProps['customersService']) {
+  const [customerOptions, setCustomerOptions] = useState<CustomerOption[]>([])
+
+  useEffect(() => {
+    if (!customersService) return
+
+    let active = true
+    void customersService.listCustomerOptions().then((options) => {
+      if (active) setCustomerOptions(options)
+    }).catch(() => {
+      if (active) setCustomerOptions([])
+    })
+    return () => { active = false }
+  }, [customersService])
+
+  async function refreshCustomerOptions() {
+    if (!customersService) return
+    try {
+      setCustomerOptions(await customersService.listCustomerOptions())
+    } catch {
+      setCustomerOptions([])
+    }
+  }
+
+  return { customerOptions, refreshCustomerOptions }
+}
+
 type CanPayInput = {
   cartCount: number
   cashStatus: CashStatus
@@ -606,6 +702,8 @@ type CanPayInput = {
   paymentMethod: PaymentMethod
   qrConfirmed: boolean
   receivedCents: Cents | null
+  totalCents: Cents
+  selectedCustomer: CustomerOption | undefined
   saving: boolean
 }
 
@@ -613,7 +711,8 @@ function canPayNow(input: CanPayInput): boolean {
   if (!input.connected || input.cartCount === 0 || input.saving) return false
   if (input.cashStatus === 'closed') return false
   if (input.paymentMethod === 'cash') return input.receivedCents !== null
-  return input.qrConfirmed
+  if (input.paymentMethod === 'qr') return input.qrConfirmed
+  return Boolean(input.selectedCustomer && input.selectedCustomer.availableCreditCents >= input.totalCents)
 }
 
 function catalogNotice(input: {
@@ -663,7 +762,12 @@ function buildPayment(
   method: PaymentMethod,
   receivedInput: string,
   qrConfirmed: boolean,
+  customerId: Id,
 ): PaymentDraft {
+  if (method === 'credit') {
+    if (!customerId) return { ok: false, message: 'Elige un cliente para registrar la venta a crédito.' }
+    return { ok: true, value: { type: 'credit', customerId } }
+  }
   if (method === 'qr') {
     if (!qrConfirmed) {
       return { ok: false, message: 'Confirma el comprobante del QR antes de cobrar.' }
@@ -680,6 +784,12 @@ function buildPayment(
   }
 
   return { ok: true, value: { type: 'cash', receivedCents } }
+}
+
+function paymentMethodName(method: PaymentMethod): string {
+  if (method === 'cash') return 'Efectivo'
+  if (method === 'qr') return 'QR'
+  return 'Crédito'
 }
 
 function describeError(error: AppError): string {
