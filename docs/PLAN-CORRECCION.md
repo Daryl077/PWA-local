@@ -279,7 +279,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: en `AuthServiceImpl` (memoria): tras 5 fallos seguidos de `login`/`unlock`, espera creciente (30 s, 1 min, 5 min…) con mensaje claro; si el usuario no existe o está inactivo, ejecutar igualmente una verificación PBKDF2 ficticia para igualar tiempos.
   - Listo cuando: pruebas (con reloj inyectable) del bloqueo temporal y de que un login correcto reinicia el contador.
 
-- [ ] [A] **P2-06 COMPUERTA F2** · S · Dep: P2-01…P2-03
+- [x] [A] **P2-06 COMPUERTA F2** · S · Dep: P2-01…P2-03
   - Hacer: **VC**; prueba manual: Vendedor no ve costos ni reportes, ni por UI ni por servicio; actualizar `MEMORY.md`; commit y `git tag plan-f2-done`.
 
 ---

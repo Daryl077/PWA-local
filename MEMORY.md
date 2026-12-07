@@ -1,7 +1,7 @@
 # MEMORY.md
 
 ## Estado actual
-- **Plan de corrección:** F1 completada; P2-01 a P2-04 hechos, F2 en progreso (14 tareas de 31). P2-06 revisión manual verde; dos esperas de errores tras PBKDF2 ahora usan 10 s; falta repetir VC completa.
+- **Plan de corrección:** F1 y compuerta F2 completadas; 15 tareas de 31. P2-06 verificada manual y automáticamente; suite 501/501, lint, typecheck y build verdes.
 - **Base:** lint, typecheck, suite completa y build pasan. Node >=22.12.0; React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5.
 - **Storage:** Dexie v2 (`version(1)` intacta; v2 agrega `suppliers`, `purchases`, `supplierPayments`).
 - **Módulos:** auth de referencia; compras/proveedores/crédito listas y atómicas; ventas validan permiso, identidad, producto activo, líneas fusionadas y límite 10.000; inventario redacta costos según `view_costs`. T-017 sigue pendiente.
