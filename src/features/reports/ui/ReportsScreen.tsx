@@ -4,6 +4,7 @@ import type { AppError, Cents, IsoDate } from '../../../contracts/common'
 import type { WasteReason } from '../../../contracts/entities'
 import type {
   AuthService,
+  CustomerReceivable,
   DailyShiftReport,
   ProductProfitReport,
   ReportsService,
@@ -12,7 +13,7 @@ import type {
 import { todayInLaPaz } from '../../../shared/dates'
 import { formatCents } from '../../../shared/money'
 
-type View = 'daily' | 'profits' | 'waste'
+type View = 'daily' | 'profits' | 'waste' | 'receivables'
 
 type ListViewState<T> = {
   data: T[] | null
@@ -34,11 +35,13 @@ type WasteState = {
   today: IsoDate
 }
 
+type ReceivablesState = ListViewState<CustomerReceivable>
+
 export type ReportsScreenProps = {
   auth: Pick<AuthService, 'can' | 'currentUser'>
   reports: Pick<
     ReportsService,
-    'getDailyShiftSummary' | 'getProductProfits' | 'getWasteAndExpiryReport'
+    'getDailyShiftSummary' | 'getProductProfits' | 'getWasteAndExpiryReport' | 'getReceivables'
   >
   today?: IsoDate
 }
@@ -146,6 +149,7 @@ export function ReportsScreen({ auth, reports, today: todayProp }: ReportsScreen
     data: null,
     error: null,
   })
+  const [receivables, setReceivables] = useState<ReceivablesState>({ data: null, error: null })
 
   const user = auth.currentUser()
   const canViewReports = Boolean(user && auth.can('view_reports'))
@@ -180,6 +184,17 @@ export function ReportsScreen({ auth, reports, today: todayProp }: ReportsScreen
       else setWaste((current) => ({ ...current, error: result.error }))
     } catch {
       setWaste((current) => ({ ...current, error: loadReportsError() }))
+    }
+  }
+
+  async function consultReceivables(): Promise<void> {
+    setReceivables({ data: null, error: null })
+    try {
+      const result = await reports.getReceivables(today)
+      if (result.ok) setReceivables({ data: result.value, error: null })
+      else setReceivables({ data: null, error: result.error })
+    } catch {
+      setReceivables({ data: null, error: loadReportsError() })
     }
   }
 
@@ -221,6 +236,14 @@ export function ReportsScreen({ auth, reports, today: todayProp }: ReportsScreen
           label="Mermas y vencimientos"
           onClick={() => setView('waste')}
         />
+        <TabButton
+          active={view === 'receivables'}
+          label="Cuentas por cobrar"
+          onClick={() => {
+            setView('receivables')
+            void consultReceivables()
+          }}
+        />
       </div>
 
       {view === 'daily' && (
@@ -256,6 +279,33 @@ export function ReportsScreen({ auth, reports, today: todayProp }: ReportsScreen
           onConsult={consultWaste}
         />
       )}
+      {view === 'receivables' && <ReceivablesView data={receivables.data} error={receivables.error} />}
+    </section>
+  )
+}
+
+function ReceivablesView(props: { data: CustomerReceivable[] | null; error: AppError | null }) {
+  const status = viewStatus(props.data?.length ?? null, props.error !== null)
+  return (
+    <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-semibold text-stone-900">Cuentas por cobrar</h2>
+      <ErrorNotice error={props.error} />
+      {status === 'loading' && <p role="status" className="text-stone-700">Cargando cuentas por cobrar…</p>}
+      {status === 'empty' && <p role="status" className="text-stone-700">No hay cuentas por cobrar pendientes.</p>}
+      {status === 'ready' && props.data?.map((receivable) => (
+        <article key={receivable.customerId} className="space-y-2 rounded-xl border border-stone-200 p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-semibold text-stone-900">{receivable.customerName}</h3>
+            <p className="font-semibold text-stone-900">Saldo pendiente: {formatCents(receivable.outstandingCents)}</p>
+          </div>
+          <ul className="grid gap-1 text-sm text-stone-700 sm:grid-cols-2">
+            <li>0–30 días: {formatCents(receivable.aging.days0To30Cents)}</li>
+            <li>31–60 días: {formatCents(receivable.aging.days31To60Cents)}</li>
+            <li>61–90 días: {formatCents(receivable.aging.days61To90Cents)}</li>
+            <li>Más de 90 días: {formatCents(receivable.aging.over90DaysCents)}</li>
+          </ul>
+        </article>
+      ))}
     </section>
   )
 }
