@@ -10,6 +10,7 @@ import type {
   WasteAndExpiryReport,
 } from '../../../contracts/services'
 import { todayInLaPaz } from '../../../shared/dates'
+import { formatCents } from '../../../shared/money'
 
 type View = 'daily' | 'profits' | 'waste'
 
@@ -52,14 +53,6 @@ const field =
 
 function localToday(): IsoDate {
   return todayInLaPaz()
-}
-
-function formatCents(cents: Cents): string {
-  const sign = cents < 0 ? '-' : ''
-  const abs = Math.abs(cents)
-  const enteros = Math.floor(abs / 100)
-  const centavos = abs % 100
-  return `Bs ${sign}${enteros.toLocaleString('es-BO')},${String(centavos).padStart(2, '0')}`
 }
 
 function formatOptionalCents(cents: Cents | null): string {

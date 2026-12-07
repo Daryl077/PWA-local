@@ -345,7 +345,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
 
 ### FASE 5 — Saneamiento
 
-- [ ] [A] **P5-01 Dinero compartido** · M · Dep: P1-08 · Req: RNF-PLA-02
+- [x] [A] **P5-01 Dinero compartido** · M · Dep: P1-08 · Req: RNF-PLA-02
   - Hacer: `src/shared/money.ts` con `formatCents` (formato `Bs 1.234,50`; negativos siempre `-Bs 50,00`) y `parseBsToCents` (acepta coma o punto, ignora espacios, **rechaza** más de 2 decimales y todo lo que no sea entero seguro, tope razonable). Reemplazar **las 7 copias** de `formatCents` (cash-screen, sales/money, purchases/format, LotList, ProductList, ExpirationAlerts, ReportsScreen) y las 3 de `parseBsToCents`; los mensajes con `toFixed(2)` de `purchases-service.ts` usan `formatCents`. Verificar que `scripts/eslint-feature-boundaries.mjs` permite importar `src/shared/`.
   - Listo cuando: pruebas de `money.ts` (incluye negativos, "1.234,50" rechazado/aceptado según regla documentada, desborde) y `grep -rn "new Intl.NumberFormat('es-BO'" src` solo aparece en `src/shared/`.
 

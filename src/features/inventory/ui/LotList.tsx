@@ -1,5 +1,6 @@
-import type { Cents, Id, IsoDate, IsoDateTime } from '../../../contracts/common'
+import type { Id, IsoDate, IsoDateTime } from '../../../contracts/common'
 import type { LotView } from '../../../contracts/services'
+import { formatCents } from '../../../shared/money'
 
 type Props = {
   lots: LotView[]
@@ -19,10 +20,6 @@ const dateFormatter = new Intl.DateTimeFormat('es-BO', {
   timeZone: 'America/La_Paz',
 })
 
-const numberFormatter = new Intl.NumberFormat('es-BO', {
-  maximumFractionDigits: 0,
-})
-
 const actionClasses =
   'min-h-11 rounded-lg border border-stone-300 px-4 text-sm font-medium text-stone-800 ' +
   'hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600'
@@ -33,15 +30,6 @@ function formatDate(date: IsoDate): string {
 
 function formatTimestamp(timestamp: IsoDateTime): string {
   return dateFormatter.format(new Date(timestamp))
-}
-
-function formatCents(cents: Cents): string {
-  const sign = cents < 0 ? '-' : ''
-  const absolute = Math.abs(cents)
-  const whole = Math.trunc(absolute / 100)
-  const fraction = String(absolute % 100).padStart(2, '0')
-
-  return `${sign}Bs ${numberFormatter.format(whole)},${fraction}`
 }
 
 export function LotList({

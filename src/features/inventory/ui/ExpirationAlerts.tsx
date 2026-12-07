@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import type { AppError, IsoDate } from '../../../contracts/common'
 import type { AuthService, ExpiringLot, InventoryService } from '../../../contracts/services'
+import { formatCents } from '../../../shared/money'
 
 type Props = {
   inventoryService: Pick<InventoryService, 'listExpiringLots'>
@@ -9,14 +10,9 @@ type Props = {
   today: IsoDate
 }
 
-const numberFormatter = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 0 })
 const dateFormatter = new Intl.DateTimeFormat('es-BO', {
   day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/La_Paz',
 })
-
-function formatCents(cents: number): string {
-  return `Bs ${numberFormatter.format(Math.trunc(cents / 100))},${String(cents % 100).padStart(2, '0')}`
-}
 
 function formatDate(date: IsoDate): string {
   return dateFormatter.format(new Date(`${date}T12:00:00.000Z`))

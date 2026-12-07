@@ -1,4 +1,5 @@
 import type { ProductView } from '../../../contracts/services'
+import { formatCents } from '../../../shared/money'
 
 type Props = {
   products: readonly ProductView[]
@@ -6,12 +7,6 @@ type Props = {
   canManage: boolean
   onEdit: (product: ProductView) => void
   onDelete: (product: ProductView) => void
-}
-
-const wholeNumber = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 0 })
-
-function formatCents(cents: number): string {
-  return `Bs ${wholeNumber.format(Math.trunc(cents / 100))},${String(cents % 100).padStart(2, '0')}`
 }
 
 export function ProductList({ products, showCosts, canManage, onEdit, onDelete }: Props) {
