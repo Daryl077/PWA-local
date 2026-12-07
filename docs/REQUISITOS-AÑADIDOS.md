@@ -1,5 +1,7 @@
 # Requisitos añadidos
 
+Al cierre de P6-01, los requisitos nuevos implementados son RF-SEG-06 y RF-SEG-07. RF-RPT-03 es un requisito existente y se mantiene en `docs/Requerimientos.md` sin modificar.
+
 ## RF-SEG-06 — Restablecer y cambiar contraseñas
 
 - El Dueño puede asignar una contraseña nueva a una cuenta de Vendedor sin conocer la contraseña anterior.

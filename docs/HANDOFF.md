@@ -1,14 +1,20 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: `plan/correccion-total` · Último commit funcional: `7ba7812` (P5-03)
-- Remoto sincronizado hasta `4c41cc2` en `origin/plan/correccion-total`.
+- Rama: `plan/correccion-total` · Última tarea: P6-01 (supuestos y requisitos)
+- Remoto sincronizado hasta `c36235b` antes del checkpoint P6-01.
 
 ## Estado
-- Fase F2 completa · 17 de 31 tareas `[A]`/`[B]` hechas.
-- P5-03 cerrado. Siguiente: P6-01, registrar supuestos y requisitos efectivamente implementados.
+- Fase F2 completa · 18 de 31 tareas `[A]`/`[B]` hechas.
+- P6-01 cerrado. Siguiente: P6-08, clientes y crédito: contrato y dominio.
 
 ## Hecho en este checkpoint
+- P6-01 documentó A-1 como R-12 (crédito a clientes) y A-12 como R-13 (restauración y contraseña del Dueño), bajo “Supuestos adoptados (confirmar con el dueño del negocio)”.
+- `docs/REQUISITOS-AÑADIDOS.md` confirma que los requisitos nuevos implementados son RF-SEG-06 y RF-SEG-07; RF-RPT-03 es existente y no se modificó en `docs/Requerimientos.md`.
+- `docs/TRAZABILIDAD.md` confirma RF-RPT-03 ❌; P6-08 a P6-10 siguen en alcance.
+- VR documental: cambios de `docs/REGLAS.md` y `docs/REQUISITOS-AÑADIDOS.md` solo agregan texto; `git diff --check` verde.
+- Los commits de P6-01 llevan `Plan-Task: P6-01`.
+- P5-03 se revalidó al relevo: grep sin resultados, 30 pruebas focalizadas, lint y typecheck verdes.
 - P5-03 eliminó `cash-summary.ts` y su prueba, `demo-seed.ts`, `InventoryRoute.tsx` y `PrototypeScreen.tsx`.
 - Se actualizó el test de ventas que aún nombraba Prototipo. `src/app.test.tsx` no tenía expectativas de Prototipo y no había ningún `it.todo` ejecutable pendiente.
 - Criterio: `rg -n 'Prototipo|cardCents|demo-seed' src` sin resultados.
@@ -37,7 +43,7 @@
 - `8e8f53e` — implementación P2-04: bloqueo e inactividad, con el ticket montado.
 
 ## Siguiente paso exacto
-1. Empezar P6-01. Registrar A-1 y A-12 en `docs/REGLAS.md` como supuestos adoptados; crear en `docs/REQUISITOS-AÑADIDOS.md` solo los requisitos nuevos ya implementados (RF-SEG-06 y RF-SEG-07). No editar `docs/Requerimientos.md`.
+1. Empezar P6-08. Confirmar que RF-RPT-03 siga ❌ en `docs/TRAZABILIDAD.md`; está confirmado al 2026-12-07. Luego leer la tarea P6-08 y los contratos relevantes antes de proponer el cambio C-6.
 
 ## Decisiones y supuestos
 - P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
@@ -46,6 +52,7 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- P6-01 ✅ 2026-12-07: `git diff --check`; comprobado que las reglas y requisitos agregados conservan texto previo y solo añaden contenido.
 - P5-03 ✅ 2026-12-07: `npm run lint`, `npm run typecheck`, `npm run test` (502/502), `npm run build`; grep del criterio vacío.
 - P5-01 ✅: 506 pruebas/53 archivos en su VC; lint, typecheck y build verdes.
 - P2-06 ✅: VC 501 pruebas/52 archivos y build; prueba manual de Vendedor confirmó costos ocultos, Reportes ausente del menú y `#/reportes` redirigido a Vender.

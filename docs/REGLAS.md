@@ -70,6 +70,20 @@ En compras a crédito (`paymentTerm: 'credit'`), se exige fecha de vencimiento (
 
 Ejemplo: compra a crédito de Bs 2.000,00 el 2026-11-01 a 30 días. Vence el 2026-12-01. Abono inicial Bs 500,00. Saldo pendiente: Bs 1.500,00.
 
+## Supuestos adoptados (confirmar con el dueño del negocio)
+
+Los siguientes supuestos guían la implementación y deben confirmarse con el dueño del negocio.
+
+## R-12 Crédito a clientes (supuesto A-1; RF-RPT-03)
+Solo el Dueño registra clientes con límite de crédito y plazo; un límite de 0 significa que el cliente no puede comprar a crédito. El plazo predeterminado es de 15 días. El Vendedor puede registrar una venta a crédito si no supera el saldo disponible. Las ventas a crédito no aumentan el efectivo ni el QR esperado; los abonos en efectivo sí aumentan el efectivo esperado del turno en que se reciben.
+
+Ejemplo: un cliente tiene límite Bs 500,00 y saldo disponible Bs 300,00. Una venta a crédito de Bs 250,00 deja Bs 50,00 disponibles; una venta de Bs 350,00 se rechaza. Un abono en efectivo de Bs 40,00 se suma al efectivo esperado del turno que lo recibe.
+
+## R-13 Restauración de respaldo y contraseña del Dueño (supuesto A-12; RNF-PLA-06)
+Al restaurar un respaldo, el Dueño que realiza la importación conserva su contraseña actual. Las demás cuentas quedan sin contraseña y el Dueño debe restablecerlas antes de que sus usuarios vuelvan a iniciar sesión.
+
+Ejemplo: después de restaurar, el Dueño entra con su contraseña vigente; una cuenta de Vendedor necesita que el Dueño le asigne una contraseña nueva.
+
 ## Pendientes por definir con el dueño
 - Cómo se registra una venta a crédito a clientes y las cuentas por cobrar (RF-RPT-03).
 - Valores definitivos de umbral de vencimiento por categoría.

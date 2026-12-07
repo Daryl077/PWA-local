@@ -380,7 +380,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
 
 > **Para la entrega del 14 solo se hacen P6-01, P6-08, P6-09, P6-10, P6-21 y P6-22**; el resto de la fase está `[DIFERIDA]`. Antes de empezar el crédito, confirma en `docs/TRAZABILIDAD.md` que RF-RPT-03 sigue ❌; si ya está ✅, salta P6-08 a P6-10.
 
-- [ ] [A] **P6-01 Registrar supuestos de negocio** · S · Dep: P1-08
+- [x] [A] **P6-01 Registrar supuestos de negocio** · S · Dep: P1-08
   - Hacer: copiar a `docs/REGLAS.md` solo los supuestos de la sección 8 que se vayan a implementar (A-1 y A-12 seguro) como "Supuestos adoptados (confirmar con el dueño del negocio)" y numerar las reglas nuevas (R-12…). Crear `docs/REQUISITOS-AÑADIDOS.md` con los requisitos nuevos que se vayan a implementar (sección 2, punto 6). **No se edita `docs/Requerimientos.md`.**
   - Listo cuando: ambos archivos actualizados y `git diff` solo agrega texto.
 
