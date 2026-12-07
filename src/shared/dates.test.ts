@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { todayInLaPaz } from './dates'
+import { isRealIsoDate, todayInLaPaz } from './dates'
 
 describe('todayInLaPaz', () => {
   it('usa la hora local de La Paz (UTC-4), no la UTC', () => {
@@ -42,5 +42,31 @@ describe('todayInLaPaz', () => {
     const fecha = todayInLaPaz(new Date('2026-01-05T12:00:00.000Z'))
     expect(fecha).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(fecha).toBe('2026-01-05')
+  })
+})
+
+describe('isRealIsoDate', () => {
+  it('acepta fechas válidas del calendario', () => {
+    expect(isRealIsoDate('2026-11-01')).toBe(true)
+    expect(isRealIsoDate('2024-02-29')).toBe(true) // bisiesto
+    expect(isRealIsoDate('2026-12-31')).toBe(true)
+  })
+
+  it('rechaza días inexistentes', () => {
+    expect(isRealIsoDate('2026-02-30')).toBe(false)
+    expect(isRealIsoDate('2026-04-31')).toBe(false)
+    expect(isRealIsoDate('2023-02-29')).toBe(false) // no bisiesto
+  })
+
+  it('rechaza formato inválido', () => {
+    expect(isRealIsoDate('2026-1-1')).toBe(false)
+    expect(isRealIsoDate('2026/11/01')).toBe(false)
+    expect(isRealIsoDate('')).toBe(false)
+    expect(isRealIsoDate('not-a-date')).toBe(false)
+  })
+
+  it('rechaza mes fuera de rango', () => {
+    expect(isRealIsoDate('2026-00-10')).toBe(false)
+    expect(isRealIsoDate('2026-13-01')).toBe(false)
   })
 })

@@ -1,8 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+// @vitest-environment node
+// Web Crypto (crypto.subtle) y fake-indexeddb no existen en jsdom.
+import 'fake-indexeddb/auto'
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AuthService, InventoryService, PurchasesService } from '../../../contracts/services'
-import { createInventoryFake } from '../../inventory'
+import { InventoryServiceImpl } from '../../inventory'
 import { MemoryStorage } from '../testing/memory-storage'
 import { PurchasesServiceImpl } from './purchases-service'
+import { StorageImpl } from '../../../../src/storage/storage'
 
 function createTestAuth(role: 'owner' | 'seller'): AuthService {
   const user = {
@@ -28,6 +33,7 @@ function createTestAuth(role: 'owner' | 'seller'): AuthService {
 
 describe('PurchasesServiceImpl (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
   let storage: MemoryStorage
+  let storageImpl: StorageImpl
   let ownerAuth: AuthService
   let sellerAuth: AuthService
   let inventory: InventoryService
@@ -38,9 +44,29 @@ describe('PurchasesServiceImpl (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
 
   beforeEach(async () => {
     storage = new MemoryStorage()
+    storageImpl = new StorageImpl()
+    await storageImpl.db.open()
+    await storageImpl.db.settings.clear()
+    await storageImpl.db.categories.clear()
+    await storageImpl.db.products.clear()
+    await storageImpl.db.lots.clear()
+    await storageImpl.db.suppliers.clear()
+    await storageImpl.db.purchases.clear()
+    await storageImpl.db.supplierPayments.clear()
+    await storageImpl.db.users.clear()
+    await storageImpl.db.stockMovements.clear()
+    await storageImpl.db.sales.clear()
+    await storageImpl.db.cashSessions.clear()
+    await storageImpl.db.cashExpenses.clear()
     ownerAuth = createTestAuth('owner')
     sellerAuth = createTestAuth('seller')
-    inventory = createInventoryFake()
+    inventory = new InventoryServiceImpl(storage, ownerAuth, {
+      now: () => '2026-11-01T10:00:00.000Z',
+      newId: (() => {
+        let count = 0
+        return () => `inv-id-${++count}`
+      })(),
+    })
 
     ownerService = new PurchasesServiceImpl(storage, ownerAuth, inventory, {
       now: () => '2026-11-01T10:00:00.000Z',
@@ -80,6 +106,10 @@ describe('PurchasesServiceImpl (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
     })
     if (!p2.ok) throw new Error('Failed to create product 2')
     productId2 = p2.value.id
+  })
+
+  afterEach(() => {
+    storageImpl.db.close()
   })
 
   describe('Control de acceso (R-11, manage_purchases)', () => {
@@ -506,6 +536,195 @@ describe('PurchasesServiceImpl (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
       if (!paymentRes.ok) {
         expect(paymentRes.error.what).toContain('Operación no permitida en compra al contado')
       }
+    })
+  })
+
+  describe('Atomicidad de compras (RF-COM-03)', () => {
+    it('3.ª línea vencida sin aceptar → rollback: cero lotes, movimientos y compras', async () => {
+      await storageImpl.repositories.suppliers.put({
+        id: 'sup-cbn',
+        name: 'CBN',
+        phone: '70000000',
+        orderChannel: 'WhatsApp',
+        notes: '',
+        active: true,
+      })
+
+      const storage = storageImpl
+      const storageService = new InventoryServiceImpl(storage, ownerAuth, {
+        now: () => '2026-11-01T10:00:00.000Z',
+        newId: (() => {
+          let count = 0
+          return () => `inv-id-${++count}`
+        })(),
+      })
+      const purchaseService = new PurchasesServiceImpl(
+        storage,
+        ownerAuth,
+        storageService,
+        {
+          now: () => '2026-11-01T10:00:00.000Z',
+          newId: (() => {
+            let count = 0
+            return () => `test-id-${++count}`
+          })(),
+        },
+      )
+
+      await storage.repositories.categories.put({
+        id: 'cat-1',
+        name: 'Cervezas',
+        expiryAlertDays: 30,
+      })
+      await storage.repositories.products.put({
+        id: 'prod-1',
+        name: 'Paceña 620ml',
+        categoryId: 'cat-1',
+        priceCents: 1500,
+        costCents: 1000,
+        minStock: 10,
+        isFavorite: true,
+        active: true,
+      })
+
+      const res = await purchaseService.registerPurchase({
+        supplierId: 'sup-cbn',
+        paymentTerm: 'cash',
+        lines: [
+          {
+            productId: 'prod-1',
+            quantity: 10,
+            expiryDate: '2027-05-15',
+            unitCostCents: 1000,
+          },
+          {
+            productId: 'prod-1',
+            quantity: 5,
+            expiryDate: '2027-06-20',
+            unitCostCents: 1000,
+          },
+          {
+            productId: 'prod-1',
+            quantity: 5,
+            expiryDate: '2025-01-01',
+            unitCostCents: 1000,
+          },
+        ],
+        notes: 'Compra con lote vencido',
+        userId: 'owner-user-id',
+      })
+
+      expect(res.ok).toBe(false)
+      if (!res.ok) {
+        expect(res.error.code).toBe('PURCHASE_LOT_ALREADY_EXPIRED')
+      }
+
+      const lots = await storage.repositories.lots.list()
+      expect(lots).toEqual([])
+      const movements = await storage.repositories.stockMovements.list()
+      expect(movements).toEqual([])
+      const purchases = await storage.repositories.purchases.list()
+      expect(purchases).toEqual([])
+      const payments = await storage.repositories.supplierPayments.list()
+      expect(payments).toEqual([])
+    })
+
+    it('compra válida: lotes, movimientos, compra y abono inicial persisten todo', async () => {
+      await storageImpl.repositories.suppliers.put({
+        id: 'sup-dist',
+        name: 'Distribuidora Central',
+        phone: '77788990',
+        orderChannel: 'WhatsApp',
+        notes: '',
+        active: true,
+      })
+
+      const storage = storageImpl
+      const storageService = new InventoryServiceImpl(storage, ownerAuth, {
+        now: () => '2026-11-01T10:00:00.000Z',
+        newId: (() => {
+          let count = 0
+          return () => `inv-id-${++count}`
+        })(),
+      })
+      const purchaseService = new PurchasesServiceImpl(
+        storage,
+        ownerAuth,
+        storageService,
+        {
+          now: () => '2026-11-01T10:00:00.000Z',
+          newId: (() => {
+            let count = 0
+            return () => `test-id-${++count}`
+          })(),
+        },
+      )
+
+      await storage.repositories.categories.put({
+        id: 'cat-1',
+        name: 'Cervezas',
+        expiryAlertDays: 30,
+      })
+      await storage.repositories.products.put({
+        id: 'prod-1',
+        name: 'Paceña 620ml',
+        categoryId: 'cat-1',
+        priceCents: 1500,
+        costCents: 1000,
+        minStock: 10,
+        isFavorite: true,
+        active: true,
+      })
+
+      const res = await purchaseService.registerPurchase({
+        supplierId: 'sup-dist',
+        paymentTerm: 'credit',
+        dueDate: '2026-12-01',
+        initialPaidCents: 5000,
+        lines: [
+          {
+            productId: 'prod-1',
+            quantity: 20,
+            expiryDate: '2027-05-15',
+            unitCostCents: 1000,
+          },
+          {
+            productId: 'prod-1',
+            quantity: 10,
+            expiryDate: '2027-06-20',
+            unitCostCents: 800,
+          },
+        ],
+        notes: 'Compra válida a crédito',
+        userId: 'owner-user-id',
+      })
+
+      expect(res.ok).toBe(true)
+      if (!res.ok) return
+
+      const purchase = res.value
+      expect(purchase.totalCents).toBe(28000)
+      expect(purchase.paidCents).toBe(5000)
+      expect(purchase.paymentTerm).toBe('credit')
+      expect(purchase.dueDate).toBe('2026-12-01')
+      expect(purchase.lines).toHaveLength(2)
+
+      const lots = await storage.repositories.lots.list()
+      expect(lots).toHaveLength(2)
+
+      const movements = await storage.repositories.stockMovements.list()
+      expect(movements).toHaveLength(2)
+      movements.forEach((m) => expect(m.type).toBe('receipt'))
+
+      const purchases = await storage.repositories.purchases.list()
+      expect(purchases).toHaveLength(1)
+      expect(purchases[0]?.id).toBe(purchase.id)
+
+      const payments = await storage.repositories.supplierPayments.list()
+      expect(payments).toHaveLength(1)
+      expect(payments[0]?.amountCents).toBe(5000)
+      expect(payments[0]?.note).toBe('Abono inicial')
+      expect(payments[0]?.purchaseId).toBe(purchase.id)
     })
   })
 })

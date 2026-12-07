@@ -1,7 +1,7 @@
 import type { AppError, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
 import type { Category, Lot, Product, Role, StockMovement, WasteReason } from '../../../contracts/entities'
 import type { AuthService, ExpiringLot, InventoryService, LotAllocation } from '../../../contracts/services'
-import type { Storage } from '../../../contracts/storage'
+import type { Repositories, Storage } from '../../../contracts/storage'
 import { todayInLaPaz } from '../../../shared/dates'
 import { InventoryServiceImpl as InventoryCatalogServiceImpl } from './inventory-catalog-service'
 import { createLot, isoDateSchema, invalidLotError } from './lot'
@@ -59,33 +59,6 @@ export class LotInventoryServiceImpl implements LotInventoryService {
       return notAuthorizedError(action)
     }
     return null
-  }
-
-  private async validateReceiveLotInput(input: {
-    quantity: number
-    productId: Id
-    expiryDate: IsoDate
-    acceptExpired?: boolean
-  }): Promise<Result<{ quantity: number }>> {
-    const parsedQuantity = positiveQuantitySchema.safeParse(input.quantity)
-    if (!parsedQuantity.success) {
-      return { ok: false, error: invalidLotQuantityError(parsedQuantity.error.issues[0]?.message) }
-    }
-
-    const parsedDate = isoDateSchema.safeParse(input.expiryDate)
-    if (!parsedDate.success) {
-      return { ok: false, error: invalidLotError(parsedDate.error.issues[0]?.message) }
-    }
-
-    const product = await this.storage.repositories.products.get(input.productId)
-    if (!product) return { ok: false, error: productNotFoundError(input.productId) }
-
-    const today = todayInLaPaz(new Date(this.now()))
-    if (input.expiryDate < today && !input.acceptExpired) {
-      return { ok: false, error: lotAlreadyExpiredError(input.expiryDate, today) }
-    }
-
-    return { ok: true, value: { quantity: parsedQuantity.data } }
   }
 
   /** Stock disponible del producto, sin contar lotes vencidos (RF-INV-02, R-02). */
@@ -149,48 +122,30 @@ export class LotInventoryServiceImpl implements LotInventoryService {
   }
 
   /** Crea el lote y su movimiento de ingreso en una sola transacción (RF-INV-03). */
-  async receiveLot(input: {
-    productId: Id
-    quantity: number
-    expiryDate: IsoDate
-    unitCostCents: number
-    userId: Id
-    /** Confirma explícitamente el ingreso de un lote ya vencido (RF-INV-02). */
-    acceptExpired?: boolean
-  }): Promise<Result<Lot>> {
+  async receiveLot(input: ReceiveLotInput): Promise<Result<Lot>> {
     const permError = this.checkPermission('receive_lot')
     if (permError) return { ok: false, error: permError }
 
-    const inputResult = await this.validateReceiveLotInput(input)
-    if (!inputResult.ok) return inputResult
+    // Valida antes de abrir la transacción: una entrada inválida no debe
+    // consumir una transacción (RF-INV-03).
+    const parsedQuantity = positiveQuantitySchema.safeParse(input.quantity)
+    if (!parsedQuantity.success) {
+      return { ok: false, error: invalidLotQuantityError(parsedQuantity.error.issues[0]?.message) }
+    }
+    const parsedDate = isoDateSchema.safeParse(input.expiryDate)
+    if (!parsedDate.success) {
+      return { ok: false, error: invalidLotError(parsedDate.error.issues[0]?.message) }
+    }
+    const product = await this.storage.repositories.products.get(input.productId)
+    if (!product) return { ok: false, error: productNotFoundError(input.productId) }
+    const today = todayInLaPaz(new Date(this.now()))
+    if (input.expiryDate < today && !input.acceptExpired) {
+      return { ok: false, error: lotAlreadyExpiredError(input.expiryDate, today) }
+    }
 
-    const receivedAt = this.now()
-    const lotResult = createLot({
-      id: this.newId(),
-      productId: input.productId,
-      expiryDate: input.expiryDate,
-      unitCostCents: input.unitCostCents,
-      receivedAt,
+    return await this.storage.transaction(async (repositories) => {
+      return await receiveLotIntoTx(input, repositories, this.now, this.newId)
     })
-    if (!lotResult.ok) return lotResult
-
-    const lot = lotResult.value
-    const movementResult = createReceiptMovement({
-      id: this.newId(),
-      lot,
-      quantity: inputResult.value.quantity,
-      userId: input.userId,
-      occurredAt: receivedAt,
-    })
-    if (!movementResult.ok) return movementResult
-
-    const movement = movementResult.value
-    await this.storage.transaction(async (repositories) => {
-      await repositories.lots.put(lot)
-      await repositories.stockMovements.add(movement)
-    })
-
-    return { ok: true, value: lot }
   }
 
   /** Merma de un lote; calcula la pérdida con su costo y exige motivo (RF-INV-05, R-06). */
@@ -450,4 +405,54 @@ function lotAlreadyExpiredError(expiryDate: IsoDate, today: string): AppError {
     why: `El lote vence el ${expiryDate} y hoy es ${today}.`,
     how: 'Si estás seguro de que quieres ingresarlo igual, confírmalo explícitamente.',
   }
+}
+
+/** Datos para recibir un lote dentro de una transacción (RF-INV-03). */
+export type ReceiveLotInput = {
+  productId: Id
+  quantity: number
+  expiryDate: IsoDate
+  unitCostCents: number
+  userId: Id
+  /** Confirma explícitamente el ingreso de un lote ya vencido (RF-INV-02). */
+  acceptExpired?: boolean
+}
+
+/**
+ * Crea el lote y su movimiento de ingreso dentro de una transacción ajena.
+ * Asume que la entrada ya fue validada (por `receiveLot` o por
+ * `registerPurchase`). No abre transacción propia: se espera dentro de una
+ * ajena, para que compra y stock queden en una sola.
+ */
+export async function receiveLotIntoTx(
+  input: ReceiveLotInput,
+  repos: Repositories,
+  now: () => IsoDateTime,
+  newId: () => Id,
+): Promise<Result<Lot>> {
+  const receivedAt = now()
+  const lotResult = createLot({
+    id: newId(),
+    productId: input.productId,
+    expiryDate: input.expiryDate,
+    unitCostCents: input.unitCostCents,
+    receivedAt,
+  })
+  if (!lotResult.ok) return lotResult
+
+  const lot = lotResult.value
+  const movementResult = createReceiptMovement({
+    id: newId(),
+    lot,
+    quantity: input.quantity,
+    userId: input.userId,
+    occurredAt: receivedAt,
+  })
+  if (!movementResult.ok) return movementResult
+
+  const movement = movementResult.value
+  await repos.lots.put(lot)
+  await repos.stockMovements.add(movement)
+
+  return { ok: true, value: lot }
 }

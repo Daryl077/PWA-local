@@ -91,7 +91,13 @@ export class MemoryStorage implements Storage {
   }
 
   async transaction<T>(work: (repos: Repositories) => Promise<T>): Promise<T> {
-    return await work(this.repositories)
+    const previous = await this.exportSnapshot()
+    try {
+      return await work(this.repositories)
+    } catch (error) {
+      this.replaceAll(previous)
+      throw error
+    }
   }
 
   async exportSnapshot(): Promise<StorageSnapshot> {

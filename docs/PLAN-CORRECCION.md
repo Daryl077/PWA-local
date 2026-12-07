@@ -233,7 +233,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: exportar `isValidPasswordHash(text)` desde `password.ts`; `needsOwnerRecovery(users)` = no existe ningún Dueño **activo** con hash válido. Si es verdadero, `AppRoot` muestra `RecoverAccessScreen` (nueva contraseña con Zod, mínimo 8) **antes** del login. Solo es alcanzable en ese estado, que ya es inutilizable, así que no abre una puerta nueva.
   - Listo cuando: prueba que parte de la BD en el estado roto (Dueño con `passwordHash: ''`), muestra la recuperación, fija contraseña y permite iniciar sesión. Con un Dueño sano, la pantalla **no** aparece.
 
-- [ ] [A] **P1-06 Compra atómica** · L · Dep: P0-01 · Req: RF-COM-03, RF-COM-07, R-11
+- [x] [A] **P1-06 Compra atómica** · L · Dep: P0-01 · Req: RF-COM-03, RF-COM-07, R-11
   - Problema: cada línea llama a `inventory.receiveLot` (transacción propia) y la compra se guarda aparte. Si falla la línea 3, las líneas 1–2 ya sumaron stock sin compra; al reenviar, el stock se duplica.
   - Leer: `src/features/purchases/domain/purchases-service.ts` y su test, `src/features/purchases/testing/memory-storage.ts`, `src/shared/dates.ts`.
   - Hacer (en commits separados):

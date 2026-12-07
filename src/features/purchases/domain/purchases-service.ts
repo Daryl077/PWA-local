@@ -2,6 +2,8 @@ import type { AppError, Cents, Id, IsoDate, IsoDateTime, Result } from '../../..
 import type { Purchase, PurchaseLine, Supplier, SupplierPayment } from '../../../contracts/entities'
 import type { AuthService, InventoryService, NewPurchase, NewPurchaseLine, PurchasesService } from '../../../contracts/services'
 import type { Storage } from '../../../contracts/storage'
+import { isRealIsoDate, todayInLaPaz } from '../../../shared/dates'
+import { receiveLotIntoTx } from '../../inventory'
 
 export type PurchasesServiceOptions = {
   now?: () => IsoDateTime
@@ -154,7 +156,7 @@ export class PurchasesServiceImpl implements PurchasesService {
   constructor(
     private readonly storage: Storage,
     private readonly auth: AuthService,
-    private readonly inventory: InventoryService,
+    _inventory: InventoryService,
     options: PurchasesServiceOptions = {},
   ) {
     this.now = options.now ?? (() => new Date().toISOString())
@@ -327,36 +329,6 @@ export class PurchasesServiceImpl implements PurchasesService {
     return null
   }
 
-  private async receivePurchaseLines(
-    lines: NewPurchaseLine[],
-    userId: Id,
-  ): Promise<Result<PurchaseLine[]>> {
-    const purchaseLines: PurchaseLine[] = []
-    for (const line of lines) {
-      const lotResult = await this.inventory.receiveLot({
-        productId: line.productId,
-        quantity: line.quantity,
-        expiryDate: line.expiryDate,
-        unitCostCents: line.unitCostCents,
-        userId,
-        acceptExpired: line.acceptExpired,
-      })
-
-      if (!lotResult.ok) {
-        return lotResult
-      }
-
-      purchaseLines.push({
-        productId: line.productId,
-        lotId: lotResult.value.id,
-        quantity: line.quantity,
-        unitCostCents: line.unitCostCents,
-        expiryDate: line.expiryDate,
-      })
-    }
-    return { ok: true, value: purchaseLines }
-  }
-
   async registerPurchase(input: NewPurchase): Promise<Result<Purchase>> {
     if (!this.auth.can('manage_purchases')) {
       return { ok: false, error: notAuthorizedError() }
@@ -367,6 +339,12 @@ export class PurchasesServiceImpl implements PurchasesService {
 
     const linesError = this.validateLinesArray(input.lines)
     if (linesError) return { ok: false, error: linesError }
+
+    // Pre-valida todas las líneas antes de escribir nada:
+    // producto existente, fecha real, vencimiento no pasado (salvo acceptExpired).
+    const today = todayInLaPaz(new Date(this.now()))
+    const lineError = await validatePurchaseLines(input.lines, this.storage, today)
+    if (lineError) return { ok: false, error: lineError }
 
     const totalCents = input.lines.reduce((sum, l) => sum + l.quantity * l.unitCostCents, 0)
     let paidCents = totalCents
@@ -379,38 +357,70 @@ export class PurchasesServiceImpl implements PurchasesService {
       dueDate = creditRes.value.dueDate
     }
 
-    const receivedLinesRes = await this.receivePurchaseLines(input.lines, input.userId)
-    if (!receivedLinesRes.ok) return receivedLinesRes
+    try {
+      const purchase = await this.storage.transaction(async (repos) => {
+        const purchaseLines: PurchaseLine[] = []
+        for (const line of input.lines) {
+          const lotRes = await receiveLotIntoTx(
+            {
+              productId: line.productId,
+              quantity: line.quantity,
+              expiryDate: line.expiryDate,
+              unitCostCents: line.unitCostCents,
+              userId: input.userId,
+              acceptExpired: line.acceptExpired,
+            },
+            repos,
+            this.now,
+            this.newId,
+          )
+          if (!lotRes.ok) {
+            throw lotRes.error
+          }
+          purchaseLines.push({
+            productId: line.productId,
+            lotId: lotRes.value.id,
+            quantity: line.quantity,
+            unitCostCents: line.unitCostCents,
+            expiryDate: line.expiryDate,
+          })
+        }
 
-    const purchase: Purchase = {
-      id: this.newId(),
-      supplierId: input.supplierId,
-      paymentTerm: input.paymentTerm,
-      dueDate,
-      lines: receivedLinesRes.value,
-      totalCents,
-      paidCents,
-      notes: input.notes?.trim() ?? '',
-      userId: input.userId,
-      createdAt: this.now(),
-    }
-
-    await this.storage.transaction(async (repos) => {
-      await repos.purchases.put(purchase)
-      if (input.paymentTerm === 'credit' && paidCents > 0) {
-        await repos.supplierPayments.add({
+        const purchase: Purchase = {
           id: this.newId(),
-          purchaseId: purchase.id,
-          supplierId: purchase.supplierId,
-          amountCents: paidCents,
-          note: 'Abono inicial',
+          supplierId: input.supplierId,
+          paymentTerm: input.paymentTerm,
+          dueDate,
+          lines: purchaseLines,
+          totalCents,
+          paidCents,
+          notes: input.notes?.trim() ?? '',
           userId: input.userId,
-          paidAt: purchase.createdAt,
-        })
-      }
-    })
+          createdAt: this.now(),
+        }
 
-    return { ok: true, value: purchase }
+        await repos.purchases.put(purchase)
+        if (input.paymentTerm === 'credit' && paidCents > 0) {
+          await repos.supplierPayments.add({
+            id: this.newId(),
+            purchaseId: purchase.id,
+            supplierId: purchase.supplierId,
+            amountCents: paidCents,
+            note: 'Abono inicial',
+            userId: input.userId,
+            paidAt: purchase.createdAt,
+          })
+        }
+
+        return purchase
+      })
+
+      return { ok: true, value: purchase }
+    } catch (error) {
+      // Dexie (o MemoryStorage) revirtió la transacción. Devolvemos el error
+      // de negocio que provocó el rollback.
+      return { ok: false, error: error as AppError }
+    }
   }
 
   async listSupplierPayments(purchaseId?: Id): Promise<SupplierPayment[]> {
@@ -504,4 +514,54 @@ export class PurchasesServiceImpl implements PurchasesService {
 
     return { ok: true, value: payment }
   }
+}
+
+function purchaseProductNotFoundError(productId: Id, lineNumber: number): AppError {
+  return {
+    code: 'PURCHASE_PRODUCT_NOT_FOUND',
+    what: `Producto no encontrado en la línea ${lineNumber}.`,
+    why: `El producto "${productId}" de la línea ${lineNumber} no existe en este dispositivo.`,
+    how: 'Crea el producto primero y luego intenta registrar la compra.',
+  }
+}
+
+function purchaseInvalidDateError(date: string, lineNumber: number): AppError {
+  return {
+    code: 'PURCHASE_INVALID_DATE',
+    what: `Fecha inválida en la línea ${lineNumber}.`,
+    why: `La fecha "${date}" no es una fecha real del calendario (formato YYYY-MM-DD).`,
+    how: 'Corrige la fecha de vencimiento del lote en esa línea.',
+  }
+}
+
+function purchaseLotAlreadyExpiredError(expiryDate: IsoDate, today: string, lineNumber: number): AppError {
+  return {
+    code: 'PURCHASE_LOT_ALREADY_EXPIRED',
+    what: `Lote ya vencido en la línea ${lineNumber}.`,
+    why: `El lote de la línea ${lineNumber} vence el ${expiryDate} y hoy es ${today}.`,
+    how: 'Si estás seguro de que quieres ingresarlo igual, marca "aceptar vencido" en esa línea.',
+  }
+}
+
+/**
+ * Pre-valida todas las líneas de compra antes de escribir nada:
+ * producto existente, fecha real, vencimiento no pasado (salvo acceptExpired).
+ * Devuelve null si todas son válidas.
+ */
+async function validatePurchaseLines(
+  lines: NewPurchaseLine[],
+  storage: Storage,
+  today: IsoDate,
+): Promise<AppError | null> {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (!line) continue
+    const product = await storage.repositories.products.get(line.productId)
+    if (!product) return purchaseProductNotFoundError(line.productId, i + 1)
+    if (!isRealIsoDate(line.expiryDate)) return purchaseInvalidDateError(line.expiryDate, i + 1)
+    if (line.expiryDate < today && !line.acceptExpired) {
+      return purchaseLotAlreadyExpiredError(line.expiryDate, today, i + 1)
+    }
+  }
+  return null
 }
