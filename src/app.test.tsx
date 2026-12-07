@@ -90,7 +90,9 @@ describe('flujo de autenticación y navegación de la app', () => {
 
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'incorrecta' } })
     fireEvent.click(screen.getByRole('button', { name: 'Desbloquear' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('La contraseña no es correcta.')
+    expect(
+      await screen.findByRole('alert', {}, { timeout: 10_000 }),
+    ).toHaveTextContent('La contraseña no es correcta.')
 
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'clave-segura' } })
     fireEvent.click(screen.getByRole('button', { name: 'Desbloquear' }))

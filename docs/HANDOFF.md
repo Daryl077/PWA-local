@@ -1,12 +1,12 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: plan/correccion-total · Último commit: corrección de espera del test RF-SEG-06 (`Plan-Task: P2-03`)
+- Rama: plan/correccion-total · Último commit: espera de alerta tras desbloqueo con PBKDF2 (`Plan-Task: P2-04`)
 - Remoto sincronizado: sí, hasta `8e8f53e`
 
 ## Estado
 - Fase actual: F2 · Tareas hechas: 14 de 31 (`[A]` y `[B]`, sección 0.5)
-- Tarea en curso: P2-06 · prueba manual verde; falta repetir VC completa tras corregir una espera frágil en `src/app.test.tsx`
+- Tarea en curso: P2-06 · prueba manual verde; falta repetir VC completa tras corregir dos esperas frágiles en `src/app.test.tsx`
 
 ## Hecho desde el último checkpoint
 - P2-02 (RF-SEG-02): `listProducts`, `listLots` y `listExpiringLots` deciden la visibilidad del costo con `auth.can('view_costs')`. `ProductView` y `LotView` devuelven `costCents`/`unitCostCents: null` al no tener permiso.
@@ -23,7 +23,7 @@
 - El valor se guarda en la tabla `settings` existente; no hubo cambio de contrato ni de Dexie. VR: 35 pruebas, lint, typecheck y diff check verdes.
 - P2-06 manual: como Vendedor, el menú solo mostró Vender/Caja/Inventario; Inventario mostró el precio de un producto ficticio y omitió su costo; la ruta directa `#/reportes` redirigió a Vender. Sin ventas ni lotes creados.
 - Para comprobar la redacción visual se creó una categoría y un producto ficticios temporales (precio Bs 100, costo Bs 40); quedan para limpiar junto con las cuentas de prueba al finalizar.
-- VC P2-06: lint y typecheck pasaron; la primera ejecución completa terminó con 500/501 pruebas y un fallo en el test RF-SEG-06 porque el `findByRole('alert')` usaba el timeout predeterminado de 1 s, menor que el PBKDF2 bajo carga. Se amplió a 10 s; el archivo `src/app.test.tsx` pasó 7/7, lint y typecheck. Falta repetir VC completa.
+- RF-SEG-06/P2-03 y P2-04: la VC completa mostró que dos `findByRole('alert')` tenían el timeout predeterminado de 1 s, menor que PBKDF2 bajo carga (login con clave anterior y desbloqueo con clave incorrecta). Ambos usan 10 s; `src/app.test.tsx` pasó 7/7, lint y typecheck. P2-04 vuelve a `[x]`; falta repetir VC completa.
 - Artefactos ajenos preservados en `stash@{0}`: `relevo: artefactos sin verificar ajenos a P1-06`.
 
 ## En progreso
@@ -48,7 +48,7 @@
 - `8e8f53e` — implementación P2-04: bloqueo e inactividad, con el ticket montado.
 
 ## Siguiente paso exacto
-1. Repetir `npm run lint && npm run typecheck && npm run test && npm run build` después del ajuste de timeout.
+1. Repetir `npm run lint && npm run typecheck && npm run test && npm run build` después de los dos ajustes de timeout.
 2. Si la VC queda verde, marcar P2-06 `[x]`, actualizar MEMORY/HANDOFF, conservar bajo "Para revisión humana" los commits de contratos, Dexie, transacciones y permisos, crear el commit de cierre y tag `plan-f2-done`.
 3. Continuar con P5-01 (primera tarea `[A]` siguiente en el orden de la sección 0.5).
 
