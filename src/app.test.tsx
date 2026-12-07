@@ -87,12 +87,44 @@ describe('flujo de autenticación y navegación de la app', () => {
     renderApp()
 
     await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 })
+    expect(screen.queryByRole('heading', { name: 'Recuperar acceso' })).not.toBeInTheDocument()
     submitLogin('Beto', 'clave-vendedor')
 
     expect(await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })).toBeInTheDocument()
     expect(screen.getByText(/Beto · Vendedor/)).toBeInTheDocument()
     expect(screen.queryAllByRole('link', { name: 'Respaldo' })).toHaveLength(0)
     expect(screen.getAllByRole('link', { name: 'Vender' }).length).toBeGreaterThan(0)
+  }, 30_000)
+
+  it('recupera el acceso si el Dueño se quedó sin contraseña válida (P1-05)', async () => {
+    await storage.repositories.users.put({
+      id: globalThis.crypto.randomUUID(),
+      name: 'Ana',
+      role: 'owner',
+      active: true,
+      passwordHash: '',
+    })
+    renderApp()
+
+    expect(await screen.findByRole('heading', { name: 'Recuperar acceso' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Iniciar sesión' })).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Nueva contraseña'), {
+      target: { value: 'clave-nueva' },
+    })
+    fireEvent.change(screen.getByLabelText('Repite la contraseña'), {
+      target: { value: 'clave-nueva' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Iniciar sesión' }, { timeout: 10_000 }),
+    ).toBeInTheDocument()
+    submitLogin('Ana', 'clave-nueva')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 }),
+    ).toBeInTheDocument()
   }, 30_000)
 
   it('navega por hash manteniendo un solo main y un solo h1 en cada pantalla', async () => {

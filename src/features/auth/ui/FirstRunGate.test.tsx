@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { AppError, Result } from '../../../contracts/common'
 import type { UserInfo } from '../../../contracts/entities'
-import type { FirstRunInput } from '../domain/first-run'
+import type { FirstRunInput, RecoveryInput } from '../domain/first-run'
 import { FirstRunGate } from './FirstRunGate'
 
 const owner: UserInfo = { id: 'user-1', name: 'Ana', role: 'owner', active: true }
@@ -18,9 +18,18 @@ const invalidInput: AppError = {
 function renderGate(
   hasOwner: () => Promise<boolean>,
   createOwner: (input: FirstRunInput) => Promise<Result<UserInfo>>,
+  recovery?: {
+    needsOwnerRecovery: () => Promise<boolean>
+    recoverAccess: (input: RecoveryInput) => Promise<Result<UserInfo>>
+  },
 ) {
   return render(
-    <FirstRunGate hasOwner={hasOwner} createOwner={createOwner}>
+    <FirstRunGate
+      hasOwner={hasOwner}
+      createOwner={createOwner}
+      needsOwnerRecovery={recovery?.needsOwnerRecovery}
+      recoverAccess={recovery?.recoverAccess}
+    >
       <p>Punto de venta</p>
     </FirstRunGate>,
   )
@@ -66,5 +75,30 @@ describe('FirstRunGate', () => {
 
     expect(await screen.findByText('Punto de venta')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Primer uso' })).not.toBeInTheDocument()
+  })
+
+  it('pide recuperar el acceso si el Dueño no tiene contraseña válida (P1-05)', async () => {
+    const recoverAccess = vi.fn(async (): Promise<Result<UserInfo>> => ({
+      ok: true,
+      value: owner,
+    }))
+    renderGate(async () => true, vi.fn(), {
+      needsOwnerRecovery: async () => true,
+      recoverAccess,
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Recuperar acceso' })).toBeInTheDocument()
+    expect(screen.queryByText('Punto de venta')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Nueva contraseña'), {
+      target: { value: 'clave-nueva' },
+    })
+    fireEvent.change(screen.getByLabelText('Repite la contraseña'), {
+      target: { value: 'clave-nueva' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+
+    expect(await screen.findByText('Punto de venta')).toBeInTheDocument()
+    expect(recoverAccess).toHaveBeenCalledWith({ password: 'clave-nueva' })
   })
 })

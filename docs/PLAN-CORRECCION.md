@@ -229,7 +229,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Login con cuenta sin contraseña: error específico "Esta cuenta necesita que el Dueño restablezca su contraseña."
   - Listo cuando: prueba de extremo a extremo con `StorageImpl`: dispositivo nuevo (Dueño con otro `id`) importa respaldo viejo → el Dueño entra con su contraseña actual; sus ventas/sesiones del respaldo apuntan a un `sellerId` que existe; un Vendedor del respaldo no puede entrar hasta que se le restablezca (P2-03).
 
-- [ ] [A] **P1-05 Red de seguridad: recuperar acceso** · M · Dep: P1-04 · Leer: `src/app-root.tsx`, `src/features/auth/domain/first-run.ts`, `src/features/auth/ui/FirstRunGate.tsx`, `password.ts`
+- [x] [A] **P1-05 Red de seguridad: recuperar acceso** · M · Dep: P1-04 · Leer: `src/app-root.tsx`, `src/features/auth/domain/first-run.ts`, `src/features/auth/ui/FirstRunGate.tsx`, `password.ts`
   - Hacer: exportar `isValidPasswordHash(text)` desde `password.ts`; `needsOwnerRecovery(users)` = no existe ningún Dueño **activo** con hash válido. Si es verdadero, `AppRoot` muestra `RecoverAccessScreen` (nueva contraseña con Zod, mínimo 8) **antes** del login. Solo es alcanzable en ese estado, que ya es inutilizable, así que no abre una puerta nueva.
   - Listo cuando: prueba que parte de la BD en el estado roto (Dueño con `passwordHash: ''`), muestra la recuperación, fija contraseña y permite iniciar sesión. Con un Dueño sano, la pantalla **no** aparece.
 

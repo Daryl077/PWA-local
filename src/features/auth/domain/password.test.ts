@@ -3,7 +3,7 @@
 // mismo API que usan los navegadores.
 import { beforeAll, describe, expect, expectTypeOf, it } from 'vitest'
 
-import { hashPassword, verifyPassword } from './password'
+import { hashPassword, isValidPasswordHash, verifyPassword } from './password'
 
 const PASSWORD = 'Cerveza-620ml'
 let storedHash: string
@@ -35,6 +35,16 @@ describe('hashPassword', () => {
     }
 
     expect(withNumber).toBeTypeOf('function')
+  })
+})
+
+describe('isValidPasswordHash', () => {
+  it('acepta un hash PBKDF2 completo y rechaza vacíos o texto plano (P1-05)', () => {
+    expect(isValidPasswordHash(storedHash)).toBe(true)
+    expect(isValidPasswordHash('')).toBe(false)
+    expect(isValidPasswordHash(PASSWORD)).toBe(false)
+    expect(isValidPasswordHash('pbkdf2-sha256$600000$sal$hash')).toBe(false)
+    expect(isValidPasswordHash('pbkdf2-sha256$0$00$00')).toBe(false)
   })
 })
 

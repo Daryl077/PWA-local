@@ -13,6 +13,8 @@ import {
   LoginScreen,
   createOwner,
   hasOwner,
+  needsOwnerRecovery,
+  recoverOwnerAccess,
 } from './features/auth'
 
 type Props = {
@@ -73,6 +75,8 @@ export function AppRoot({ storage, auth, services }: Props) {
     <FirstRunGate
       hasOwner={() => hasOwner(storage.repositories.users)}
       createOwner={(input) => createOwner(storage, input)}
+      needsOwnerRecovery={() => needsOwnerRecovery(storage.repositories.users)}
+      recoverAccess={(input) => recoverOwnerAccess(storage, input)}
     >
       {user === null ? (
         <LoginScreen onLogin={handleLogin} notice={loginMessage} />
