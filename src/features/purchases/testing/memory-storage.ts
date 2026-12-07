@@ -3,6 +3,8 @@ import type {
   CashExpense,
   CashSession,
   Category,
+  Customer,
+  CustomerPayment,
   Lot,
   Product,
   Purchase,
@@ -71,6 +73,8 @@ export class MemoryStorage implements Storage {
   readonly suppliers = new MemoryRepository<Supplier>()
   readonly purchases = new MemoryRepository<Purchase>()
   readonly supplierPayments = new MemoryAppendOnlyRepository<SupplierPayment>()
+  readonly customers = new MemoryRepository<Customer>()
+  readonly customerPayments = new MemoryAppendOnlyRepository<CustomerPayment>()
   readonly repositories: Repositories
 
   constructor() {
@@ -87,6 +91,8 @@ export class MemoryStorage implements Storage {
       suppliers: this.suppliers,
       purchases: this.purchases,
       supplierPayments: this.supplierPayments,
+      customers: this.customers,
+      customerPayments: this.customerPayments,
     }
   }
 
@@ -114,6 +120,8 @@ export class MemoryStorage implements Storage {
       suppliers: await this.suppliers.list(),
       purchases: await this.purchases.list(),
       supplierPayments: await this.supplierPayments.list(),
+      customers: await this.customers.list(),
+      customerPayments: await this.customerPayments.list(),
     }
   }
 
@@ -141,6 +149,8 @@ export class MemoryStorage implements Storage {
       { items: this.suppliers.items, next: snapshot.suppliers },
       { items: this.purchases.items, next: snapshot.purchases },
       { items: this.supplierPayments.items, next: snapshot.supplierPayments },
+      { items: this.customers.items, next: snapshot.customers },
+      { items: this.customerPayments.items, next: snapshot.customerPayments },
     ]
 
     for (const row of rows) {
