@@ -2,7 +2,7 @@
 
 - Actualizado: 2026-12-07 (America/La_Paz)
 - Rama: `plan/correccion-total` · Tarea en curso: P6-08 (clientes y crédito)
-- Remoto sincronizado hasta `62fec05` en `origin/plan/correccion-total`.
+- Remoto sincronizado hasta `089033d` antes del checkpoint de caja.
 
 ## Estado
 - Fase F2 completa · 18 de 31 tareas `[A]`/`[B]` hechas.
@@ -15,7 +15,8 @@
 - Storage VR: `npx vitest run src/storage/storage.test.ts` (16/16), incluye preservación de datos v2, tablas nuevas en transacción y round-trip con cliente/abono.
 - Los fakes de Cash, Inventory, Purchases, Reports y Sales ya conservan clientes/abonos en repositorios, transacciones y snapshots; pruebas focalizadas de las cinco áreas 314/314 y lint verdes. Commit `0bfcd72`.
 - Backup v2 exporta las tablas nuevas y pagos `credit`; al importar v1 agrega clientes y abonos vacíos. La migración compartida también la usa el fake. Suite de Backup 20/20 y lint verdes; commit `62fec05`.
-- `npm run typecheck` falla actualmente solo en `sales-service.ts` y `cash-service.ts` por la unión de pago nueva y los campos de resumen todavía pendientes. No se relajaron tipos.
+- `SalesService` acepta crédito, valida cliente activo y disponible dentro de la transacción, deriva vencimiento desde `today` y conserva idempotencia. Pruebas 23/23; commit `089033d`.
+- `CashSessionSummary` separa ventas a crédito y abonos cash; solo efectivo de ventas y abonos del turno afecta el esperado. Cash y pantalla muestran el desglose; pruebas 29/29, lint y typecheck verdes.
 - P6-01 documentó A-1 como R-12 (crédito a clientes) y A-12 como R-13 (restauración y contraseña del Dueño), bajo “Supuestos adoptados (confirmar con el dueño del negocio)”.
 - `docs/REQUISITOS-AÑADIDOS.md` confirma que los requisitos nuevos implementados son RF-SEG-06 y RF-SEG-07; RF-RPT-03 es existente y no se modificó en `docs/Requerimientos.md`.
 - `docs/TRAZABILIDAD.md` confirma RF-RPT-03 ❌; P6-08 a P6-10 siguen en alcance.
@@ -30,7 +31,7 @@
 - Los registros temporales de prueba del navegador siguen pendientes de limpieza al final: cuenta de Vendedor, categoría y producto inventados (precio Bs 100, costo Bs 40); no hay lote ni venta. No registrar credenciales aquí.
 
 ## En progreso
-- P6-08 tiene contrato, Dexie v3, fakes y backup v2 publicados; falta dominio de venta a crédito y el cálculo de caja.
+- P6-08 tiene contrato, Dexie v3, fakes, backup v2, validación de ventas y resumen de caja. Falta implementar `CustomersService` y su fake.
 
 ## Bloqueos / observaciones
 - La suite completa requiere permiso ampliado en este entorno: las pruebas CLI de `context-pack` usan `spawnSync` y el sandbox responde `EPERM`.
@@ -50,7 +51,7 @@
 - `8e8f53e` — implementación P2-04: bloqueo e inactividad, con el ticket montado.
 
 ## Siguiente paso exacto
-1. P6-08 dominio/caja: escribir pruebas rojas para ventas dentro/fuera del límite, idempotencia y arqueo (crédito no aumenta efectivo; abono cash sí). Implementar validación de cliente/saldo en `SalesService` y cálculo de `CashSessionSummary` usando pagos con fecha dentro del turno; mantener stock, venta y movimientos atómicos.
+1. P6-08 `CustomersService`: escribir pruebas rojas para permisos (`manage_purchases` para ficha completa/alta/edición y `view_stock` para la lista reducida), saldo disponible y cliente inactivo. Implementar lista, alta y edición; agregar fake en `src/features/sales/fake.ts` y exportarlo desde el `index.ts` público.
 
 ## Decisiones y supuestos
 - P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
@@ -59,6 +60,7 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- P6-08 ventas/caja ✅ 2026-12-07: ventas 23/23, caja y pantalla 29/29, lint, typecheck y `git diff --check` verdes. Sales commit `089033d`; caja está en el checkpoint siguiente.
 - P6-08 contrato C-9 ✅ 2026-12-07: prueba de tipos escrita primero; commit `a787616` publicado.
 - P6-08 storage ✅ 2026-12-07: migración v2→v3 y snapshot, prueba roja primero; `src/storage/storage.test.ts` 16/16 y `git diff --check`; commit `3180842` publicado.
 - P6-08 fakes ✅ 2026-12-07: 314 pruebas/29 archivos de Cash, Inventory, Purchases, Reports y Sales; lint y diff check verdes; commit `0bfcd72` publicado.

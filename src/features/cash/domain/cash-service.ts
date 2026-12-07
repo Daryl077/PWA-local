@@ -130,9 +130,10 @@ export class CashServiceImpl implements CashService {
       return { ok: false, error: notSessionOwnerError() }
     }
 
-    const [sales, expenses] = await Promise.all([
+    const [sales, expenses, customerPayments] = await Promise.all([
       this.storage.repositories.sales.list(),
       this.storage.repositories.cashExpenses.list(),
+      this.storage.repositories.customerPayments.list(),
     ])
 
     const sessionSales = sales.filter((sale) => sale.cashSessionId === cashSessionId)
@@ -142,11 +143,18 @@ export class CashServiceImpl implements CashService {
     const qrSalesCents = sessionSales
       .filter((sale) => sale.payment.type === 'qr')
       .reduce((sum, sale) => sum + sale.totalCents, 0)
-    const totalSalesCents = cashSalesCents + qrSalesCents
+    const creditSalesCents = sessionSales
+      .filter((sale) => sale.payment.type === 'credit')
+      .reduce((sum, sale) => sum + sale.totalCents, 0)
+    const customerPaymentsCashCents = customerPayments
+      .filter((payment) => payment.method === 'cash' && isPaymentInSession(payment.paidAt, session))
+      .reduce((sum, payment) => sum + payment.amountCents, 0)
+    const totalSalesCents = cashSalesCents + qrSalesCents + creditSalesCents
     const expensesCents = expenses
       .filter((expense) => expense.cashSessionId === cashSessionId)
       .reduce((sum, expense) => sum + expense.amountCents, 0)
-    const expectedCashCents = session.openingFloatCents + cashSalesCents - expensesCents
+    const expectedCashCents =
+      session.openingFloatCents + cashSalesCents + customerPaymentsCashCents - expensesCents
 
     return {
       ok: true,
@@ -157,6 +165,8 @@ export class CashServiceImpl implements CashService {
         totalSalesCents,
         expensesCents,
         expectedCashCents,
+        creditSalesCents,
+        customerPaymentsCashCents,
       },
     }
   }
@@ -217,6 +227,10 @@ export class CashServiceImpl implements CashService {
 
     return { ok: true, value: closedSession }
   }
+}
+
+function isPaymentInSession(paidAt: IsoDateTime, session: CashSession): boolean {
+  return paidAt >= session.openedAt && (session.closedAt === undefined || paidAt <= session.closedAt)
 }
 
 const openSessionInputSchema = z.object({
