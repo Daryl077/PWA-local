@@ -2,7 +2,7 @@
 
 - Actualizado: 2026-12-07 (America/La_Paz)
 - Rama: `plan/correccion-total` · Último commit funcional: `7ba7812` (P5-03)
-- Remoto: pendiente de publicar este checkpoint.
+- Remoto sincronizado hasta `4c41cc2` en `origin/plan/correccion-total`.
 
 ## Estado
 - Fase F2 completa · 17 de 31 tareas `[A]`/`[B]` hechas.
