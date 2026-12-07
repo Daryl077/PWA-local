@@ -106,20 +106,19 @@ describe('flujo de autenticación y navegación de la app', () => {
     expect(await screen.findByRole('heading', { name: 'Vender' }, { timeout: 10_000 })).toBeInTheDocument()
     expect(screen.getAllByRole('main')).toHaveLength(1)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByText('Prototipo')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Productos' })).toBeInTheDocument()
 
     // Navega a Inventario (#/inventario)
     const inventarioLinks = screen.getAllByRole('link', { name: 'Inventario' })
     fireEvent.click(inventarioLinks[0]!)
 
+    expect(await screen.findByRole('heading', { name: 'Productos' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Lotes' }))
+
     expect(await screen.findByRole('heading', { name: 'Lotes y mercadería' })).toBeInTheDocument()
     expect(screen.getAllByRole('main')).toHaveLength(1)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-
-    // Verifica que se cargaron los 5 productos de demo
-    const productSelect = screen.getByLabelText('Producto a consultar') as HTMLSelectElement
-    expect(productSelect.options).toHaveLength(5)
+    expect(screen.getByText('No hay productos activos para consultar.')).toBeInTheDocument()
 
     // Navega a Caja (#/caja)
     const cajaLinks = screen.getAllByRole('link', { name: 'Caja' })
@@ -128,7 +127,6 @@ describe('flujo de autenticación y navegación de la app', () => {
     expect(await screen.findByRole('heading', { name: 'Caja' })).toBeInTheDocument()
     expect(screen.getAllByRole('main')).toHaveLength(1)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByText('Prototipo')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Caja cerrada' })).toBeInTheDocument()
 
     // Navega a Respaldo (#/respaldo)
@@ -138,6 +136,5 @@ describe('flujo de autenticación y navegación de la app', () => {
     expect(await screen.findByRole('heading', { name: 'Respaldo' })).toBeInTheDocument()
     expect(screen.getAllByRole('main')).toHaveLength(1)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByText('Prototipo')).toBeInTheDocument()
   }, 30_000)
 })
