@@ -1,7 +1,7 @@
 # MEMORY.md
 
 ## Estado actual
-- **Plan de corrección:** F1/F2 completadas; P1-07, P3-04, P3-05, P4-01, P4-02, P5-01, P5-03, P5-06, P5-07 y P6-01/P6-08/P6-09/P6-10/P6-21/P6-22 hechos; 30 tareas de 31. P5-06 fija GitHub Pages en `/PWA-local/`; P5-07 alinea la guía y T-017…T-023 con la implementación; P6-22 pasó VC y cierra F6. P1-07 deja compras/abonos idempotentes; P3-04/05 aseguran ventas y caja transaccionales; P4-01/02 validan respaldos y confirman reemplazos. T-024 y pruebas manuales RNF-PLA-01/05 esperan verificación offline en teléfono real.
+- **Plan de corrección:** F1/F2/F5/F6 completas; P1-07, P3-04, P3-05, P4-01, P4-02, P5-01, P5-03, P5-06, P5-07 y P6-01/P6-08/P6-09/P6-10/P6-21/P6-22 hechos; 30 tareas de 31. P5-06 fija GitHub Pages en `/PWA-local/`; P5-07 alinea la guía y T-017…T-023; P6-22 pasó VC. P1-07 deja compras/abonos idempotentes; P3-04/05 aseguran ventas y caja transaccionales; P4-01/02 validan respaldos y confirman reemplazos. RELEASE ya incluye la lista manual y el trabajo futuro; P7-06 espera las pruebas en teléfonos y el simulacro de restauración antes del tag final.
 - **Base:** Node >=22.12.0; React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5.
 - **Storage:** Dexie v3 (`version(1)`/`version(2)` intactas; v2 agrega proveedores/compras y v3 clientes/abonos).
 - **Módulos:** auth de referencia; inventario, caja, POS, vendedores, respaldo y reportes (T-017…T-022) implementados y probados; compras/proveedores/crédito listas y atómicas (T-023); integración funcional completa. La verificación offline de T-024/RNF-PLA-05 sigue pendiente.
