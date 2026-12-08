@@ -86,7 +86,7 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. En el cierre, ejecutar las casillas pendientes de `docs/RELEASE.md` en un Android y un iPhone reales, incluyendo ventas offline, compartir respaldo y simulacro de restauración. Después reejecutar VC; si la Definición de entrega se cumple, cerrar P7-06, crear `entrega-2026-12-14` y publicarla. Mantener RNF-PLA-01/05 en 🟡 hasta confirmación de la persona.
+1. Revisar e integrar en `main` el flujo `.github/workflows/deploy-pages.yml`; en GitHub, elegir **Settings → Pages → Build and deployment → GitHub Actions**. Tras una publicación aprobada, comprobar `https://daryl077.github.io/PWA-local/` y ejecutar las casillas pendientes de `docs/RELEASE.md` en Android/iPhone reales y el simulacro de restauración. Después reejecutar VC; si la Definición de entrega se cumple, cerrar P7-06 y crear `entrega-2026-12-14`. Mantener RNF-PLA-01/05 en 🟡 hasta confirmación de la persona.
 
 ## Decisiones y supuestos
 - Las tareas `[DIFERIDA]` siguen fuera del alcance; las `[B]` pendientes se ejecutan según la sección 0.5.
@@ -96,6 +96,7 @@
 
 ## Última verificación
 - P7-06 preparación 2026-12-08: `docs/RELEASE.md` lista todos los P-[DIFERIDA] y los pasos manuales de Apéndice D 2–3. VC verde: lint, typecheck, suite 550/550 en 54 archivos, build y `git diff --check`; MEMORY sigue en 36 líneas. P7-06 y el tag final permanecen pendientes hasta ejecutar las pruebas en Android/iPhone y el simulacro de restauración al final.
+- P7-06 desbloqueo de despliegue: se agregó flujo de GitHub Pages para compilar/publicar al integrar en `main`; publicación sigue pendiente de integrar y habilitar Pages en Settings. No se desplegó el sitio.
 - P6-22 2026-12-08: VC verde: lint, typecheck, suite 550/550 en 54 archivos, build PWA y `git diff --check`. Se crea el tag `plan-f6-done` en el commit de la compuerta.
 - P5-07 2026-12-08: `scripts/context-pack.test.mjs` pasó 10/10 con permisos ampliados; VC: lint, typecheck, suite 550/550 en 54 archivos, build y `git diff --check` verdes. README/TAREAS/MEMORY/HANDOFF alineados; MEMORY 36 líneas. T-017…T-023 hechas; T-024 queda pendiente por falta de prueba offline manual. Se creó el tag de compuerta `plan-f5-done`.
 - P5-06 2026-12-08: `npm run build`, `npm run preview` bajo `/PWA-local/`; index, manifest, íconos 192/512 y `apple-touch-icon` respondieron HTTP 200. Suite 550/550 en 54 archivos, lint, typecheck y `git diff --check` verdes. Build conserva aviso del bundle principal >500 kB.
