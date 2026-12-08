@@ -63,6 +63,7 @@
 - `7c5aea3` — recuperación de acceso dentro de transacción.
 - `f02436f` — compra atómica y movimientos de inventario dentro de transacción.
 - `79220f4` — asignación PEPS, validación de caja y persistencia de venta/movimientos dentro de una transacción (P3-04).
+- `6811a2d` — apertura/cierre atómicos y resumen de caja dentro de la transacción (P3-05).
 - `a95683a` — permisos e identidad del vendedor.
 - `caf188d` — contrato C-5; implementación P2-02 — costos redactados por permiso.
 - `6d3798e`, `b2602e6` — contrato C-4 y acción `change_own_password` (P2-03).
