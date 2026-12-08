@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { webcrypto } from 'node:crypto'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { UserRecord } from '../../../contracts/entities'
 import { AuthServiceImpl, hashPassword } from '../../auth'
@@ -66,6 +66,10 @@ beforeEach(async () => {
   backup = new BackupServiceImpl(storage, auth)
 })
 
+afterEach(() => {
+  storage.db.close()
+})
+
 async function clearAllTables(storage: StorageImpl): Promise<void> {
   await storage.db.users.clear()
   await storage.db.categories.clear()
@@ -122,11 +126,23 @@ describe('BackupService: exportar', () => {
       id: 'sale-credit-1',
       cashSessionId: 'cash-1',
       sellerId: 'owner-1',
-      lines: [],
+      lines: [{
+        productId: 'prod-1',
+        lotId: 'lot-1',
+        quantity: 2,
+        unitPriceCents: 1250,
+        unitCostCents: 600,
+      }],
       totalCents: 2500,
       payment: { type: 'credit' as const, customerId: customer.id, dueDate: '2026-12-22' },
       createdAt: '2026-12-07T10:00:00.000Z',
     }
+    await storage.repositories.cashSessions.put({
+      id: 'cash-1',
+      sellerId: 'owner-1',
+      openedAt: '2026-12-07T10:00:00.000Z',
+      openingFloatCents: 0,
+    })
     const payment = {
       id: 'customer-payment-1',
       customerId: customer.id,
@@ -232,6 +248,115 @@ describe('BackupService: importar', () => {
     }
   })
 
+  it('rechaza centavos fraccionarios y entrega un error completo', async () => {
+    const exported = JSON.parse(await (await backup.exportBackup()).text())
+    exported.products[0].priceCents = 1000.5
+
+    const result = await backup.importBackup(
+      new File([JSON.stringify(exported)], 'fraccionario.json', { type: 'application/json' }),
+    )
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.error.code).toBe('BACKUP_INVALID_FORMAT')
+      expect(result.error.what).not.toBe('')
+      expect(result.error.why).not.toBe('')
+      expect(result.error.how).not.toBe('')
+    }
+  })
+
+  it('rechaza importes negativos en el respaldo', async () => {
+    const exported = JSON.parse(await (await backup.exportBackup()).text())
+    exported.products[0].costCents = -1
+
+    const result = await backup.importBackup(
+      new File([JSON.stringify(exported)], 'negativo.json', { type: 'application/json' }),
+    )
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.code).toBe('BACKUP_INVALID_FORMAT')
+  })
+
+  it('rechaza fechas de vencimiento imposibles y más de un Dueño activo', async () => {
+    const invalidExpiry = JSON.parse(await (await backup.exportBackup()).text())
+    invalidExpiry.lots[0].expiryDate = '2026-02-30'
+    const expiryResult = await backup.importBackup(
+      new File([JSON.stringify(invalidExpiry)], 'vencimiento-imposible.json', { type: 'application/json' }),
+    )
+    expect(expiryResult.ok).toBe(false)
+
+    const multipleOwners = JSON.parse(await (await backup.exportBackup()).text())
+    multipleOwners.users.push({ id: 'owner-2', name: 'Otro', role: 'owner', active: true })
+    const ownerResult = await backup.importBackup(
+      new File([JSON.stringify(multipleOwners)], 'dos-duenos.json', { type: 'application/json' }),
+    )
+    expect(ownerResult.ok).toBe(false)
+  })
+
+  it('rechaza referencias rotas y versiones que no soporta', async () => {
+    const exported = JSON.parse(await (await backup.exportBackup()).text())
+    exported.stockMovements.push({
+      id: 'movement-broken-reference',
+      type: 'receipt',
+      productId: 'prod-1',
+      lotId: 'missing-lot',
+      occurredAt: '2026-12-01T12:00:00.000Z',
+      userId: 'owner-1',
+      quantity: 1,
+    })
+
+    const brokenReference = await backup.importBackup(
+      new File([JSON.stringify(exported)], 'referencia-rota.json', { type: 'application/json' }),
+    )
+    expect(brokenReference.ok).toBe(false)
+    if (!brokenReference.ok) expect(brokenReference.error.code).toBe('BACKUP_INVALID_FORMAT')
+
+    const unknownVersion = JSON.parse(await (await backup.exportBackup()).text())
+    unknownVersion.version = 99
+    const unsupported = await backup.importBackup(
+      new File([JSON.stringify(unknownVersion)], 'version-desconocida.json', { type: 'application/json' }),
+    )
+    expect(unsupported.ok).toBe(false)
+    if (!unsupported.ok) expect(unsupported.error.code).toBe('BACKUP_INVALID_FORMAT')
+  })
+
+  it('rechaza IDs duplicados y totales que no suman las líneas', async () => {
+    const duplicateIds = JSON.parse(await (await backup.exportBackup()).text())
+    duplicateIds.products.push({ ...duplicateIds.products[0] })
+    const duplicateResult = await backup.importBackup(
+      new File([JSON.stringify(duplicateIds)], 'ids-duplicados.json', { type: 'application/json' }),
+    )
+    expect(duplicateResult.ok).toBe(false)
+
+    await addReceipt('movement-integrity', 5)
+    await addSale('sale-integrity', 1)
+    const wrongTotal = JSON.parse(await (await backup.exportBackup()).text())
+    wrongTotal.sales[0].totalCents += 1
+    const totalResult = await backup.importBackup(
+      new File([JSON.stringify(wrongTotal)], 'total-incorrecto.json', { type: 'application/json' }),
+    )
+    expect(totalResult.ok).toBe(false)
+    if (!totalResult.ok) expect(totalResult.error.code).toBe('BACKUP_INVALID_FORMAT')
+  })
+
+  it('rechaza archivos mayores a 50 MB antes de leerlos', async () => {
+    const oversizedFile = {
+      size: 50 * 1024 * 1024 + 1,
+      text: vi.fn(async () => '{}'),
+    } as unknown as File
+
+    const result = await backup.importBackup(oversizedFile)
+
+    expect(result.ok).toBe(false)
+    expect(oversizedFile.text).not.toHaveBeenCalled()
+    if (!result.ok) {
+      expect(result.error.code).toBe('BACKUP_TOO_LARGE')
+      expect(result.error.what).not.toBe('')
+      expect(result.error.why).not.toBe('')
+      expect(result.error.how).not.toBe('')
+    }
+  })
+
   it('elimina las ventas posteriores al respaldo y deja el stock igual al respaldo', async () => {
     await addReceipt('mov-receipt-1', 10)
     await addSale('sale-1', 2)
@@ -331,6 +456,14 @@ async function addReceipt(id: string, quantity: number): Promise<void> {
 }
 
 async function addSale(id: string, quantity: number): Promise<void> {
+  if (!(await storage.repositories.cashSessions.get('cash-1'))) {
+    await storage.repositories.cashSessions.put({
+      id: 'cash-1',
+      sellerId: 'owner-1',
+      openedAt: '2026-12-01T10:00:00.000Z',
+      openingFloatCents: 0,
+    })
+  }
   await storage.repositories.sales.add({
     id,
     cashSessionId: 'cash-1',

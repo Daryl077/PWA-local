@@ -10,6 +10,7 @@ import {
 } from './backup-schema'
 
 type ReadResult = { ok: true; value: string } | { ok: false; error: AppError }
+const MAX_BACKUP_SIZE_BYTES = 50 * 1024 * 1024
 
 /**
  * Copia de seguridad de todos los datos locales (RNF-PLA-06).
@@ -55,6 +56,9 @@ export class BackupServiceImpl implements BackupService {
   async importBackup(file: File): Promise<Result<{ restoredTables: number; usersNeedingPassword: number }>> {
     if (!this.auth.can('make_backup')) {
       return { ok: false, error: backupNotAuthorizedError() }
+    }
+    if (file.size > MAX_BACKUP_SIZE_BYTES) {
+      return { ok: false, error: backupTooLargeError(file.size, MAX_BACKUP_SIZE_BYTES) }
     }
 
     const text = await readFileText(file)
@@ -213,5 +217,14 @@ export function backupInvalidFormatError(detail?: string): AppError {
     what: 'El respaldo tiene un formato no reconocido.',
     why: detail ?? 'La estructura del archivo no coincide con un respaldo de la licorería.',
     how: 'Exporta de nuevo el respaldo desde la aplicación y vuelve a importarlo.',
+  }
+}
+
+function backupTooLargeError(sizeBytes: number, maxBytes: number): AppError {
+  return {
+    code: 'BACKUP_TOO_LARGE',
+    what: 'El archivo de respaldo supera el tamaño permitido.',
+    why: `El archivo ocupa ${sizeBytes} bytes y el límite es ${maxBytes} bytes.`,
+    how: 'Exporta un respaldo más pequeño antes de importarlo.',
   }
 }
