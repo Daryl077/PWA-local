@@ -73,6 +73,7 @@
 - `8e8f53e` — implementación P2-04: bloqueo e inactividad, con el ticket montado.
 - `a787616`, `eab3ceb` — contrato C-9 y plazo predeterminado de crédito (P6-08).
 - `3180842` — tablas de clientes/abonos y transacción atómica en Dexie v3 (P6-08).
+- `4c1f44a` — esquema estricto, referencias y tamaños del respaldo v1/v2 (P4-01).
 - `089033d`, `87ecce9` — transacciones de venta a crédito y resumen de caja (P6-08).
 - `3638f00` — permisos y administración de clientes en `CustomersService` (P6-08).
 - `116e10f` — contrato C-10 para abonos y antigüedad de saldos (P6-09).
