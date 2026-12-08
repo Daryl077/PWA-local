@@ -4,8 +4,13 @@ import { registerSW } from 'virtual:pwa-register'
 
 import { AppRoot } from './app-root'
 import { AuthServiceImpl } from './features/auth'
+import { requestPersistentStorage } from './features/system'
 import { StorageImpl } from './storage/storage'
 import './index.css'
+
+// RNF-PLA-06: los datos pueden borrarse solos, sobre todo en iOS.
+// Se pide al iniciar, sin bloquear el arranque de la interfaz.
+void requestPersistentStorage()
 
 const storage = new StorageImpl()
 const auth = new AuthServiceImpl(storage)

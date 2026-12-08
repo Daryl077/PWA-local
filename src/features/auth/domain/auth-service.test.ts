@@ -172,6 +172,80 @@ describe('AuthService: login y logout', () => {
 
     expect(restarted.currentUser()).toBeNull()
   })
+
+  it('el Dueño restablece la contraseña del Vendedor y la anterior deja de servir (RF-SEG-06)', async () => {
+    const seller = makeSeller(true)
+    await storage.repositories.users.put(seller)
+    await auth.login('Ana', PASSWORD)
+
+    const reset = await auth.resetSellerPassword(seller.id, 'nueva-clave')
+
+    expect(reset).toEqual({ ok: true, value: undefined })
+    auth.logout()
+    expect((await auth.login('Beto', PASSWORD)).ok).toBe(false)
+    expect((await auth.login('Beto', 'nueva-clave')).ok).toBe(true)
+  })
+
+  it('solo el Dueño puede restablecer la contraseña de un Vendedor', async () => {
+    const seller = makeSeller(true)
+    const otherSeller = { ...makeSeller(true), name: 'Carla' }
+    await storage.repositories.users.put(seller)
+    await storage.repositories.users.put(otherSeller)
+    await auth.login('Beto', PASSWORD)
+
+    const result = await auth.resetSellerPassword(otherSeller.id, 'nueva-clave')
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.code).toBe('NOT_AUTHORIZED')
+  })
+
+  it('una cuenta de Vendedor sin hash vuelve a iniciar sesión después del restablecimiento', async () => {
+    const seller = { ...makeSeller(true), passwordHash: '' }
+    await storage.repositories.users.put(seller)
+    await auth.login('Ana', PASSWORD)
+
+    const reset = await auth.resetSellerPassword(seller.id, 'nueva-clave')
+
+    expect(reset.ok).toBe(true)
+    auth.logout()
+    const login = await auth.login('Beto', 'nueva-clave')
+    expect(login.ok).toBe(true)
+  })
+
+  it('el Vendedor cambia su contraseña con la actual y la sesión permanece abierta', async () => {
+    const seller = makeSeller(true)
+    await storage.repositories.users.put(seller)
+    await auth.login('Beto', PASSWORD)
+
+    const changed = await auth.changeOwnPassword(PASSWORD, 'nueva-clave')
+
+    expect(changed).toEqual({ ok: true, value: undefined })
+    expect(auth.currentUser()?.id).toBe(seller.id)
+    auth.logout()
+    expect((await auth.login('Beto', PASSWORD)).ok).toBe(false)
+    expect((await auth.login('Beto', 'nueva-clave')).ok).toBe(true)
+  })
+
+  it('rechaza cambiar la contraseña con contraseña actual incorrecta o nueva igual', async () => {
+    await auth.login('Ana', PASSWORD)
+
+    const wrongCurrent = await auth.changeOwnPassword('incorrecta', 'nueva-clave')
+    const samePassword = await auth.changeOwnPassword(PASSWORD, PASSWORD)
+
+    expect(wrongCurrent.ok).toBe(false)
+    if (!wrongCurrent.ok) expect(wrongCurrent.error.code).toBe('INVALID_CURRENT_PASSWORD')
+    expect(samePassword.ok).toBe(false)
+    if (!samePassword.ok) expect(samePassword.error.code).toBe('INVALID_PASSWORD_CHANGE')
+  })
+
+  it('rechaza una contraseña nueva menor a 8 caracteres', async () => {
+    await auth.login('Ana', PASSWORD)
+
+    const result = await auth.changeOwnPassword(PASSWORD, 'corta')
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.code).toBe('INVALID_PASSWORD_CHANGE')
+  })
 })
 
 describe('AuthService: gestión de vendedores (RF-SEG-03)', () => {

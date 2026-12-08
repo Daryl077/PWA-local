@@ -2,6 +2,8 @@ dist
 coverage
 package-lock.json
 .agents
+.kilo
+.worktrees
 docs
 AGENTS.md
 MEMORY.md

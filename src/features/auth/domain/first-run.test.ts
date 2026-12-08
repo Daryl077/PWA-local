@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { StorageImpl } from '../../../storage/storage'
-import { createOwner, hasOwner } from './first-run'
+import { createOwner, hasOwner, needsOwnerRecovery, recoverOwnerAccess } from './first-run'
 import { verifyPassword } from './password'
 
 const VALID_INPUT = { name: '  Ana  ', password: 'clave-segura' }
@@ -15,6 +15,48 @@ beforeEach(async () => {
   storage = new StorageImpl()
   await storage.db.open()
   await storage.db.users.clear()
+})
+
+describe('recuperar el acceso del Dueño (P1-05)', () => {
+  it('detecta un Dueño sin contraseña válida y permite entrar con una nueva', async () => {
+    const created = await createOwner(storage, VALID_INPUT)
+    expect(created.ok).toBe(true)
+
+    const [owner] = await storage.repositories.users.list()
+    await storage.repositories.users.put({ ...owner!, passwordHash: '' })
+
+    await expect(needsOwnerRecovery(storage.repositories.users)).resolves.toBe(true)
+
+    const recovered = await recoverOwnerAccess(storage, { password: 'clave-nueva' })
+
+    expect(recovered.ok).toBe(true)
+    if (!recovered.ok) return
+    expect(recovered.value).toMatchObject({ id: owner!.id, name: 'Ana', role: 'owner', active: true })
+
+    const [updated] = await storage.repositories.users.list()
+    expect(updated?.passwordHash).not.toContain('clave-nueva')
+    await expect(verifyPassword('clave-nueva', updated?.passwordHash ?? '')).resolves.toBe(true)
+    await expect(needsOwnerRecovery(storage.repositories.users)).resolves.toBe(false)
+  })
+
+  it('reactiva al Dueño si estaba desactivado y no toca a un Dueño sano', async () => {
+    const created = await createOwner(storage, VALID_INPUT)
+    expect(created.ok).toBe(true)
+    const [owner] = await storage.repositories.users.list()
+
+    await storage.repositories.users.put({ ...owner!, active: false })
+    await expect(needsOwnerRecovery(storage.repositories.users)).resolves.toBe(true)
+
+    const recovered = await recoverOwnerAccess(storage, { password: 'clave-nueva' })
+
+    expect(recovered.ok).toBe(true)
+    if (recovered.ok) expect(recovered.value.active).toBe(true)
+    await expect(needsOwnerRecovery(storage.repositories.users)).resolves.toBe(false)
+
+    const again = await recoverOwnerAccess(storage, { password: 'otra-clave' })
+    expect(again.ok).toBe(false)
+    if (!again.ok) expect(again.error.code).toBe('RECOVERY_NOT_NEEDED')
+  })
 })
 
 describe('primer uso: crear al Dueño', () => {

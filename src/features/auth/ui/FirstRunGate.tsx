@@ -2,39 +2,61 @@ import { useEffect, useState, type ReactNode } from 'react'
 
 import type { Result } from '../../../contracts/common'
 import type { UserInfo } from '../../../contracts/entities'
-import type { FirstRunInput } from '../domain/first-run'
+import type { FirstRunInput, RecoveryInput } from '../domain/first-run'
 import { FirstRunScreen } from './FirstRunScreen'
+import { RecoverAccessScreen } from './RecoverAccessScreen'
 
 type Props = {
   hasOwner: () => Promise<boolean>
   createOwner: (input: FirstRunInput) => Promise<Result<UserInfo>>
+  needsOwnerRecovery?: () => Promise<boolean>
+  recoverAccess?: (input: RecoveryInput) => Promise<Result<UserInfo>>
   children: ReactNode
 }
 
-type GateStatus = 'checking' | 'first-run' | 'ready' | 'failed'
+type GateStatus = 'checking' | 'first-run' | 'recovery' | 'ready' | 'failed'
 
 /**
  * Deja pasar a la app solo si ya existe el Dueño; si no, muestra el primer uso.
  * Las funciones se reciben desde afuera para poder probar la pantalla sin Dexie.
  */
-export function FirstRunGate({ hasOwner, createOwner, children }: Props) {
+export function FirstRunGate({
+  hasOwner,
+  createOwner,
+  needsOwnerRecovery,
+  recoverAccess,
+  children,
+}: Props) {
   const [status, setStatus] = useState<GateStatus>('checking')
 
   useEffect(() => {
     let isMounted = true
 
-    hasOwner()
-      .then((exists) => {
-        if (isMounted) setStatus(exists ? 'ready' : 'first-run')
-      })
-      .catch(() => {
+    async function checkAccess() {
+      try {
+        const exists = await hasOwner()
+        if (!isMounted) return
+
+        if (!exists) {
+          setStatus('first-run')
+          return
+        }
+
+        const needsRecovery = needsOwnerRecovery ? await needsOwnerRecovery() : false
+        if (!isMounted) return
+
+        setStatus(needsRecovery ? 'recovery' : 'ready')
+      } catch {
         if (isMounted) setStatus('failed')
-      })
+      }
+    }
+
+    void checkAccess()
 
     return () => {
       isMounted = false
     }
-  }, [hasOwner])
+  }, [hasOwner, needsOwnerRecovery])
 
   if (status === 'checking') {
     return (
@@ -49,6 +71,18 @@ export function FirstRunGate({ hasOwner, createOwner, children }: Props) {
       <p role="alert" className="p-6 text-red-800">
         No se pudo revisar el dispositivo. Recarga la app e intenta de nuevo.
       </p>
+    )
+  }
+
+  if (status === 'recovery' && recoverAccess) {
+    return (
+      <RecoverAccessScreen
+        onRecover={async (input) => {
+          const result = await recoverAccess(input)
+          if (result.ok) setStatus('ready')
+          return result
+        }}
+      />
     )
   }
 

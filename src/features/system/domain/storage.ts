@@ -16,17 +16,23 @@ export async function requestPersistentStorage(): Promise<boolean> {
 }
 
 export async function getStorageEstimate(): Promise<StorageStatus> {
-  if ('storage' in navigator && navigator.storage.estimate) {
-    const estimate = await navigator.storage.estimate()
-    return {
-      isPersisted: (await navigator.storage.persist()) || false,
-      usedBytes: estimate.usage || 0,
-      quotaBytes: estimate.quota || 0,
-    }
+  if (!('storage' in navigator)) {
+    return { isPersisted: false, usedBytes: 0, quotaBytes: 0 }
   }
+
+  const { storage } = navigator
+  const isPersisted =
+    typeof storage.persisted === 'function' ? await storage.persisted() : false
+
+  if (typeof storage.estimate !== 'function') {
+    return { isPersisted, usedBytes: 0, quotaBytes: 0 }
+  }
+
+  const estimate = await storage.estimate()
+
   return {
-    isPersisted: false,
-    usedBytes: 0,
-    quotaBytes: 0,
+    isPersisted,
+    usedBytes: estimate.usage || 0,
+    quotaBytes: estimate.quota || 0,
   }
 }

@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import App from './app'
+import { createAppServices } from './app/services'
+import type { AppServices } from './app/types'
 import type { Result } from './contracts/common'
 import type { UserInfo } from './contracts/entities'
 import type { Storage } from './contracts/storage'
@@ -9,28 +11,88 @@ import {
   FirstRunGate,
   LockOverlay,
   LoginScreen,
+  can as canForRole,
   createOwner,
   hasOwner,
+  needsOwnerRecovery,
+  recoverOwnerAccess,
 } from './features/auth'
 
 type Props = {
   storage: Storage
   auth: AuthServiceImpl
+  services?: AppServices
 }
+
+const AUTO_LOCK_SETTING_ID = 'auto-lock-minutes'
+const DEFAULT_AUTO_LOCK_MINUTES = 5
 
 /**
  * Flujo de entrada: primer uso, login, trabajo y bloqueo rápido. La sesión
  * vive en el servicio y se pierde al recargar, como corresponde a un
  * dispositivo compartido en el local.
  */
-export function AppRoot({ storage, auth }: Props) {
+export function AppRoot({ storage, auth, services }: Props) {
   const [user, setUser] = useState<UserInfo | null>(null)
   const [isLocked, setIsLocked] = useState(false)
+  const [loginMessage, setLoginMessage] = useState<string | null>(null)
+  const [autoLockMinutes, setAutoLockMinutes] = useState(DEFAULT_AUTO_LOCK_MINUTES)
+  const [isAutoLockSettingLoaded, setIsAutoLockSettingLoaded] = useState(false)
+  const resolvedServices = useMemo(
+    () => services ?? createAppServices(storage, auth),
+    [storage, auth, services],
+  )
 
-  function handleLogout() {
+  useEffect(() => {
+    let cancelled = false
+    void storage.repositories.settings
+      .get(AUTO_LOCK_SETTING_ID)
+      .then((setting) => {
+        const value = setting?.value
+        if (!cancelled && Number.isSafeInteger(value) && typeof value === 'number' && value >= 0) {
+          setAutoLockMinutes(value)
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setIsAutoLockSettingLoaded(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [storage])
+
+  useEffect(() => {
+    if (!user || isLocked || !isAutoLockSettingLoaded || autoLockMinutes === 0) return
+
+    let timeoutId: ReturnType<typeof setTimeout>
+    const lockForInactivity = () => {
+      auth.lock()
+      setIsLocked(true)
+    }
+    const restartTimer = () => {
+      clearTimeout(timeoutId)
+      timeoutId = setTimeout(lockForInactivity, autoLockMinutes * 60_000)
+    }
+
+    window.addEventListener('pointerdown', restartTimer)
+    window.addEventListener('pointermove', restartTimer)
+    window.addEventListener('keydown', restartTimer)
+    restartTimer()
+
+    return () => {
+      clearTimeout(timeoutId)
+      window.removeEventListener('pointerdown', restartTimer)
+      window.removeEventListener('pointermove', restartTimer)
+      window.removeEventListener('keydown', restartTimer)
+    }
+  }, [auth, autoLockMinutes, isAutoLockSettingLoaded, isLocked, user])
+
+  function handleLogout(message?: string) {
     auth.logout()
     setUser(null)
     setIsLocked(false)
+    setLoginMessage(message ?? null)
   }
 
   async function handleUnlock(password: string): Promise<Result<UserInfo>> {
@@ -52,7 +114,10 @@ export function AppRoot({ storage, auth }: Props) {
 
   async function handleLogin(name: string, password: string): Promise<Result<UserInfo>> {
     const result = await auth.login(name, password)
-    if (result.ok) setUser(result.value)
+    if (result.ok) {
+      setUser(result.value)
+      setLoginMessage(null)
+    }
 
     return result
   }
@@ -61,21 +126,31 @@ export function AppRoot({ storage, auth }: Props) {
     <FirstRunGate
       hasOwner={() => hasOwner(storage.repositories.users)}
       createOwner={(input) => createOwner(storage, input)}
+      needsOwnerRecovery={() => needsOwnerRecovery(storage.repositories.users)}
+      recoverAccess={(input) => recoverOwnerAccess(storage, input)}
     >
       {user === null ? (
-        <LoginScreen onLogin={handleLogin} />
-      ) : isLocked ? (
-        <LockOverlay userName={user.name} onUnlock={handleUnlock} onLogout={handleLogout} />
+        <LoginScreen onLogin={handleLogin} notice={loginMessage} />
       ) : (
-        <App
-          user={user}
-          can={(action) => auth.can(action)}
-          onLock={() => {
-            auth.lock()
-            setIsLocked(true)
-          }}
-          onLogout={handleLogout}
-        />
+        <>
+          <div hidden={isLocked} inert={isLocked}>
+            <App
+              user={user}
+              can={(action) => (isLocked ? canForRole(user.role, action) : auth.can(action))}
+              auth={auth}
+              services={resolvedServices}
+              onAutoLockMinutesChange={setAutoLockMinutes}
+              onLock={() => {
+                auth.lock()
+                setIsLocked(true)
+              }}
+              onLogout={handleLogout}
+            />
+          </div>
+          {isLocked ? (
+            <LockOverlay userName={user.name} onUnlock={handleUnlock} onLogout={handleLogout} />
+          ) : null}
+        </>
       )}
     </FirstRunGate>
   )

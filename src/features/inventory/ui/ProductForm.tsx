@@ -1,0 +1,131 @@
+import { useState, type FormEvent } from 'react'
+
+import type { Category, Product } from '../../../contracts/entities'
+import { productInputSchema, type ProductInput } from '../domain/schemas'
+
+type FormValues = {
+  name: string
+  categoryId: string
+  priceCents: string
+  costCents: string
+  minStock: string
+  isFavorite: boolean
+  active: boolean
+}
+
+type Props = {
+  categories: readonly Category[]
+  initialProduct?: Product | null
+  onSubmit: (input: ProductInput) => Promise<void>
+  onCancel: () => void
+}
+
+const fieldClasses = 'mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 text-base'
+
+function parseInteger(value: string): number {
+  return value.trim() === '' ? Number.NaN : Number(value)
+}
+
+function createInitialValues(product: Product | null | undefined, categories: readonly Category[]): FormValues {
+  if (product) {
+    return {
+      name: product.name, categoryId: product.categoryId, priceCents: String(product.priceCents),
+      costCents: String(product.costCents), minStock: String(product.minStock),
+      isFavorite: product.isFavorite, active: product.active,
+    }
+  }
+  return { name: '', categoryId: categories[0]?.id ?? '', priceCents: '', costCents: '', minStock: '0', isFavorite: false, active: true }
+}
+
+function ProductFields({ values, categories, editing, onChange }: {
+  values: FormValues
+  categories: readonly Category[]
+  editing: boolean
+  onChange: (key: keyof FormValues, value: string | boolean) => void
+}) {
+  return <>
+    <label className="block text-sm font-medium text-stone-800">Nombre
+      <input className={fieldClasses} value={values.name} onChange={(event) => onChange('name', event.target.value)} />
+    </label>
+    <label className="block text-sm font-medium text-stone-800">Categoría
+      <select className={fieldClasses} value={values.categoryId} onChange={(event) => onChange('categoryId', event.target.value)}>
+        {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+      </select>
+    </label>
+    <label className="block text-sm font-medium text-stone-800">Precio (centavos de Bs)
+      <input className={fieldClasses} type="number" min="0" step="1" value={values.priceCents} onChange={(event) => onChange('priceCents', event.target.value)} />
+    </label>
+    <label className="block text-sm font-medium text-stone-800">Costo (centavos de Bs)
+      <input className={fieldClasses} type="number" min="0" step="1" value={values.costCents} onChange={(event) => onChange('costCents', event.target.value)} />
+    </label>
+    <label className="block text-sm font-medium text-stone-800">Stock mínimo
+      <input className={fieldClasses} type="number" min="0" step="1" value={values.minStock} onChange={(event) => onChange('minStock', event.target.value)} />
+    </label>
+    <label className="flex min-h-11 items-center gap-3 text-sm text-stone-800">
+      <input type="checkbox" checked={values.isFavorite} onChange={(event) => onChange('isFavorite', event.target.checked)} /> Producto favorito
+    </label>
+    {editing ? <label className="flex min-h-11 items-center gap-3 text-sm text-stone-800">
+      <input type="checkbox" checked={values.active} onChange={(event) => onChange('active', event.target.checked)} /> Producto activo
+    </label> : null}
+  </>
+}
+
+function ProductFormView({ values, categories, editing, error, saving, onChange, onCancel, onSubmit }: {
+  values: FormValues
+  categories: readonly Category[]
+  editing: boolean
+  error: string | null
+  saving: boolean
+  onChange: (key: keyof FormValues, value: string | boolean) => void
+  onCancel: () => void
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+}) {
+  return <section className="mt-5 rounded-2xl bg-white p-5 shadow-sm">
+    <h2 className="text-lg font-semibold text-stone-900">{editing ? 'Editar producto' : 'Nuevo producto'}</h2>
+    <form className="mt-4 space-y-4" onSubmit={onSubmit} noValidate>
+      <ProductFields values={values} categories={categories} editing={editing} onChange={onChange} />
+      {error ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p> : null}
+      <div className="flex gap-3">
+        <button type="button" className="min-h-11 flex-1 rounded-lg border border-stone-300 px-4 font-medium" onClick={onCancel} disabled={saving}>Cancelar</button>
+        <button type="submit" className="min-h-11 flex-1 rounded-lg bg-amber-600 px-4 font-medium text-white disabled:opacity-60" disabled={saving || categories.length === 0}>{saving ? 'Guardando…' : 'Guardar producto'}</button>
+      </div>
+    </form>
+  </section>
+}
+
+export function ProductForm({ categories, initialProduct, onSubmit, onCancel }: Props) {
+  const [values, setValues] = useState(() => createInitialValues(initialProduct, categories))
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const editing = initialProduct !== null && initialProduct !== undefined
+
+  function changeValue(key: keyof FormValues, value: string | boolean) {
+    setValues((current) => ({ ...current, [key]: value }))
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const parsed = productInputSchema.safeParse({
+      ...values,
+      priceCents: parseInteger(values.priceCents),
+      costCents: parseInteger(values.costCents),
+      minStock: parseInteger(values.minStock),
+    })
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Revisa los datos del producto y vuelve a intentar.')
+      return
+    }
+    setError(null)
+    setSaving(true)
+    try {
+      await onSubmit(parsed.data)
+    } catch {
+      // El mensaje del servicio se muestra en la pantalla.
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <ProductFormView values={values} categories={categories} editing={editing} error={error}
+    saving={saving} onChange={changeValue} onCancel={onCancel} onSubmit={(event) => { void handleSubmit(event) }} />
+}

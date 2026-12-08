@@ -37,6 +37,11 @@ export async function verifyPassword(password: string, storedHash: string): Prom
   return bytesEqual(candidate, parsed.hash)
 }
 
+/** Indica si el texto es un hash PBKDF2 completo y con parámetros válidos. */
+export function isValidPasswordHash(text: string): boolean {
+  return parseStoredHash(text) !== null
+}
+
 async function deriveBytes(
   password: string,
   salt: Uint8Array<ArrayBuffer>,

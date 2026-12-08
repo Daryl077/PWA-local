@@ -29,3 +29,7 @@ pnpm-debug.log*
 coverage/
 .eslintcache
 *.tsbuildinfo
+
+# Worktrees y relevos locales entre agentes
+.worktrees/
+.handoff.md

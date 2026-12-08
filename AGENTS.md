@@ -2,20 +2,29 @@
 
 Aplicación web instalable (PWA) que funciona sin internet, para gestionar una licorería desde un celular o tablet: inventario con vencimientos, ventas, caja por turnos, compras y reportes del dueño. Los datos viven en el dispositivo del local. Es un proyecto de la materia Arquitectura de Software. La usan el dueño y los vendedores que él designe. Lo desarrollan dos personas, cada una con su agente.
 
+## Plan de corrección
+- El plan maestro está en `docs/PLAN-CORRECCION.md`; el estado vivo está en git y `docs/HANDOFF.md`.
+- Solo se ejecuta lo marcado `[A]` y `[B]` de la sección 0.5; lo `[DIFERIDA]` no se hace.
+- La rama `plan/correccion-total` actúa como Integrador: una tarea por vez, commit con `Plan-Task: Pn-nn`.
+- `docs/HANDOFF.md` va en git (no es el `.handoff.md` ignorado) y se sobrescribe en cada checkpoint.
+- Los commits están autorizados en esa rama; nunca hay push a `main` ni reescritura de historial.
+
 ## Stack y estructura
 - Un solo proyecto, sin backend ni monorepo. TypeScript estricto, Node.js 22 o superior, npm.
-- React 19, Vite, Tailwind CSS 4 (plugin `@tailwindcss/vite`), React Router, Zod, vite-plugin-pwa.
-- Datos locales: Dexie (IndexedDB) con dexie-react-hooks.
+- React 19, Vite, Tailwind CSS 4 (`@tailwindcss/vite`), enrutado nativo por hash (`src/app/routes.tsx`), Zod, vite-plugin-pwa.
+- Datos locales: Dexie (IndexedDB) sin backend.
 - Pruebas: Vitest y Testing Library. Playwright se agrega más adelante.
 - Al crear el proyecto, fija las versiones exactas en `package.json` y anótalas en `MEMORY.md`.
 - Si el MCP context7 está disponible, consulta la documentación vigente de una librería antes de usar su API.
-- `docs/Requerimientos.md`: requisitos del dueño con ID (RF-... y RNF-...) y prioridad. Es la fuente de verdad.
+- `docs/Requerimientos.md`: requisitos del dueño con ID (RF-... y RNF-...) y prioridad. Es la fuente de verdad. No lo modifiques.
 - `docs/REGLAS.md`: reglas de negocio con ejemplos numéricos. De aquí salen las pruebas del dominio.
 - `docs/CONTRATOS.md`: entidades e interfaces entre módulos. Es el acuerdo entre las dos personas.
 - `docs/TAREAS.md`: tareas pequeñas con responsable, dependencias y criterios de aceptación.
-- `docs/MODELOS.md`: modelos, skills y flujo de trabajo de las personas. No lo modifiques.
+- `docs/MODELOS.md`: modelos, skills, flujo multi-agente y protocolo de relevo.
+- `specs/`: especificaciones, modelos de datos y listas de tareas por bloque funcional.
 - `src/contracts/`: el código de `docs/CONTRATOS.md` (tipos, interfaces de servicios e interfaces de almacenamiento).
-- `src/features/<modulo>/`: un módulo por área (auth, inventory, sales, cash, purchases, reports, backup). Cada uno tiene `index.ts` (lo único que otros módulos pueden importar), `domain/` (reglas puras, sin React ni Dexie), `ui/` y `fake.ts` (versión en memoria del servicio, para las pruebas de otros módulos).
+- `src/app/`: composición de rutas (`routes.tsx`) y adaptadores del shell principal.
+- `src/features/<modulo>/`: un módulo por área (`auth`, `inventory`, `sales`, `cash`, `purchases`, `reports`, `backup`, `system`). Cada uno tiene `index.ts` (lo único que otros módulos pueden importar), `domain/` (reglas puras, sin React ni Dexie), `ui/` y `fake.ts` (versión en memoria del servicio, para las pruebas de otros módulos).
 - `src/storage/`: implementación con Dexie de las interfaces de `src/contracts/`. Es el único lugar que usa Dexie.
 - `src/shared/`: componentes y utilidades comunes.
 - `scripts/`: utilidades de apoyo, por ejemplo `context-pack.mjs`.
@@ -74,7 +83,8 @@ Si un comando aún no existe, créalo en `package.json` y actualiza esta secció
 - Cambios pequeños: unos 5 archivos y 150 líneas nuevas por tarea. Si no caben, propón dividirla.
 - No optimices sin medir. Referencia: RNF-PLA-04, 500 ventas por hora con un cajero.
 - Si una petición falla por límite de uso, saturación o error del servidor, no reintentes en bucle. Avisa, resume dónde quedaste y detente.
-- Trabajo en equipo: una rama por tarea (`feat/T-0XX-nombre`) y un PR por tarea. Se une solo con lint, typecheck, test y build en verde.
+- Trabajo en equipo: una rama por tarea (`feat/T-0XX-nombre` o `feat/agent-N-nombre`) y un PR por tarea. Se une solo con lint, typecheck, test y build en verde.
+- En paralelo con varios agentes: cada carril trabaja en su propio `git worktree` (`.worktrees/agent-N`) y solo modifica su carpeta asignada; tras cada micro-paso en verde hace commit y actualiza `.handoff.md` (ignorado en git) para permitir relevo inmediato si se agota la cuota diaria.
 - En una rama de tarea no edites `MEMORY.md` ni `docs/TAREAS.md`. Pon el resumen, las decisiones y los errores a evitar en tu respuesta final, y quien integra los pasa a `MEMORY.md`.
 - Lee solo lo necesario: el módulo de la tarea, `src/contracts/` y los fakes de los otros módulos. No explores el resto del proyecto.
 - Si necesitas algo de otro módulo que el contrato no ofrece, no lo agregues tú. Detente y propón el cambio de contrato.
@@ -106,7 +116,7 @@ Pregunta antes de:
 - Dar al Vendedor un permiso que hoy es solo del Dueño.
 
 Nunca:
-- Editar `docs/Requerimientos.md`, `docs/REGLAS.md` ni `docs/MODELOS.md` sin que la persona lo pida.
+- Editar `docs/Requerimientos.md` sin que la persona lo pida.
 - Importar archivos internos de otro módulo.
 - Modificar una versión ya publicada del esquema de Dexie.
 - Hacer push directo a `main`.

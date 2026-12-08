@@ -4,11 +4,16 @@ import type {
   CashExpense,
   CashSession,
   Category,
+  Customer,
+  CustomerPayment,
   Lot,
   Product,
+  Purchase,
   Sale,
   Setting,
   StockMovement,
+  Supplier,
+  SupplierPayment,
   UserRecord,
 } from './entities'
 
@@ -19,6 +24,7 @@ export interface Repository<T extends { id: Id }> {
   get(id: Id): Promise<T | undefined>
   list(): Promise<T[]>
   put(item: T): Promise<void>
+  delete(id: Id): Promise<void>
 }
 
 /** Movimientos y ventas: solo se agregan, nunca se editan ni se borran. */
@@ -37,10 +43,40 @@ export type Repositories = {
   cashSessions: Repository<CashSession>
   cashExpenses: AppendOnlyRepository<CashExpense>
   settings: Repository<Setting>
+  suppliers: Repository<Supplier>
+  purchases: Repository<Purchase>
+  supplierPayments: AppendOnlyRepository<SupplierPayment>
+  customers: Repository<Customer>
+  customerPayments: AppendOnlyRepository<CustomerPayment>
+}
+
+/** Contenido completo de todas las tablas, para exportar y restaurar el respaldo. */
+export type StorageSnapshot = {
+  users: UserRecord[]
+  categories: Category[]
+  products: Product[]
+  lots: Lot[]
+  stockMovements: StockMovement[]
+  sales: Sale[]
+  cashSessions: CashSession[]
+  cashExpenses: CashExpense[]
+  settings: Setting[]
+  suppliers: Supplier[]
+  purchases: Purchase[]
+  supplierPayments: SupplierPayment[]
+  customers: Customer[]
+  customerPayments: CustomerPayment[]
 }
 
 export interface Storage {
   repositories: Repositories
   /** Todo o nada. Aquí se guarda una venta con sus movimientos. */
   transaction<T>(work: (repos: Repositories) => Promise<T>): Promise<T>
+  /** Lee todas las tablas en una sola transacción consistente. */
+  exportSnapshot(): Promise<StorageSnapshot>
+  /**
+   * Reemplaza todo el contenido en una sola transacción. Es el único lugar
+   * permitido para vaciar tablas append-only.
+   */
+  restoreSnapshot(snapshot: StorageSnapshot): Promise<void>
 }

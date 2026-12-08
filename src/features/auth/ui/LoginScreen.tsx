@@ -5,6 +5,7 @@ import type { UserInfo } from '../../../contracts/entities'
 
 type Props = {
   onLogin: (name: string, password: string) => Promise<Result<UserInfo>>
+  notice?: string | null
 }
 
 const fieldClasses =
@@ -12,7 +13,7 @@ const fieldClasses =
   'focus:border-amber-600 focus:outline-2 focus:outline-offset-1 focus:outline-amber-600'
 
 /** Entrada con nombre y contraseña para el Dueño o un Vendedor (RF-SEG-01). */
-export function LoginScreen({ onLogin }: Props) {
+export function LoginScreen({ onLogin, notice }: Props) {
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -43,6 +44,12 @@ export function LoginScreen({ onLogin }: Props) {
         <p className="text-sm font-semibold tracking-wide text-amber-700 uppercase">Licorería</p>
         <h1 className="mt-1 text-2xl font-semibold text-stone-900">Iniciar sesión</h1>
         <p className="mt-2 text-stone-600">Entra con tu cuenta para abrir el punto de venta.</p>
+
+        {notice ? (
+          <p role="status" className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-900">
+            {notice}
+          </p>
+        ) : null}
 
         <form className="mt-6 space-y-4" onSubmit={handleSubmit} noValidate>
           <div>

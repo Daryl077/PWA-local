@@ -1,8 +1,17 @@
 import type { AppError, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
-import type { Lot, StockMovement } from '../../../contracts/entities'
-import type { ExpiringLot, InventoryService, LotAllocation } from '../../../contracts/services'
-import type { Storage } from '../../../contracts/storage'
-import { createLot } from './lot'
+import type { Category, Lot, Role, StockMovement, WasteReason } from '../../../contracts/entities'
+import type {
+  AuthService,
+  ExpiringLot,
+  InventoryService,
+  LotAllocation,
+  LotView,
+  ProductView,
+} from '../../../contracts/services'
+import type { Repositories, Storage } from '../../../contracts/storage'
+import { todayInLaPaz } from '../../../shared/dates'
+import { InventoryServiceImpl as InventoryCatalogServiceImpl } from './inventory-catalog-service'
+import { createLot, isoDateSchema, invalidLotError } from './lot'
 import { allocateLotsForSale, getAvailableStock, getLotStock } from './stock-logic'
 import {
   createAdjustmentMovement,
@@ -23,21 +32,55 @@ export type InventoryServiceOptions = {
   newId?: () => Id
 }
 
+/** Parte del contrato que cubre este servicio: lotes, stock y sus movimientos. */
+export type LotInventoryService = Pick<
+  InventoryService,
+  | 'getStock'
+  | 'allocateForSale'
+  | 'listExpiringLots'
+  | 'registerWaste'
+  | 'receiveLot'
+  | 'adjustStock'
+>
+
+/** Asigna lotes leyendo los mismos repositorios de la transacción de venta. */
+export async function allocateForSaleInTx(
+  repositories: Pick<Repositories, 'lots' | 'stockMovements'>,
+  productId: Id,
+  quantity: number,
+  today: IsoDate,
+): Promise<Result<LotAllocation[]>> {
+  const [lots, movements] = await Promise.all([
+    repositories.lots.list(),
+    repositories.stockMovements.list(),
+  ])
+
+  return allocateLotsForSale(lots, movements, productId, quantity, today)
+}
+
 /**
  * Inventario real sobre las interfaces de almacenamiento (RF-INV-02 a RF-INV-06).
  * Calcula con las reglas puras del dominio y guarda lotes con `Repository` y
  * movimientos con `AppendOnlyRepository`.
  */
-export class InventoryServiceImpl implements InventoryService {
+export class LotInventoryServiceImpl implements LotInventoryService {
   private readonly now: () => IsoDateTime
   private readonly newId: () => Id
 
   constructor(
     private readonly storage: Storage,
+    protected readonly auth: AuthService,
     options: InventoryServiceOptions = {},
   ) {
     this.now = options.now ?? (() => new Date().toISOString())
     this.newId = options.newId ?? (() => globalThis.crypto.randomUUID())
+  }
+
+  private checkPermission(action: 'receive_lot' | 'register_waste' | 'adjust_stock'): AppError | null {
+    if (!this.auth.can(action)) {
+      return notAuthorizedError(action)
+    }
+    return null
   }
 
   /** Stock disponible del producto, sin contar lotes vencidos (RF-INV-02, R-02). */
@@ -58,8 +101,18 @@ export class InventoryServiceImpl implements InventoryService {
     return allocateLotsForSale(lots, movements, productId, quantity, today)
   }
 
+  allocateForSaleFromTx(
+    repositories: Pick<Repositories, 'lots' | 'stockMovements'>,
+    productId: Id,
+    quantity: number,
+    today: IsoDate,
+  ): Promise<Result<LotAllocation[]>> {
+    return allocateForSaleInTx(repositories, productId, quantity, today)
+  }
+
   /** Lotes con stock que vencen dentro del umbral de su categoría (RF-INV-04, R-03). */
-  async listExpiringLots(today: IsoDate): Promise<ExpiringLot[]> {
+  async listExpiringLots(today: IsoDate, viewerRole: Role): Promise<ExpiringLot[]> {
+    void viewerRole
     const [lots, movements, products, categories] = await Promise.all([
       this.storage.repositories.lots.list(),
       this.storage.repositories.stockMovements.list(),
@@ -82,66 +135,61 @@ export class InventoryServiceImpl implements InventoryService {
       if (daysLeft > alertDays) continue
       if (getLotStock(movements, lot.id) <= 0) continue
 
-      expiringLots.push({ lot, daysLeft, productName: product.name })
+      expiringLots.push({
+        lotId: lot.id,
+        productId: lot.productId,
+        productName: product.name,
+        expiryDate: lot.expiryDate,
+        daysLeft,
+        unitCostCents: this.auth.can('view_costs') ? lot.unitCostCents : null,
+      })
     }
 
     return expiringLots.sort(
       (left, right) =>
         left.daysLeft - right.daysLeft ||
         left.productName.localeCompare(right.productName) ||
-        left.lot.id.localeCompare(right.lot.id),
+        left.lotId.localeCompare(right.lotId),
     )
   }
 
   /** Crea el lote y su movimiento de ingreso en una sola transacción (RF-INV-03). */
-  async receiveLot(input: {
-    productId: Id
-    quantity: number
-    expiryDate: IsoDate
-    unitCostCents: number
-    userId: Id
-  }): Promise<Result<Lot>> {
+  async receiveLot(input: ReceiveLotInput): Promise<Result<Lot>> {
+    const permError = this.checkPermission('receive_lot')
+    if (permError) return { ok: false, error: permError }
+
+    // Valida antes de abrir la transacción: una entrada inválida no debe
+    // consumir una transacción (RF-INV-03).
     const parsedQuantity = positiveQuantitySchema.safeParse(input.quantity)
     if (!parsedQuantity.success) {
       return { ok: false, error: invalidLotQuantityError(parsedQuantity.error.issues[0]?.message) }
     }
+    const parsedDate = isoDateSchema.safeParse(input.expiryDate)
+    if (!parsedDate.success) {
+      return { ok: false, error: invalidLotError(parsedDate.error.issues[0]?.message) }
+    }
+    const product = await this.storage.repositories.products.get(input.productId)
+    if (!product) return { ok: false, error: productNotFoundError(input.productId) }
+    const today = todayInLaPaz(new Date(this.now()))
+    if (input.expiryDate < today && !input.acceptExpired) {
+      return { ok: false, error: lotAlreadyExpiredError(input.expiryDate, today) }
+    }
 
-    const receivedAt = this.now()
-    const lotResult = createLot({
-      id: this.newId(),
-      productId: input.productId,
-      expiryDate: input.expiryDate,
-      unitCostCents: input.unitCostCents,
-      receivedAt,
+    return await this.storage.transaction(async (repositories) => {
+      return await receiveLotIntoTx(input, repositories, this.now, this.newId)
     })
-    if (!lotResult.ok) return lotResult
-
-    const lot = lotResult.value
-    const movementResult = createReceiptMovement({
-      id: this.newId(),
-      lot,
-      quantity: parsedQuantity.data,
-      userId: input.userId,
-      occurredAt: receivedAt,
-    })
-    if (!movementResult.ok) return movementResult
-
-    const movement = movementResult.value
-    await this.storage.transaction(async (repositories) => {
-      await repositories.lots.put(lot)
-      await repositories.stockMovements.add(movement)
-    })
-
-    return { ok: true, value: lot }
   }
 
   /** Merma de un lote; calcula la pérdida con su costo y exige motivo (RF-INV-05, R-06). */
   async registerWaste(input: {
     lotId: Id
     quantity: number
-    reason: 'expired' | 'broken' | 'other'
+    reason: WasteReason
     userId: Id
   }): Promise<Result<StockMovement>> {
+    const permError = this.checkPermission('register_waste')
+    if (permError) return { ok: false, error: permError }
+
     const parsedQuantity = positiveQuantitySchema.safeParse(input.quantity)
     if (!parsedQuantity.success) {
       return {
@@ -150,30 +198,32 @@ export class InventoryServiceImpl implements InventoryService {
       }
     }
 
-    const lot = await this.storage.repositories.lots.get(input.lotId)
-    if (!lot) return { ok: false, error: lotNotFoundError(input.lotId) }
+    return await this.storage.transaction(async (repositories) => {
+      const lot = await repositories.lots.get(input.lotId)
+      if (!lot) return { ok: false, error: lotNotFoundError(input.lotId) }
 
-    const available = Math.max(
-      0,
-      getLotStock(await this.storage.repositories.stockMovements.list(), lot.id),
-    )
-    if (parsedQuantity.data > available) {
-      return { ok: false, error: insufficientWasteError(available, parsedQuantity.data) }
-    }
+      const available = Math.max(
+        0,
+        getLotStock(await repositories.stockMovements.list(), lot.id),
+      )
+      if (parsedQuantity.data > available) {
+        return { ok: false, error: insufficientWasteError(available, parsedQuantity.data) }
+      }
 
-    const movementResult = createWasteMovement({
-      id: this.newId(),
-      lot,
-      quantity: parsedQuantity.data,
-      reason: input.reason,
-      userId: input.userId,
-      occurredAt: this.now(),
+      const movementResult = createWasteMovement({
+        id: this.newId(),
+        lot,
+        quantity: parsedQuantity.data,
+        reason: input.reason,
+        userId: input.userId,
+        occurredAt: this.now(),
+      })
+      if (!movementResult.ok) return movementResult
+
+      await repositories.stockMovements.add(movementResult.value)
+
+      return { ok: true, value: movementResult.value }
     })
-    if (!movementResult.ok) return movementResult
-
-    await this.storage.repositories.stockMovements.add(movementResult.value)
-
-    return { ok: true, value: movementResult.value }
   }
 
   /** Ajuste de inventario con delta y motivo; nunca deja stock negativo (RF-INV-05). */
@@ -183,31 +233,36 @@ export class InventoryServiceImpl implements InventoryService {
     reason: string
     userId: Id
   }): Promise<Result<StockMovement>> {
-    const lot = await this.storage.repositories.lots.get(input.lotId)
-    if (!lot) return { ok: false, error: lotNotFoundError(input.lotId) }
+    const permError = this.checkPermission('adjust_stock')
+    if (permError) return { ok: false, error: permError }
 
-    const movementResult = createAdjustmentMovement({
-      id: this.newId(),
-      lot,
-      delta: input.delta,
-      reason: input.reason,
-      userId: input.userId,
-      occurredAt: this.now(),
+    return await this.storage.transaction(async (repositories) => {
+      const lot = await repositories.lots.get(input.lotId)
+      if (!lot) return { ok: false, error: lotNotFoundError(input.lotId) }
+
+      const movementResult = createAdjustmentMovement({
+        id: this.newId(),
+        lot,
+        delta: input.delta,
+        reason: input.reason,
+        userId: input.userId,
+        occurredAt: this.now(),
+      })
+      if (!movementResult.ok) return movementResult
+
+      const currentStock = Math.max(
+        0,
+        getLotStock(await repositories.stockMovements.list(), lot.id),
+      )
+      const delta = movementResult.value.delta
+      if (currentStock + delta < 0) {
+        return { ok: false, error: insufficientAdjustmentError(currentStock, delta) }
+      }
+
+      await repositories.stockMovements.add(movementResult.value)
+
+      return { ok: true, value: movementResult.value }
     })
-    if (!movementResult.ok) return movementResult
-
-    const currentStock = Math.max(
-      0,
-      getLotStock(await this.storage.repositories.stockMovements.list(), lot.id),
-    )
-    const delta = movementResult.value.delta
-    if (currentStock + delta < 0) {
-      return { ok: false, error: insufficientAdjustmentError(currentStock, delta) }
-    }
-
-    await this.storage.repositories.stockMovements.add(movementResult.value)
-
-    return { ok: true, value: movementResult.value }
   }
 
   private async loadInventory(): Promise<[Lot[], StockMovement[]]> {
@@ -215,6 +270,77 @@ export class InventoryServiceImpl implements InventoryService {
       this.storage.repositories.lots.list(),
       this.storage.repositories.stockMovements.list(),
     ])
+  }
+}
+
+/** Implementación completa del contrato de inventario sobre el almacenamiento local. */
+export class InventoryServiceImpl extends LotInventoryServiceImpl implements InventoryService {
+  private readonly catalog: InventoryCatalogServiceImpl
+
+  constructor(storage: Storage, auth: AuthService, options: InventoryServiceOptions = {}) {
+    super(storage, auth, options)
+    this.catalog = new InventoryCatalogServiceImpl(storage, auth)
+    this.repositoriesStorage = storage
+  }
+
+  private readonly repositoriesStorage: Storage
+
+  listCategories(): Promise<Category[]> {
+    return this.catalog.listCategories()
+  }
+
+  createCategory(input: Parameters<InventoryService['createCategory']>[0]) {
+    return this.catalog.createCategory(input)
+  }
+
+  updateCategory(input: Parameters<InventoryService['updateCategory']>[0]) {
+    return this.catalog.updateCategory(input)
+  }
+
+  deleteCategory(id: Id) {
+    return this.catalog.deleteCategory(id)
+  }
+
+  listProducts(): Promise<ProductView[]> {
+    return this.catalog.listProducts()
+  }
+
+  async listLots(productId?: Id): Promise<LotView[]> {
+    const lots = await this.repositoriesStorage.repositories.lots.list()
+    const canViewCosts = this.auth.can('view_costs')
+
+    return lots
+      .filter((lot) => productId === undefined || lot.productId === productId)
+      .map((lot) => ({
+        ...lot,
+        unitCostCents: canViewCosts ? lot.unitCostCents : null,
+      }))
+  }
+
+  async listMovements(filter?: {
+    productId?: Id
+    from?: IsoDateTime
+    to?: IsoDateTime
+  }): Promise<StockMovement[]> {
+    const movements = await this.repositoriesStorage.repositories.stockMovements.list()
+    return movements.filter((movement) => {
+      if (filter?.productId && movement.productId !== filter.productId) return false
+      if (filter?.from && movement.occurredAt < filter.from) return false
+      if (filter?.to && movement.occurredAt > filter.to) return false
+      return true
+    })
+  }
+
+  createProduct(input: Parameters<InventoryService['createProduct']>[0]) {
+    return this.catalog.createProduct(input)
+  }
+
+  updateProduct(input: Parameters<InventoryService['updateProduct']>[0]) {
+    return this.catalog.updateProduct(input)
+  }
+
+  deleteProduct(id: Id) {
+    return this.catalog.deleteProduct(id)
   }
 }
 
@@ -271,4 +397,100 @@ function insufficientAdjustmentError(currentStock: number, delta: number): AppEr
     why: `El lote tiene ${currentStock} unidades y el ajuste de ${delta} dejaría el stock en ${currentStock + delta}.`,
     how: 'Revisa el conteo físico y vuelve a intentarlo.',
   }
+}
+
+function notAuthorizedError(action: 'receive_lot' | 'register_waste' | 'adjust_stock'): AppError {
+  const messages: Record<'receive_lot' | 'register_waste' | 'adjust_stock', { what: string; why: string; how: string }> = {
+    receive_lot: {
+      what: 'No se pudo recibir el lote.',
+      why: 'Solo el Dueño con la sesión activa puede ingresar lotes al inventario.',
+      how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
+    },
+    register_waste: {
+      what: 'No se pudo registrar la merma.',
+      why: 'Solo el Dueño con la sesión activa puede registrar mermas de inventario.',
+      how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
+    },
+    adjust_stock: {
+      what: 'No se pudo ajustar el stock.',
+      why: 'Solo el Dueño con la sesión activa puede ajustar el inventario.',
+      how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
+    },
+  }
+
+  const msg = messages[action]
+  return {
+    code: 'NOT_AUTHORIZED',
+    what: msg.what,
+    why: msg.why,
+    how: msg.how,
+  }
+}
+
+function productNotFoundError(productId: Id): AppError {
+  return {
+    code: 'PRODUCT_NOT_FOUND',
+    what: 'No se encontró el producto.',
+    why: `El producto ${productId} no existe en este dispositivo.`,
+    how: 'Crea el producto primero y luego intenta recibir el lote.',
+  }
+}
+
+function lotAlreadyExpiredError(expiryDate: IsoDate, today: string): AppError {
+  return {
+    code: 'LOT_ALREADY_EXPIRED',
+    what: 'No se puede recibir un lote ya vencido.',
+    why: `El lote vence el ${expiryDate} y hoy es ${today}.`,
+    how: 'Si estás seguro de que quieres ingresarlo igual, confírmalo explícitamente.',
+  }
+}
+
+/** Datos para recibir un lote dentro de una transacción (RF-INV-03). */
+export type ReceiveLotInput = {
+  productId: Id
+  quantity: number
+  expiryDate: IsoDate
+  unitCostCents: number
+  userId: Id
+  /** Confirma explícitamente el ingreso de un lote ya vencido (RF-INV-02). */
+  acceptExpired?: boolean
+}
+
+/**
+ * Crea el lote y su movimiento de ingreso dentro de una transacción ajena.
+ * Asume que la entrada ya fue validada (por `receiveLot` o por
+ * `registerPurchase`). No abre transacción propia: se espera dentro de una
+ * ajena, para que compra y stock queden en una sola.
+ */
+export async function receiveLotIntoTx(
+  input: ReceiveLotInput,
+  repos: Repositories,
+  now: () => IsoDateTime,
+  newId: () => Id,
+): Promise<Result<Lot>> {
+  const receivedAt = now()
+  const lotResult = createLot({
+    id: newId(),
+    productId: input.productId,
+    expiryDate: input.expiryDate,
+    unitCostCents: input.unitCostCents,
+    receivedAt,
+  })
+  if (!lotResult.ok) return lotResult
+
+  const lot = lotResult.value
+  const movementResult = createReceiptMovement({
+    id: newId(),
+    lot,
+    quantity: input.quantity,
+    userId: input.userId,
+    occurredAt: receivedAt,
+  })
+  if (!movementResult.ok) return movementResult
+
+  const movement = movementResult.value
+  await repos.lots.put(lot)
+  await repos.stockMovements.add(movement)
+
+  return { ok: true, value: lot }
 }

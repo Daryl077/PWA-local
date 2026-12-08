@@ -1,53 +1,54 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import SystemStatus from './SystemStatus'
 
+function stubStorage(options: { persisted: boolean; quota: number }) {
+  vi.stubGlobal('navigator', {
+    storage: {
+      persisted: vi.fn().mockResolvedValue(options.persisted),
+      estimate: vi.fn().mockResolvedValue({
+        usage: options.quota * 0.1,
+        quota: options.quota,
+      }),
+    },
+  } as unknown as Navigator)
+}
+
 describe('SystemStatus', () => {
-  const mockEstimate = (persisted: boolean, quota: number) => {
-    return {
-      persisted,
-      usage: quota * 0.1,
-      quota,
-    }
-  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
 
   it('muestra el estado cuando el almacenamiento es persistente', async () => {
-    vi.stubGlobal('navigator', {
-      storage: {
-        persist: vi.fn().mockResolvedValue(true),
-        estimate: vi.fn().mockResolvedValue(mockEstimate(true, 100 * 1024 * 1024)),
-      },
-    } as unknown as Navigator)
+    stubStorage({ persisted: true, quota: 100 * 1024 * 1024 })
 
     render(<SystemStatus />)
-    
-    const label = await screen.findByText(/Almacenamiento persistente:/i)
-    expect(label).toBeInTheDocument()
-    
-    const value = screen.getByText('Sí')
-    expect(value).toBeInTheDocument()
 
+    expect(await screen.findByText(/Almacenamiento persistente:/i)).toBeInTheDocument()
+    expect(screen.getByText('Sí')).toBeInTheDocument()
     expect(screen.getByText(/Espacio usado:/i)).toBeInTheDocument()
     expect(screen.getByText(/10 MB/i)).toBeInTheDocument()
   })
 
   it('muestra el estado cuando el almacenamiento NO es persistente', async () => {
-    vi.stubGlobal('navigator', {
-      storage: {
-        persist: vi.fn().mockResolvedValue(false),
-        estimate: vi.fn().mockResolvedValue(mockEstimate(false, 100 * 1024 * 1024)),
-      },
-    } as unknown as Navigator)
+    stubStorage({ persisted: false, quota: 100 * 1024 * 1024 })
 
     render(<SystemStatus />)
-    
-    const label = await screen.findByText(/Almacenamiento persistente:/i)
-    expect(label).toBeInTheDocument()
-    
-    const value = screen.getByText('No')
-    expect(value).toBeInTheDocument()
 
+    expect(await screen.findByText(/Almacenamiento persistente:/i)).toBeInTheDocument()
+    expect(screen.getByText('No')).toBeInTheDocument()
     expect(screen.getByText(/Espacio usado:/i)).toBeInTheDocument()
     expect(screen.getByText(/10 MB/i)).toBeInTheDocument()
+  })
+
+  it('muestra un estado vacío si el navegador no tiene API de almacenamiento', async () => {
+    vi.stubGlobal('navigator', {} as Navigator)
+
+    render(<SystemStatus />)
+
+    expect(await screen.findByText(/Almacenamiento persistente:/i)).toBeInTheDocument()
+    expect(screen.getByText('No')).toBeInTheDocument()
+    expect(screen.getByText(/Espacio usado:/i)).toBeInTheDocument()
+    expect(screen.getAllByText('0 Bytes')).toHaveLength(2)
   })
 })

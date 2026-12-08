@@ -15,11 +15,19 @@ const ALL_ACTIONS: readonly Action[] = [
   'view_reports',
   'make_backup',
   'receive_lot',
+  'register_waste',
   'manage_categories',
   'manage_products',
+  'manage_purchases',
+  'change_own_password',
 ]
 
-const SELLER_ACTIONS: readonly Action[] = ['sell', 'view_stock', 'open_own_cash']
+const SELLER_ACTIONS: readonly Action[] = [
+  'sell',
+  'view_stock',
+  'open_own_cash',
+  'change_own_password',
+]
 
 describe('can', () => {
   it('el Vendedor solo vende, consulta stock y abre su propia caja (RF-SEG-02)', () => {

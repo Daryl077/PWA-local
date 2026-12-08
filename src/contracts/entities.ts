@@ -59,6 +59,7 @@ export type StockMovement =
 export type Payment =
   | { type: 'cash'; receivedCents: Cents; changeCents: Cents }
   | { type: 'qr'; receiptConfirmed: true }
+  | { type: 'credit'; customerId: Id; dueDate: IsoDate }
 
 export type SaleLine = {
   productId: Id
@@ -76,6 +77,26 @@ export type Sale = {
   totalCents: Cents
   payment: Payment
   createdAt: IsoDateTime
+}
+
+export type Customer = {
+  id: Id
+  name: string
+  phone: string
+  creditLimitCents: Cents
+  creditDays: number
+  active: boolean
+}
+
+/** Abono inmutable de una cuenta por cobrar. */
+export type CustomerPayment = {
+  id: Id
+  customerId: Id
+  saleId?: Id
+  amountCents: Cents
+  method: 'cash' | 'qr'
+  paidAt: IsoDateTime
+  userId: Id
 }
 
 /** Si differenceCents no es 0, explanation dice por qué falta o sobra dinero. */
@@ -105,3 +126,45 @@ export type CashExpense = {
 
 /** Ajuste interno del dispositivo, por ejemplo una preferencia. */
 export type Setting = { id: Id; value: unknown }
+
+export type Supplier = {
+  id: Id
+  name: string
+  phone: string
+  orderChannel: string
+  notes: string
+  active: boolean
+}
+
+export type PurchasePaymentTerm = 'cash' | 'credit'
+
+export type PurchaseLine = {
+  productId: Id
+  lotId: Id
+  quantity: number
+  unitCostCents: Cents
+  expiryDate: IsoDate
+}
+
+export type Purchase = {
+  id: Id
+  supplierId: Id
+  paymentTerm: PurchasePaymentTerm
+  dueDate?: IsoDate
+  lines: PurchaseLine[]
+  totalCents: Cents
+  paidCents: Cents
+  notes: string
+  userId: Id
+  createdAt: IsoDateTime
+}
+
+export type SupplierPayment = {
+  id: Id
+  purchaseId: Id
+  supplierId: Id
+  amountCents: Cents
+  note: string
+  userId: Id
+  paidAt: IsoDateTime
+}
