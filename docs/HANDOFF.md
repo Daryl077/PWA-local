@@ -1,12 +1,12 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-08 (America/La_Paz)
-- Rama: `plan/correccion-total` · Siguiente tarea: P6-22 (verificación Must aceptados)
+- Rama: `plan/correccion-total` · Siguiente tarea: P7-06 (compuerta final de entrega)
 - Código P6-10 `c3bd212` publicado en `origin/plan/correccion-total`.
 
 ## Estado
-- Fase F2 completa · 29 de 31 tareas `[A]`/`[B]` hechas.
-- P1-07, P3-04, P3-05, P4-01, P4-02, P5-06, P5-07, P6-01, P6-08, P6-09, P6-10 y P6-21 cerrados. La persona responsable aceptó cinco Must en 🟡 como limitaciones documentadas.
+- Fases F2, F5 y F6 completas · 30 de 31 tareas `[A]`/`[B]` hechas.
+- P1-07, P3-04, P3-05, P4-01, P4-02, P5-06, P5-07, P6-01, P6-08, P6-09, P6-10, P6-21 y P6-22 cerrados. La persona responsable aceptó cinco Must en 🟡 como limitaciones documentadas.
 
 ## Hecho en este checkpoint
 - P6-10 (micro-paso 1): `CustomersScreen` permite al Dueño crear/editar y activar/desactivar clientes, consultar saldos y registrar abonos en efectivo o QR confirmado. El test cubre rol, alta/edición/estado y abono completo hasta saldo Bs 0,00. Exportada por `features/sales/index.ts`.
@@ -46,13 +46,14 @@
 - P4-02 quedó cerrada: el archivo se valida y se resumen fecha y conteos antes de importar; la app exporta la copia previa, permite confirmar que se guardó o que no hace falta y luego pide un segundo consentimiento para reemplazar. La eliminación de productos usa un diálogo accesible compartido.
 - P5-06 quedó cerrada: destino documentado en `docs/RELEASE.md` (GitHub Pages, `https://daryl077.github.io/PWA-local/`); Vite usa `base: '/PWA-local/'` y los recursos del `index.html` y manifest son relativos. `preview` devolvió 200 para la app, manifest, íconos PWA y `apple-touch-icon` bajo el subdirectorio.
 - P5-07 quedó cerrada: README cubre uso, requisitos, comandos, instalación móvil, respaldo, seguridad local y destino; T-017…T-023 están marcadas hechas según código/pruebas. T-024 permanece pendiente porque falta verificar offline manualmente en teléfono real.
+- P6-22 quedó cerrada: compuerta F6 pasó VC completa y se creó la etiqueta `plan-f6-done`.
 - P3-05 quedó cerrada: apertura, resumen de caja y guardado del cierre se serializan con transacciones; cierre y venta concurrentes dejan el efectivo esperado coherente. Las explicaciones se recortan y las diferencias se muestran en Bs.
 - P3-04 quedó cerrada: la búsqueda de duplicado, consulta de caja abierta, lectura PEPS y persistencia de movimientos/venta ocurren dentro de `storage.transaction`; los errores de negocio fuerzan rollback.
 - P6-10 quedó cerrada y marcada `[x]` después de pasar VC completa.
 - P6-21 quedó marcada `[x]` el 2026-12-08 por decisión expresa de la persona responsable: se aceptan como limitaciones los cinco Must en 🟡. Las razones están en `docs/TRAZABILIDAD.md` y `docs/RELEASE.md`.
 - RNF-PLA-01 y RNF-PLA-05 siguen pendientes de prueba manual en teléfono real (persona, 13 dic). Cuando la persona confirme ambas, cambiar sus estados a ✅.
 - P1-07 cerrado en tres micro-pasos: contrato C-2 (`0e8681a`), dominio (`d51676d`) y UI. Pruebas rojas primero; contrato, servicio y pantalla suman 40/40 pruebas, lint y typecheck verdes. Compra y abono conservan su ID al reintentar; botones bloqueados mientras guardan; el saldo se valida dentro de la transacción.
-- Siguiente tarea del orden `[B]`: P6-22. Después: P7-06; T-024 y RNF-PLA-01/05 siguen pendientes de prueba offline manual en teléfono real.
+- Siguiente tarea del orden `[A]`: P7-06. T-024 y RNF-PLA-01/05 siguen pendientes de prueba offline manual en teléfono real.
 
 ## Bloqueos / observaciones
 - Las pruebas CLI de `context-pack` usan `spawnSync`: dentro del sandbox fallan por `EPERM`; con permisos ampliados pasaron 10/10.
@@ -84,7 +85,7 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Empezar P6-22 (siguiente `[B]`): seguir su “Listo cuando” y mantener las cinco limitaciones ya aceptadas. Después P7-06. T-024/RNF-PLA-01/05 requieren la prueba manual en teléfono real del 13 dic.
+1. Empezar P7-06 (siguiente `[A]`): completar `docs/RELEASE.md` con la lista manual y el trabajo futuro `[DIFERIDA]`; actualizar MEMORY final; correr VC, commit y tag `entrega-2026-12-14`. Mantener las cinco limitaciones aceptadas y RNF-PLA-01/05 en 🟡 hasta la prueba en teléfono real.
 
 ## Decisiones y supuestos
 - Las tareas `[DIFERIDA]` siguen fuera del alcance; las `[B]` pendientes se ejecutan según la sección 0.5.
@@ -93,6 +94,7 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- P6-22 2026-12-08: VC verde: lint, typecheck, suite 550/550 en 54 archivos, build PWA y `git diff --check`. Se crea el tag `plan-f6-done` en el commit de la compuerta.
 - P5-07 2026-12-08: `scripts/context-pack.test.mjs` pasó 10/10 con permisos ampliados; VC: lint, typecheck, suite 550/550 en 54 archivos, build y `git diff --check` verdes. README/TAREAS/MEMORY/HANDOFF alineados; MEMORY 36 líneas. T-017…T-023 hechas; T-024 queda pendiente por falta de prueba offline manual. Se creó el tag de compuerta `plan-f5-done`.
 - P5-06 2026-12-08: `npm run build`, `npm run preview` bajo `/PWA-local/`; index, manifest, íconos 192/512 y `apple-touch-icon` respondieron HTTP 200. Suite 550/550 en 54 archivos, lint, typecheck y `git diff --check` verdes. Build conserva aviso del bundle principal >500 kB.
 - P4-02 2026-12-08: las pruebas nuevas de importación sin confirmación, copia previa generada antes de importar, fecha/conteos del respaldo y confirmación de eliminación fallaron antes del cambio; pruebas focalizadas 12/12, suite completa 550/550 en 54 archivos, lint, typecheck, build y `git diff --check` verdes. Build conserva aviso del bundle principal >500 kB.

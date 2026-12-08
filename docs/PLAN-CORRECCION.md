@@ -469,7 +469,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: actualizar `docs/TRAZABILIDAD.md`; todo **Must** debe estar ✅ o tener motivo explícito aceptado por la persona responsable. Lo diferido queda con el motivo "fuera del alcance de la entrega del 14 de diciembre de 2026".
   - Listo cuando: ningún Must queda sin estado, motivo y decisión documentados. Lo diferido queda con el motivo "fuera del alcance de la entrega del 14 de diciembre de 2026".
 
-- [ ] [A] **P6-22 COMPUERTA F6** · S · Dep: P6-21
+- [x] [A] **P6-22 COMPUERTA F6** · S · Dep: P6-21
   - Hacer: **VC**; actualizar `MEMORY.md`; commit y `git tag plan-f6-done`.
 
 ---
