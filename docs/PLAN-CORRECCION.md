@@ -306,7 +306,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: `registerSale` ejecuta **dentro de una sola** `storage.transaction`: buscar duplicado → comprobar caja abierta → asignar lotes → guardar movimientos y venta. Cualquier `{ ok: false }` provoca rollback (ver RT-7).
   - Listo cuando: (a) dos `registerSale` en paralelo sobre stock para una sola ⇒ exactamente una tiene éxito; (b) el mismo `id` dos veces ⇒ una venta; (c) si falla el guardado del movimiento, no queda la venta.
 
-- [ ] [B] **P3-05 Caja atómica** · M · Dep: P3-04 · Req: R-08
+- [x] [B] **P3-05 Caja atómica** · M · Dep: P3-04 · Req: R-08
   - Hacer: `openSession` comprueba y crea dentro de una transacción (dos aperturas simultáneas ⇒ una sola); `closeSession` calcula el resumen y guarda el cierre en la misma transacción; `registerSale` (P3-04) comprueba dentro de la transacción que la sesión sigue abierta. Además: en el servicio, `explanation` se **recorta** antes de decidir si falta (hoy `"   "` cuenta como explicación) y el mensaje de diferencia usa `Bs`, no "centavos".
   - Listo cuando: pruebas para apertura doble, cierre concurrente con una venta, explicación de solo espacios rechazada.
 

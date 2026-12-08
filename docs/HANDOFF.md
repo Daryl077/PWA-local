@@ -1,12 +1,12 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-08 (America/La_Paz)
-- Rama: `plan/correccion-total` · Siguiente tarea: P3-05 (caja atómica)
+- Rama: `plan/correccion-total` · Siguiente tarea: P4-01 (esquema de respaldo estricto)
 - Código P6-10 `c3bd212` publicado en `origin/plan/correccion-total`.
 
 ## Estado
-- Fase F2 completa · 24 de 31 tareas `[A]`/`[B]` hechas.
-- P1-07, P3-04, P6-01, P6-08, P6-09, P6-10 y P6-21 cerrados. La persona responsable aceptó cinco Must en 🟡 como limitaciones documentadas.
+- Fase F2 completa · 25 de 31 tareas `[A]`/`[B]` hechas.
+- P1-07, P3-04, P3-05, P6-01, P6-08, P6-09, P6-10 y P6-21 cerrados. La persona responsable aceptó cinco Must en 🟡 como limitaciones documentadas.
 
 ## Hecho en este checkpoint
 - P6-10 (micro-paso 1): `CustomersScreen` permite al Dueño crear/editar y activar/desactivar clientes, consultar saldos y registrar abonos en efectivo o QR confirmado. El test cubre rol, alta/edición/estado y abono completo hasta saldo Bs 0,00. Exportada por `features/sales/index.ts`.
@@ -42,12 +42,13 @@
 - Los registros temporales de prueba del navegador siguen pendientes de limpieza al final: cuenta de Vendedor, categoría y producto inventados (precio Bs 100, costo Bs 40); no hay lote ni venta. No registrar credenciales aquí.
 
 ## En progreso
+- P3-05 quedó cerrada: apertura, resumen de caja y guardado del cierre se serializan con transacciones; cierre y venta concurrentes dejan el efectivo esperado coherente. Las explicaciones se recortan y las diferencias se muestran en Bs.
 - P3-04 quedó cerrada: la búsqueda de duplicado, consulta de caja abierta, lectura PEPS y persistencia de movimientos/venta ocurren dentro de `storage.transaction`; los errores de negocio fuerzan rollback.
 - P6-10 quedó cerrada y marcada `[x]` después de pasar VC completa.
 - P6-21 quedó marcada `[x]` el 2026-12-08 por decisión expresa de la persona responsable: se aceptan como limitaciones los cinco Must en 🟡. Las razones están en `docs/TRAZABILIDAD.md` y `docs/RELEASE.md`.
 - RNF-PLA-01 y RNF-PLA-05 siguen pendientes de prueba manual en teléfono real (persona, 13 dic). Cuando la persona confirme ambas, cambiar sus estados a ✅.
 - P1-07 cerrado en tres micro-pasos: contrato C-2 (`0e8681a`), dominio (`d51676d`) y UI. Pruebas rojas primero; contrato, servicio y pantalla suman 40/40 pruebas, lint y typecheck verdes. Compra y abono conservan su ID al reintentar; botones bloqueados mientras guardan; el saldo se valida dentro de la transacción.
-- Siguiente tarea del orden `[B]`: P3-05. Después: P4-01, P4-02 y P5-06; P2-04, P1-07 y P3-04 ya están hechas. Luego P5-07, P6-22 y P7-06.
+- Siguiente tarea del orden `[B]`: P4-01. Después: P4-02 y P5-06; P2-04, P1-07, P3-04 y P3-05 ya están hechas. Luego P5-07, P6-22 y P7-06.
 
 ## Bloqueos / observaciones
 - Las pruebas CLI de `context-pack` usan `spawnSync`: dentro del sandbox fallan por `EPERM`; con permisos ampliados pasaron 10/10.
@@ -77,7 +78,7 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Empezar P3-05 (siguiente `[B]`): abrir/cerrar caja de forma atómica; cubrir apertura doble y cierre concurrente con una venta, más explicación de solo espacios rechazada. Seguir P4-01, P4-02 y P5-06; después P5-07, P6-22 y P7-06. Mantener RNF-PLA-01/05 en 🟡 hasta confirmación de las pruebas manuales del 13 dic.
+1. Empezar P4-01 (siguiente `[B]`): endurecer el esquema de respaldo, validar referencias y probar archivos adulterados y grandes. Seguir P4-02 y P5-06; después P5-07, P6-22 y P7-06. Mantener RNF-PLA-01/05 en 🟡 hasta confirmación de las pruebas manuales del 13 dic.
 
 ## Decisiones y supuestos
 - Las tareas `[DIFERIDA]` siguen fuera del alcance; las `[B]` pendientes se ejecutan según la sección 0.5.
@@ -86,6 +87,7 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- P3-05 2026-12-08: las pruebas de apertura doble, carrera de cierre con venta y explicación de espacios fallaron antes del cambio; caja 25/25 y suite completa 542/542 en 54 archivos, lint, typecheck, build y `git diff --check` verdes. El build conserva el aviso de chunk principal >500 kB.
 - P3-04 2026-12-08: las tres pruebas nuevas fallaron antes del cambio; con Dexie real, ventas, inventario y API pública 30/30, lint, typecheck y build verdes. Suite completa: 536/539 en la primera corrida; los dos casos `context-pack` que fallaron por bloqueo de `spawnSync` pasaron luego 10/10 con permisos ampliados y la suite de ventas/API pasó 30/30 tras retirar una exportación accidental. `git diff --check` verde. El build conserva el aviso de chunk principal >500 kB.
 - P1-07 2026-12-08: 40/40 pruebas de contrato, dominio y UI; lint, typecheck y `git diff --check` verdes. Tres pruebas de dominio y dos de UI fallaron antes de sus cambios y pasaron después.
 - P1-07 dominio 2026-12-08: tres pruebas focalizadas rojas antes de implementar; servicio completo 18/18, lint y typecheck verdes; `git diff --check` verde.

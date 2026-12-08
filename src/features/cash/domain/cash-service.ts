@@ -1,13 +1,20 @@
 import { z } from 'zod'
 
-import type { AppError, Cents, Id, IsoDateTime, Result } from '../../../contracts/common'
+import type { AppError, Id, IsoDateTime, Result } from '../../../contracts/common'
 import type { CashExpense, CashSession } from '../../../contracts/entities'
 import type { AuthService, CashService, CashSessionSummary } from '../../../contracts/services'
-import type { Storage } from '../../../contracts/storage'
+import type { Repositories, Storage } from '../../../contracts/storage'
+import { formatCents } from '../../../shared/money'
 
 export type CashServiceOptions = {
   now?: () => IsoDateTime
   newId?: () => Id
+}
+
+class CashTransactionFailure extends Error {
+  constructor(readonly appError: AppError) {
+    super(appError.what)
+  }
 }
 
 /**
@@ -47,11 +54,6 @@ export class CashServiceImpl implements CashService {
       return { ok: false, error: validationError(parsed.error.issues[0]?.message) }
     }
 
-    const openSession = await this.getOpenSession(sellerId)
-    if (openSession) {
-      return { ok: false, error: sessionAlreadyOpenError() }
-    }
-
     const session: CashSession = {
       id: this.newId(),
       sellerId,
@@ -59,11 +61,19 @@ export class CashServiceImpl implements CashService {
       openingFloatCents: parsed.data.openingFloatCents,
     }
 
-    await this.storage.transaction(async (repos) => {
-      await repos.cashSessions.put(session)
-    })
+    try {
+      return await this.storage.transaction(async (repositories) => {
+        const openSession = (await repositories.cashSessions.list()).find(
+          (current) => current.sellerId === sellerId && !current.closedAt,
+        )
+        if (openSession) throw new CashTransactionFailure(sessionAlreadyOpenError())
 
-    return { ok: true, value: session }
+        await repositories.cashSessions.put(session)
+        return { ok: true, value: session }
+      })
+    } catch (error) {
+      return { ok: false, error: this.transactionError(error) }
+    }
   }
 
   async addExpense(input: {
@@ -130,13 +140,23 @@ export class CashServiceImpl implements CashService {
       return { ok: false, error: notSessionOwnerError() }
     }
 
+    return {
+      ok: true,
+      value: await this.buildSessionSummary(session, this.storage.repositories),
+    }
+  }
+
+  private async buildSessionSummary(
+    session: CashSession,
+    repositories: Repositories,
+  ): Promise<CashSessionSummary> {
     const [sales, expenses, customerPayments] = await Promise.all([
-      this.storage.repositories.sales.list(),
-      this.storage.repositories.cashExpenses.list(),
-      this.storage.repositories.customerPayments.list(),
+      repositories.sales.list(),
+      repositories.cashExpenses.list(),
+      repositories.customerPayments.list(),
     ])
 
-    const sessionSales = sales.filter((sale) => sale.cashSessionId === cashSessionId)
+    const sessionSales = sales.filter((sale) => sale.cashSessionId === session.id)
     const cashSalesCents = sessionSales
       .filter((sale) => sale.payment.type === 'cash')
       .reduce((sum, sale) => sum + sale.totalCents, 0)
@@ -151,23 +171,20 @@ export class CashServiceImpl implements CashService {
       .reduce((sum, payment) => sum + payment.amountCents, 0)
     const totalSalesCents = cashSalesCents + qrSalesCents + creditSalesCents
     const expensesCents = expenses
-      .filter((expense) => expense.cashSessionId === cashSessionId)
+      .filter((expense) => expense.cashSessionId === session.id)
       .reduce((sum, expense) => sum + expense.amountCents, 0)
     const expectedCashCents =
       session.openingFloatCents + cashSalesCents + customerPaymentsCashCents - expensesCents
 
     return {
-      ok: true,
-      value: {
-        session,
-        cashSalesCents,
-        qrSalesCents,
-        totalSalesCents,
-        expensesCents,
-        expectedCashCents,
-        creditSalesCents,
-        customerPaymentsCashCents,
-      },
+      session,
+      cashSalesCents,
+      qrSalesCents,
+      totalSalesCents,
+      expensesCents,
+      expectedCashCents,
+      creditSalesCents,
+      customerPaymentsCashCents,
     }
   }
 
@@ -181,51 +198,55 @@ export class CashServiceImpl implements CashService {
       return { ok: false, error: notAuthorizedError() }
     }
 
-    const session = await this.storage.repositories.cashSessions.get(input.cashSessionId)
-    if (!session) return { ok: false, error: sessionNotFoundError() }
-    if (session.closedAt) return { ok: false, error: sessionAlreadyClosedError() }
-    if (session.sellerId !== user.id) {
-      return { ok: false, error: notSessionOwnerError() }
-    }
-
     const parsed = closeSessionInputSchema.safeParse(input)
     if (!parsed.success) {
       return { ok: false, error: validationError(parsed.error.issues[0]?.message) }
     }
 
-    return this.performClose(session, parsed.data.countedCents, parsed.data.explanation ?? '')
+    try {
+      return await this.storage.transaction(async (repositories) => {
+        const session = await repositories.cashSessions.get(input.cashSessionId)
+        if (!session) throw new CashTransactionFailure(sessionNotFoundError())
+        if (session.closedAt) throw new CashTransactionFailure(sessionAlreadyClosedError())
+        if (session.sellerId !== user.id) {
+          throw new CashTransactionFailure(notSessionOwnerError())
+        }
+
+        const summary = await this.buildSessionSummary(session, repositories)
+        const differenceCents = parsed.data.countedCents - summary.expectedCashCents
+        const explanation = parsed.data.explanation ?? ''
+        if (differenceCents !== 0 && !explanation) {
+          throw new CashTransactionFailure(explanationRequiredError(differenceCents))
+        }
+
+        const closedSession: CashSession = {
+          ...session,
+          closedAt: this.now(),
+          closing: {
+            countedCents: parsed.data.countedCents,
+            expectedCents: summary.expectedCashCents,
+            differenceCents,
+            explanation,
+          },
+        }
+
+        await repositories.cashSessions.put(closedSession)
+        return { ok: true, value: closedSession }
+      })
+    } catch (error) {
+      return { ok: false, error: this.transactionError(error) }
+    }
   }
 
-  private async performClose(
-    session: CashSession,
-    countedCents: Cents,
-    explanation: string,
-  ): Promise<Result<CashSession>> {
-    const summary = await this.getSessionSummary(session.id)
-    if (!summary.ok) return summary
+  private transactionError(error: unknown): AppError {
+    if (error instanceof CashTransactionFailure) return error.appError
 
-    const differenceCents = countedCents - summary.value.expectedCashCents
-
-    if (differenceCents !== 0 && !explanation) {
-      return { ok: false, error: explanationRequiredError(differenceCents) }
+    return {
+      code: 'STORAGE_ERROR',
+      what: 'No se pudo actualizar la caja.',
+      why: 'Falló el almacenamiento local durante la operación.',
+      how: 'Vuelve a intentarlo. Si el problema continúa, reinicia la aplicación.',
     }
-
-    const closedSession: CashSession = {
-      ...session,
-      closedAt: this.now(),
-      closing: {
-        countedCents,
-        expectedCents: summary.value.expectedCashCents,
-        differenceCents,
-        explanation,
-      },
-    }
-
-    await this.storage.transaction(async (repos) => {
-      await repos.cashSessions.put(closedSession)
-    })
-
-    return { ok: true, value: closedSession }
   }
 }
 
@@ -246,7 +267,7 @@ const addExpenseInputSchema = z.object({
 const closeSessionInputSchema = z.object({
   cashSessionId: z.string(),
   countedCents: z.number().int().nonnegative(),
-  explanation: z.string().optional(),
+  explanation: z.string().trim().optional(),
 })
 
 function notAuthorizedError(): AppError {
@@ -289,7 +310,7 @@ function explanationRequiredError(differenceCents: number): AppError {
   return {
     code: 'EXPLANATION_REQUIRED',
     what: 'La explicación del arqueo es obligatoria.',
-    why: `El efectivo contado difiere del esperado en ${Math.abs(differenceCents)} centavos.`,
+    why: `El efectivo contado difiere del esperado en ${formatCents(Math.abs(differenceCents))}.`,
     how: 'Escribe una explicación del motivo de la diferencia y vuelve a cerrar.',
   }
 }

@@ -1,12 +1,16 @@
 // @vitest-environment node
 // Web Crypto (crypto.subtle) y fake-indexeddb no existen en jsdom.
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Cents, Id } from '../../../contracts/common'
 import type { Sale, UserRecord } from '../../../contracts/entities'
+import type { Repositories } from '../../../contracts/storage'
+import { formatCents } from '../../../shared/money'
 import { StorageImpl } from '../../../storage/storage'
 import { AuthServiceImpl, hashPassword } from '../../auth'
+import { LotInventoryServiceImpl } from '../../inventory'
+import { SalesServiceImpl } from '../../sales'
 import { CashServiceImpl } from './cash-service'
 
 const PASSWORD = 'clave-segura'
@@ -39,8 +43,16 @@ beforeEach(async () => {
   await storage.db.cashExpenses.clear()
   await storage.db.sales.clear()
   await storage.db.customerPayments.clear()
+  await storage.db.categories.clear()
+  await storage.db.products.clear()
+  await storage.db.lots.clear()
+  await storage.db.stockMovements.clear()
   auth = new AuthServiceImpl(storage)
   cash = new CashServiceImpl(storage, auth)
+})
+
+afterEach(() => {
+  storage.db.close()
 })
 
 describe('CashService: apertura de turno (RF-CAJ-01)', () => {
@@ -71,6 +83,19 @@ describe('CashService: apertura de turno (RF-CAJ-01)', () => {
 
     const open = await cash.getOpenSession(sellerId)
     expect(open?.openingFloatCents).toBe(20_000)
+  })
+
+  it('solo abre un turno cuando dos aperturas se ejecutan en paralelo', async () => {
+    await loginSeller('Beto')
+
+    const results = await Promise.all([
+      cash.openSession(sellerId, 20_000),
+      cash.openSession(sellerId, 30_000),
+    ])
+
+    expect(results.filter((result) => result.ok)).toHaveLength(1)
+    expect((await storage.repositories.cashSessions.list()).filter((session) => !session.closedAt))
+      .toHaveLength(1)
   })
 
   it('rechaza al usuario sin sesión activa', async () => {
@@ -331,6 +356,21 @@ describe('CashService: cierre de caja con arqueo (R-08)', () => {
     if (!result.ok) expect(result.error.code).toBe('EXPLANATION_REQUIRED')
   })
 
+  it('rechaza una explicación de solo espacios y muestra la diferencia en Bs', async () => {
+    const result = await cash.closeSession({
+      cashSessionId: sessionId,
+      countedCents: 19_500,
+      explanation: '   ',
+    })
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.error.code).toBe('EXPLANATION_REQUIRED')
+      expect(result.error.why).toContain(formatCents(500))
+    }
+    expect((await storage.repositories.cashSessions.get(sessionId))?.closedAt).toBeUndefined()
+  })
+
   it('cierre con diferencia y explicación se acepta', async () => {
     const result = await cash.closeSession({
       cashSessionId: sessionId,
@@ -342,6 +382,83 @@ describe('CashService: cierre de caja con arqueo (R-08)', () => {
     if (!result.ok) return
     expect(result.value.closing?.differenceCents).toBe(-1_000)
     expect(result.value.closing?.explanation).toBe('Cliente se llevó cambio extra sin cobrar')
+  })
+
+  it('calcula el cierre junto a una venta concurrente usando el resultado confirmado', async () => {
+    const category = { id: 'category-race', name: 'Bebidas', expiryAlertDays: 30 }
+    const product = {
+      id: 'product-race',
+      name: 'Bebida',
+      categoryId: category.id,
+      priceCents: 1500,
+      costCents: 800,
+      minStock: 0,
+      isFavorite: false,
+      active: true,
+    }
+    await storage.repositories.categories.put(category)
+    await storage.repositories.products.put(product)
+    await storage.repositories.lots.put({
+      id: 'lot-race',
+      productId: product.id,
+      expiryDate: '2026-12-10',
+      unitCostCents: 800,
+      receivedAt: '2026-12-01T14:00:00.000Z',
+    })
+    await storage.repositories.stockMovements.add({
+      id: 'receipt-race',
+      type: 'receipt',
+      productId: product.id,
+      lotId: 'lot-race',
+      quantity: 1,
+      occurredAt: '2026-12-01T14:00:00.000Z',
+      userId: sellerId,
+    })
+
+    let nextId = 0
+    const newId = () => `race-${++nextId}`
+    const inventory = new LotInventoryServiceImpl(storage, auth, { newId })
+    const sales = new SalesServiceImpl(storage, inventory, cash, auth, { newId })
+    const originalTransaction = storage.transaction.bind(storage)
+    let notifyCloseTransaction!: () => void
+    let releaseCloseTransaction!: () => void
+    let delayFirstTransaction = true
+    const closeTransactionStarted = new Promise<void>((resolve) => {
+      notifyCloseTransaction = resolve
+    })
+    const closeTransactionGate = new Promise<void>((resolve) => {
+      releaseCloseTransaction = resolve
+    })
+    storage.transaction = async <T>(work: (repositories: Repositories) => Promise<T>) => {
+      if (delayFirstTransaction) {
+        delayFirstTransaction = false
+        notifyCloseTransaction()
+        await closeTransactionGate
+      }
+      return originalTransaction(work)
+    }
+
+    const closePromise = cash.closeSession({
+      cashSessionId: sessionId,
+      countedCents: 21_500,
+      explanation: '',
+    })
+    await closeTransactionStarted
+    const sale = await sales.registerSale({
+      id: 'sale-race-close',
+      sellerId,
+      lines: [{ productId: product.id, quantity: 1 }],
+      payment: { type: 'cash', receivedCents: 2000 },
+    }, '2026-12-01')
+    releaseCloseTransaction()
+    const closed = await closePromise
+
+    expect(sale.ok).toBe(true)
+    expect(closed.ok).toBe(true)
+    if (!closed.ok) return
+    expect(closed.value.closing?.expectedCents).toBe(21_500)
+    expect(closed.value.closing?.differenceCents).toBe(0)
+    expect(closed.value.closing?.explanation).toBe('')
   })
 
   it('rechaza cierre de sesión ya cerrada', async () => {
