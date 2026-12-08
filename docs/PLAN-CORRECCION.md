@@ -370,7 +370,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: decidir y documentar el destino (HTTPS obligatorio para instalar en celulares). Si irá en un subdirectorio, definir `base` en `vite.config.ts` y usar rutas relativas en `index.html` (`apple-touch-icon`) y en el manifest.
   - Listo cuando: `npm run build && npm run preview` carga con el `base` elegido y el manifest resuelve sus íconos.
 
-- [ ] [A] **P5-07 Documentación al día** · M · Dep: P5-01, P5-03
+- [x] [A] **P5-07 Documentación al día** · M · Dep: P5-01, P5-03
   - Hacer: `README.md` completo (qué es, requisitos, comandos, instalar en Android/iPhone, respaldo, límites de seguridad local, despliegue); `MEMORY.md` compactado (≤50 líneas, estado real); `docs/TAREAS.md` con T-017…T-024 marcadas según la realidad (conservar formato `**T-0XX …**`); (omitir `docs/MODELOS.md`: P5-04 está diferida).
   - Listo cuando: `scripts/context-pack.test.mjs` verde y VC verde. **COMPUERTA F5:** commit y `git tag plan-f5-done`.
 

@@ -1,10 +1,10 @@
 # MEMORY.md
 
 ## Estado actual
-- **Plan de corrección:** F1/F2 completadas; P1-07, P3-04, P3-05, P4-01, P4-02, P5-01, P5-03, P5-06 y P6-01/P6-08/P6-09/P6-10/P6-21 hechos; 28 tareas de 31. P1-07 deja compras/abonos idempotentes; P3-04 asigna PEPS y guarda venta/movimientos dentro de una transacción; P3-05 serializa apertura/cierre y venta con caja; P4-01 valida integridad del respaldo y P4-02 prepara copia previa; P5-06 configura la ruta `/PWA-local/` para GitHub Pages. P6-10: VC verde (530/530); P6-21 cerrada por aceptación de cinco Must como limitaciones. Pruebas manuales RNF-PLA-01/05 pendientes para el 13 dic.
+- **Plan de corrección:** F1/F2 completadas; P1-07, P3-04, P3-05, P4-01, P4-02, P5-01, P5-03, P5-06, P5-07 y P6-01/P6-08/P6-09/P6-10/P6-21 hechos; 29 tareas de 31. P5-06 fija GitHub Pages en `/PWA-local/`; P5-07 alinea la guía y T-017…T-023 con la implementación. P1-07 deja compras/abonos idempotentes; P3-04/05 aseguran ventas y caja transaccionales; P4-01/02 validan respaldos y confirman reemplazos. T-024 y pruebas manuales RNF-PLA-01/05 esperan verificación offline en teléfono real.
 - **Base:** Node >=22.12.0; React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5.
 - **Storage:** Dexie v3 (`version(1)`/`version(2)` intactas; v2 agrega proveedores/compras y v3 clientes/abonos).
-- **Módulos:** auth de referencia; compras/proveedores/crédito listas y atómicas; ventas validan permiso, identidad, producto activo, líneas fusionadas y límite 10.000; inventario redacta costos según `view_costs`. T-017 sigue pendiente.
+- **Módulos:** auth de referencia; inventario, caja, POS, vendedores, respaldo y reportes (T-017…T-022) implementados y probados; compras/proveedores/crédito listas y atómicas (T-023); integración funcional completa. La verificación offline de T-024/RNF-PLA-05 sigue pendiente.
 - **Clientes/crédito (RF-RPT-03):** ventas y abonos validan saldo en transacción; `CustomersServiceImpl` aplica permisos y 15 días por defecto; `ReportsServiceImpl` agrupa saldos por días desde vencimiento, con pagos FIFO.
 - **Integrador:** daryl, rama `plan/correccion-total`.
 

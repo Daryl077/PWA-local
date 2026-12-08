@@ -107,32 +107,32 @@ Quien integra (hace merge) actualiza este archivo y `MEMORY.md`. En una rama de 
   - Criterios: `npm run lint`, `npm run typecheck`, `npm run test` y `npm run build` pasan; prueba de migración v1->v2 conserva datos.
 
 ## Ola 1 — 7 Carriles en paralelo (worktrees independientes)
-- [ ] **T-017 Carril 1: Inventario completo (servicio unificado, CRUD Productos, Alertas e InventoryScreen)**
+- [x] **T-017 Carril 1: Inventario completo (servicio unificado, CRUD Productos, Alertas e InventoryScreen)**
   - Responsable: Agente 1 (`feat/agent-1-inventory`, ruta exclusiva `src/features/inventory/**`). Depende de: T-016.
   - Objetivo: Unificar `InventoryServiceImpl` completo (catálogo + lotes + `listLots` + `listMovements`), implementar `ProductList`/`ProductForm`/`ProductScreen`, `ExpirationAlerts` (solo Dueño) e `InventoryScreen` con pestañas filtradas por permisos y sin `demo-seed`.
   - Requisitos: RF-INV-01, RF-INV-04, RF-INV-05, RF-SEG-02, RF-SEG-04.
   - Criterios: Vendedor no ve `costCents` ni alertas; Dueño opera CRUD completo; todo exportado en `src/features/inventory/index.ts`; lint, typecheck, test y build en verde.
-- [ ] **T-018 Carril 2: Caja por turno real**
+- [x] **T-018 Carril 2: Caja por turno real**
   - Responsable: Agente 2 (`feat/agent-2-cash`, ruta exclusiva `src/features/cash/**`). Depende de: T-016.
   - Objetivo: Implementar `CashServiceImpl` sobre `Storage` y `AuthService` (`open_own_cash`), `fake.ts`, gastos de caja (`addExpense`), resumen real (`getSessionSummary`) y arqueo con explicación obligatoria si `differenceCents !== 0`; reemplazar prototipo `cash-screen.tsx` quitando `SAMPLE_SALES`, `cardCents` e insignia Prototipo.
   - Requisitos: RF-CAJ-01, RF-CAJ-02, RF-CAJ-03, R-08.
   - Criterios: Pruebas de dominio, servicio y UI cubren apertura única, gasto, conteo exacto y diferencia con explicación obligatoria; exportado en `src/features/cash/index.ts`.
-- [ ] **T-019 Carril 3: Punto de Venta (POS) real**
+- [x] **T-019 Carril 3: Punto de Venta (POS) real**
   - Responsable: Agente 3 (`feat/agent-3-sales`, ruta exclusiva `src/features/sales/**`). Depende de: T-016.
   - Objetivo: Implementar `SalesServiceImpl` (caja abierta obligatoria, `allocateForSale` PEPS sin vencidos, `storage.transaction` atómica con idempotencia por `sale.id`, vuelto en efectivo y QR manual), `fake.ts`, `listSales` y reemplazar `sales-screen.tsx` (2 columnas en tablet, favoritos + buscador, sin Tarjeta ni insignia Prototipo).
   - Requisitos: RF-POS-01, RF-POS-02, RF-POS-03, RF-POS-04, R-01, R-02, R-04, R-05.
   - Criterios: Prueba PEPS de 2 lotes de `REGLAS.md`, prueba de rollback ante fallo en transacción, bloqueo si no hay caja abierta; exportado en `src/features/sales/index.ts`.
-- [ ] **T-020 Carril 4: Gestión de Vendedores UI**
+- [x] **T-020 Carril 4: Gestión de Vendedores UI**
   - Responsable: Agente 4 (`feat/agent-4-sellers`, ruta exclusiva `src/features/auth/ui/SellersScreen*` y export en `src/features/auth/index.ts`). Depende de: T-016.
   - Objetivo: Implementar `SellersScreen.tsx` + pruebas para que el Dueño liste, cree (validación Zod), active y desactive vendedores consumiendo `AuthService` y `RouteGuard` (`manage_sellers`).
   - Requisitos: RF-SEG-03, RF-SEG-02.
   - Criterios: Pruebas de UI cubren creación, validación de nombre/contraseña, activar/desactivar y bloqueo al Vendedor.
-- [ ] **T-021 Carril 5: Respaldo y Estado del sistema**
+- [x] **T-021 Carril 5: Respaldo y Estado del sistema**
   - Responsable: Agente 5 (`feat/agent-5-backup`, ruta exclusiva `src/features/backup/**` y `src/features/system/index.ts`). Depende de: T-016.
   - Objetivo: Implementar `BackupServiceImpl` (exporta JSON excluyendo `passwordHash`, descarga + Web Share API; importa validado con Zod y confirmación explícita en `storage.transaction`), `fake.ts`, `BackupScreen.tsx`, `BackupReminder.tsx` (máx 1 cada 24 h usando `settings`) y exportar `SystemStatus` desde `src/features/system/index.ts`.
   - Requisitos: RNF-PLA-06.
   - Criterios: Exportar e importar en BD vacía conserva los datos sin `passwordHash`; JSON inválido es rechazado con mensaje claro; no bloquea ventas ni caja.
-- [ ] **T-022 Carril 6: Reportes del Dueño**
+- [x] **T-022 Carril 6: Reportes del Dueño**
   - Responsable: Agente 6 (`feat/agent-6-reports`, ruta exclusiva `src/features/reports/**`). Depende de: T-016.
   - Objetivo: Implementar `ReportsServiceImpl` (valida `auth.can('view_reports')`), `fake.ts` y `ReportsScreen.tsx` con resumen diario por turno/vendedor, ganancias/márgenes por producto y período (costo real de lote vendido), y reporte de mermas/lotes por vencer.
   - Requisitos: RF-RPT-01, RF-RPT-02, RF-RPT-04, R-07.
@@ -149,3 +149,4 @@ Quien integra (hace merge) actualiza este archivo y `MEMORY.md`. En una rama de 
   - Objetivo: Hacer merge de los 7 carriles, eliminar `src/app/PrototypeScreen.tsx`, `src/app/demo-seed.ts` y `src/app/InventoryRoute.tsx`, cablear todos los servicios reales sobre `StorageImpl` en `src/main.tsx` / `src/app-root.tsx`, configurar navegación diferenciada Dueño vs Vendedor en `src/app/routes.tsx` y `src/app.tsx` (barra inferior 360 px con "Más" para admin + sidebar en `md:`), actualizar `src/app.test.tsx`, compactar `MEMORY.md` y verificar PWA offline en `npm run preview`.
   - Requisitos: RF-SEG-02, RF-SEG-04, RNF-PLA-01, RNF-PLA-02, RNF-PLA-05.
   - Criterios: Cero prototipos en código ni tests; `npm run lint`, `npm run typecheck`, `npm run test` y `npm run build` en verde; prueba offline manual en `npm run preview`.
+  - Pendiente: la prueba offline manual no pudo completarse; ver `docs/HANDOFF.md` (RNF-PLA-05).
