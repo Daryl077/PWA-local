@@ -47,7 +47,8 @@
 
 ## Bloqueos / observaciones
 - Las pruebas CLI de `context-pack` usan `spawnSync`: dentro del sandbox fallan por `EPERM`; con permisos ampliados pasaron 10/10.
-- RNF-PLA-05: el preview arrancó en `localhost:4174` (4173 ocupado), pero CUA informó `Local browser access is unavailable`; no se pudo hacer la prueba offline y el preview se detuvo.
+- RNF-PLA-05: el preview arrancó en `localhost:4174` (4173 ocupado). El navegador integrado de CUA sí cargó la pantalla “Primer uso”, pero no ofrece un control para activar modo offline. El navegador host administrado bloqueó la misma URL con “Your organization doesn’t allow you to view this site”; no se recargó offline ni se comprobó el service worker/cache. Se detuvo el preview sin crear cuentas ni datos.
+- P6-21 sigue bloqueada: RNF-PLA-01 requiere un teléfono real; RF-SEG-04 y RNF-PLA-03 dependen de resolver con la persona responsable las limitaciones de administración remota/arquitectura local; RNF-PLA-04 requiere medición y P3-01 está `[DIFERIDA]`. No cerrar P6-21 ni iniciar P6-22 hasta resolver estos Must.
 - `npm audit` reporta vulnerabilidades; P5-05 está diferida.
 
 ## Para revisión humana
@@ -71,7 +72,7 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Habilitar un navegador accesible a esta sesión y probar la PWA sin conexión para RNF-PLA-05; además, hace falta un teléfono real para RNF-PLA-01. Luego resolver con la persona responsable RF-SEG-04/RNF-PLA-03 (limitaciones de arquitectura local) y RNF-PLA-04 (P3-01 está `[DIFERIDA]`). No cerrar P6-21 ni iniciar P6-22 mientras queden Must pendientes.
+1. Repetir la prueba RNF-PLA-05 desde un navegador que permita acceder a `localhost` y activar modo offline; el navegador administrado actual lo bloquea y el integrado no expone ese control. Conseguir también un teléfono real para RNF-PLA-01 y resolver con la persona responsable RF-SEG-04/RNF-PLA-03 (administración remota y arquitectura local) y RNF-PLA-04 (P3-01 está `[DIFERIDA]`). P6-10 se revalidó verde; no cerrar P6-21 ni iniciar P6-22 hasta que ningún Must quede pendiente.
 
 ## Decisiones y supuestos
 - P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
@@ -80,6 +81,7 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- Relevo 2026-12-07: estado inicial limpio en `plan/correccion-total`; P6-10 (“flujo completo venta a crédito → abono → saldo 0” y VC) revalidada: lint, typecheck, test 530/530 en 54 archivos y build verdes. Build mantiene aviso de chunk JS 642,96 kB. Preview en `localhost:4174`; pantalla “Primer uso” carga en CUA, pero RNF-PLA-05 queda sin verificar por los bloqueos de navegador descritos arriba.
 - P6-10 Clientes (micro-paso 1) ✅ 2026-12-07: `customers-screen.test.tsx` + `customers-service.test.ts` 11/11; lint, typecheck y `git diff --check` verdes. El primer typecheck con el test rojo falló solo por el componente aún inexistente, como se esperaba en TDD.
 - P6-10 POS (micro-paso 2) ✅ 2026-12-07: `sales-screen.test.tsx` incluye prueba de venta a crédito con cliente y disponible; VR conjunta temporal ventas/rutas/composición 29/29, lint, typecheck y `git diff --check` verdes.
 - P6-10 shell (micro-paso 3) ✅ 2026-12-07: rutas, composición y POS 29/29; lint, typecheck y `git diff --check` verdes. La ruta `#/clientes` aparece al Dueño y queda fuera de las rutas del Vendedor.
