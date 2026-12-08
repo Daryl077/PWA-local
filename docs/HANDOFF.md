@@ -43,10 +43,11 @@
 
 ## En progreso
 - P6-10 quedó cerrada y marcada `[x]` después de pasar VC completa.
-- P6-21: auditoría realizada. El criterio exige cero Must pendientes; siguen cinco en 🟡 con causas documentadas en `docs/TRAZABILIDAD.md`: RF-SEG-04 (administración remota fuera del alcance local), RNF-PLA-01 (falta prueba en teléfono real), RNF-PLA-03 (disponibilidad remota 24/7 incompatible con la arquitectura local), RNF-PLA-04 (sin medición; P3-01 está `[DIFERIDA]`) y RNF-PLA-05 (falta prueba manual offline).
+- P6-21: auditoría realizada. El criterio exige cero Must pendientes; siguen cinco en 🟡 con causas documentadas en `docs/TRAZABILIDAD.md`: RF-SEG-04 (administración remota fuera del alcance local), RNF-PLA-01 (falta prueba en teléfono real), RNF-PLA-03 (disponibilidad remota 24/7 incompatible con la arquitectura local), RNF-PLA-04 (sin medición; P3-01 está `[DIFERIDA]`) y RNF-PLA-05 (falta prueba manual offline; navegador local no disponible para esta sesión).
 
 ## Bloqueos / observaciones
 - Las pruebas CLI de `context-pack` usan `spawnSync`: dentro del sandbox fallan por `EPERM`; con permisos ampliados pasaron 10/10.
+- RNF-PLA-05: el preview arrancó en `localhost:4174` (4173 ocupado), pero CUA informó `Local browser access is unavailable`; no se pudo hacer la prueba offline y el preview se detuvo.
 - `npm audit` reporta vulnerabilidades; P5-05 está diferida.
 
 ## Para revisión humana
@@ -70,7 +71,7 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Resolver con la persona responsable cómo cubrir o aceptar esos cinco Must parciales. RNF-PLA-04 requiere sacar P3-01 de `[DIFERIDA]` para medir; RNF-PLA-01/05 requieren pruebas manuales. No cerrar P6-21 ni iniciar P6-22 hasta que ningún Must siga pendiente.
+1. Habilitar un navegador accesible a esta sesión y probar la PWA sin conexión para RNF-PLA-05; además, hace falta un teléfono real para RNF-PLA-01. Luego resolver con la persona responsable RF-SEG-04/RNF-PLA-03 (limitaciones de arquitectura local) y RNF-PLA-04 (P3-01 está `[DIFERIDA]`). No cerrar P6-21 ni iniciar P6-22 mientras queden Must pendientes.
 
 ## Decisiones y supuestos
 - P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
@@ -86,6 +87,7 @@
 - P6-10 flujo integrado (micro-paso 5) ✅ 2026-12-07: test de POS → venta crédito → Clientes → abono QR completo → saldo Bs 0,00, verde.
 - P6-10 ✅ 2026-12-07: VC completa verde; lint, typecheck, Vitest verbose 530/530 en 54 archivos y build PWA exitoso. Permanece el aviso conocido de chunk JS 642,96 kB (>500 kB).
 - P6-21 auditoría 2026-12-07: revisada la matriz completa de `docs/TRAZABILIDAD.md`; cinco Must siguen 🟡 con causa explícita. No se cambió la prioridad ni el alcance de ningún requisito. Criterio `ningún Must pendiente` aún no se cumple.
+- P6-21 RNF-PLA-05 2026-12-07: intento de preview para prueba offline detenido porque la sesión no tiene acceso al navegador; no se registró como evidencia ni se cambió la trazabilidad.
 - Relevo: criterio P6-09 reejecutado en `customers-service.test.ts` + `reports-service.test.ts`, 24/24; lint verde. Typecheck inicial se bloqueó por el import TDD todavía rojo de P6-10 y quedó verde tras implementar el componente.
 - P6-09 ✅ 2026-12-07: VR focal 43/43 en 4 suites; suite completa 525/525 en 53 archivos; lint, typecheck y build verdes. Cubre pago mayor al saldo, permisos, caja/QR, centavos exactos y los cuatro rangos de antigüedad. Build conserva el aviso de chunk JS >500 kB.
 - P6-08 ✅ 2026-12-07: cumplimiento del “Listo cuando” verificado; 7 suites focalizadas 89/89, suite completa 518/518 en 53 archivos, lint, typecheck y build verdes. Incluye crédito dentro/fuera del límite, idempotencia, resumen de efectivo/abonos, backup v2 y migración/snapshot Dexie v3. Build conserva el aviso de chunk JS >500 kB.
