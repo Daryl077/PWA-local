@@ -1,6 +1,6 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
-- Actualizado: 2026-12-07 (America/La_Paz)
+- Actualizado: 2026-12-08 (America/La_Paz)
 - Rama: `plan/correccion-total` · Tarea en curso: P1-07 (idempotencia de compras y abonos)
 - Código P6-10 `c3bd212` publicado en `origin/plan/correccion-total`.
 
@@ -43,7 +43,7 @@
 
 ## En progreso
 - P6-10 quedó cerrada y marcada `[x]` después de pasar VC completa.
-- P6-21 quedó marcada `[x]` el 2026-12-07 por decisión expresa de la persona responsable: se aceptan como limitaciones los cinco Must en 🟡. Las razones están en `docs/TRAZABILIDAD.md` y `docs/RELEASE.md`.
+- P6-21 quedó marcada `[x]` el 2026-12-08 por decisión expresa de la persona responsable: se aceptan como limitaciones los cinco Must en 🟡. Las razones están en `docs/TRAZABILIDAD.md` y `docs/RELEASE.md`.
 - RNF-PLA-01 y RNF-PLA-05 siguen pendientes de prueba manual en teléfono real (persona, 13 dic). Cuando la persona confirme ambas, cambiar sus estados a ✅.
 - Siguiente tarea del orden `[B]`: P1-07. Después: P3-04, P3-05, P4-01, P4-02 y P5-06; P2-04 ya está hecha. Luego P5-07, P6-22 y P7-06.
 
@@ -83,7 +83,7 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
-- P6-21 2026-12-07: cinco motivos actualizados en `docs/TRAZABILIDAD.md`; limitaciones y trabajo futuro registrados en `docs/RELEASE.md`; decisión humana reflejada en el plan. Se mantienen RF-SEG-04, RNF-PLA-01, RNF-PLA-03, RNF-PLA-04 y RNF-PLA-05 en 🟡. `git diff --check` verde.
+- P6-21 2026-12-08: cinco motivos actualizados en `docs/TRAZABILIDAD.md`; limitaciones y trabajo futuro registrados en `docs/RELEASE.md`; decisión humana reflejada en el plan. Se mantienen RF-SEG-04, RNF-PLA-01, RNF-PLA-03, RNF-PLA-04 y RNF-PLA-05 en 🟡. `git diff --check` verde.
 - Relevo 2026-12-07: estado inicial limpio en `plan/correccion-total`; P6-10 (“flujo completo venta a crédito → abono → saldo 0” y VC) revalidada: lint, typecheck, test 530/530 en 54 archivos y build verdes. Build mantiene aviso de chunk JS 642,96 kB. Preview en `localhost:4174`; pantalla “Primer uso” carga en CUA, pero RNF-PLA-05 queda sin verificar por los bloqueos de navegador descritos arriba.
 - P6-10 Clientes (micro-paso 1) ✅ 2026-12-07: `customers-screen.test.tsx` + `customers-service.test.ts` 11/11; lint, typecheck y `git diff --check` verdes. El primer typecheck con el test rojo falló solo por el componente aún inexistente, como se esperaba en TDD.
 - P6-10 POS (micro-paso 2) ✅ 2026-12-07: `sales-screen.test.tsx` incluye prueba de venta a crédito con cliente y disponible; VR conjunta temporal ventas/rutas/composición 29/29, lint, typecheck y `git diff --check` verdes.

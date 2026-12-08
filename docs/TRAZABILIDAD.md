@@ -1,7 +1,7 @@
 # TRAZABILIDAD.md — Requisitos frente a código y pruebas
 
 - Fuente: `docs/Requerimientos.md` (44 requisitos: 35 funcionales y 9 no funcionales).
-- Fecha: 2026-12-07 · Rama: `plan/correccion-total`.
+- Fecha: 2026-12-08 · Rama: `plan/correccion-total`.
 - Criterio: ✅ solo si existe código **y** una prueba automatizada que lo ejercita. 🟡 = hay código, pero falta una parte del requisito o una prueba concluyente. ❌ = no implementado.
 - Prioridades tal como figuran en `docs/Requerimientos.md` (Must / Should / Could).
 
