@@ -12,7 +12,7 @@ La persona responsable acepta estas cinco limitaciones para la entrega. Los esta
 
 ## Destino de despliegue
 
-El destino elegido es GitHub Pages para el repositorio `Daryl077/PWA-local`, bajo `https://daryl077.github.io/PWA-local/`. GitHub Pages sirve el sitio por HTTPS, requisito para instalar la PWA en teléfonos. La configuración de Vite usa `/PWA-local/` como `base`; publicar el sitio requiere habilitar GitHub Pages para el repositorio.
+La app está publicada en GitHub Pages para el repositorio `Daryl077/PWA-local`, en `https://daryl077.github.io/PWA-local/`. El flujo `.github/workflows/deploy-pages.yml` publica el sitio compilado desde `main`; la configuración de Vite usa `/PWA-local/` como `base`. La dirección HTTPS permite instalar la PWA en teléfonos.
 
 ## Lista de verificación manual antes de la entrega
 

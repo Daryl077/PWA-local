@@ -47,7 +47,7 @@
 - P5-06 quedó cerrada: destino documentado en `docs/RELEASE.md` (GitHub Pages, `https://daryl077.github.io/PWA-local/`); Vite usa `base: '/PWA-local/'` y los recursos del `index.html` y manifest son relativos. `preview` devolvió 200 para la app, manifest, íconos PWA y `apple-touch-icon` bajo el subdirectorio.
 - P5-07 quedó cerrada: README cubre uso, requisitos, comandos, instalación móvil, respaldo, seguridad local y destino; T-017…T-023 están marcadas hechas según código/pruebas. T-024 permanece pendiente porque falta verificar offline manualmente en teléfono real.
 - P6-22 quedó cerrada: compuerta F6 pasó VC completa y se creó la etiqueta `plan-f6-done`.
-- P7-06: `docs/RELEASE.md` ya contiene la lista manual de Apéndice D (puntos 2 y 3) y todas las tareas `[DIFERIDA]` como trabajo futuro. La compuerta final sigue abierta hasta completar y registrar la prueba en Android/iPhone y el simulacro de restauración; todavía no crear `entrega-2026-12-14`.
+- P7-06: `docs/RELEASE.md` contiene la lista manual de Apéndice D (puntos 2 y 3) y todas las tareas `[DIFERIDA]` como trabajo futuro. La app ya está publicada en `https://daryl077.github.io/PWA-local/`; se verificó que abre en “Primer uso”. La compuerta final sigue abierta hasta completar y registrar las pruebas en Android/iPhone y el simulacro de restauración; todavía no crear `entrega-2026-12-14`.
 - P3-05 quedó cerrada: apertura, resumen de caja y guardado del cierre se serializan con transacciones; cierre y venta concurrentes dejan el efectivo esperado coherente. Las explicaciones se recortan y las diferencias se muestran en Bs.
 - P3-04 quedó cerrada: la búsqueda de duplicado, consulta de caja abierta, lectura PEPS y persistencia de movimientos/venta ocurren dentro de `storage.transaction`; los errores de negocio fuerzan rollback.
 - P6-10 quedó cerrada y marcada `[x]` después de pasar VC completa.
@@ -86,7 +86,7 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Revisar e integrar en `main` el flujo `.github/workflows/deploy-pages.yml`; en GitHub, elegir **Settings → Pages → Build and deployment → GitHub Actions**. Tras una publicación aprobada, comprobar `https://daryl077.github.io/PWA-local/` y ejecutar las casillas pendientes de `docs/RELEASE.md` en Android/iPhone reales y el simulacro de restauración. Después reejecutar VC; si la Definición de entrega se cumple, cerrar P7-06 y crear `entrega-2026-12-14`. Mantener RNF-PLA-01/05 en 🟡 hasta confirmación de la persona.
+1. Ejecutar las casillas pendientes de `docs/RELEASE.md` en teléfonos Android/iPhone reales y completar el simulacro de restauración con datos inventados. Anotar resultados en la lista. Después reejecutar VC; si la Definición de entrega se cumple, cerrar P7-06 y crear `entrega-2026-12-14`. Mantener RNF-PLA-01/05 en 🟡 hasta confirmación de la persona.
 
 ## Decisiones y supuestos
 - Las tareas `[DIFERIDA]` siguen fuera del alcance; las `[B]` pendientes se ejecutan según la sección 0.5.
@@ -96,7 +96,7 @@
 
 ## Última verificación
 - P7-06 preparación 2026-12-08: `docs/RELEASE.md` lista todos los P-[DIFERIDA] y los pasos manuales de Apéndice D 2–3. VC verde: lint, typecheck, suite 550/550 en 54 archivos, build y `git diff --check`; MEMORY sigue en 36 líneas. P7-06 y el tag final permanecen pendientes hasta ejecutar las pruebas en Android/iPhone y el simulacro de restauración al final.
-- P7-06 desbloqueo de despliegue: se agregó flujo de GitHub Pages para compilar/publicar al integrar en `main`; publicación sigue pendiente de integrar y habilitar Pages en Settings. No se desplegó el sitio.
+- P7-06 publicación 2026-12-08: PR #3 integrado en `main`; CI pasó lint, typecheck, 550/550 pruebas y build. GitHub Pages usa el origen **GitHub Actions**; el primer intento, lanzado antes de guardar ese origen, falló; el reintento pasó en 38 s. La URL abre en la pantalla “Primer uso”. Siguen pendientes las pruebas manuales en Android/iPhone y el simulacro de restauración; no crear aún la etiqueta final.
 - P6-22 2026-12-08: VC verde: lint, typecheck, suite 550/550 en 54 archivos, build PWA y `git diff --check`. Se crea el tag `plan-f6-done` en el commit de la compuerta.
 - P5-07 2026-12-08: `scripts/context-pack.test.mjs` pasó 10/10 con permisos ampliados; VC: lint, typecheck, suite 550/550 en 54 archivos, build y `git diff --check` verdes. README/TAREAS/MEMORY/HANDOFF alineados; MEMORY 36 líneas. T-017…T-023 hechas; T-024 queda pendiente por falta de prueba offline manual. Se creó el tag de compuerta `plan-f5-done`.
 - P5-06 2026-12-08: `npm run build`, `npm run preview` bajo `/PWA-local/`; index, manifest, íconos 192/512 y `apple-touch-icon` respondieron HTTP 200. Suite 550/550 en 54 archivos, lint, typecheck y `git diff --check` verdes. Build conserva aviso del bundle principal >500 kB.

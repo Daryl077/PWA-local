@@ -20,7 +20,7 @@ npm run preview      # sirve la versión compilada
 npm run context      # arma un paquete de contexto para un chat web
 ```
 
-El destino de publicación es GitHub Pages: <https://daryl077.github.io/PWA-local/>. La compilación usa la ruta `/PWA-local/`. El flujo `.github/workflows/deploy-pages.yml` compila y publica en cada cambio que llega a `main`; también permite una ejecución manual. Para activarlo, integra el flujo en `main` y, en GitHub, abre **Settings → Pages → Build and deployment** y elige **GitHub Actions**. Hasta completar esos pasos, la dirección no está publicada.
+La PWA está publicada en GitHub Pages: <https://daryl077.github.io/PWA-local/>. La compilación usa la ruta `/PWA-local/`. El flujo `.github/workflows/deploy-pages.yml` compila y publica en cada cambio que llega a `main`; también permite una ejecución manual desde **Actions → Publicar PWA en GitHub Pages → Run workflow**.
 
 ## Instalar en el celular
 
