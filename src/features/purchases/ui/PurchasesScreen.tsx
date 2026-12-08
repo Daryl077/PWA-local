@@ -304,10 +304,12 @@ function ModalsHost({
   onPurchaseFormChange,
   onClosePurchaseModal,
   onSavePurchase,
+  isSavingPurchase,
   onPaymentAmountChange,
   onPaymentNoteChange,
   onClosePaymentModal,
   onSavePayment,
+  isSavingPayment,
 }: {
   showSupplierModal: boolean
   showPurchaseModal: boolean
@@ -328,10 +330,12 @@ function ModalsHost({
   onPurchaseFormChange: (form: PurchaseFormState) => void
   onClosePurchaseModal: () => void
   onSavePurchase: (e: React.FormEvent) => void
+  isSavingPurchase: boolean
   onPaymentAmountChange: (v: string) => void
   onPaymentNoteChange: (v: string) => void
   onClosePaymentModal: () => void
   onSavePayment: (e: React.FormEvent) => void
+  isSavingPayment: boolean
 }) {
   return (
     <>
@@ -352,6 +356,7 @@ function ModalsHost({
           products={products}
           form={purchaseForm}
           formError={formError}
+          isSaving={isSavingPurchase}
           totalCents={purchaseTotalCents}
           onChange={onPurchaseFormChange}
           onAddLine={() => {
@@ -394,6 +399,7 @@ function ModalsHost({
           amountBs={paymentAmountBs}
           note={paymentNote}
           formError={formError}
+          isSaving={isSavingPayment}
           onAmountChange={onPaymentAmountChange}
           onNoteChange={onPaymentNoteChange}
           onClose={onClosePaymentModal}
@@ -438,6 +444,7 @@ export function PurchasesScreen({
 
   const [showPurchaseModal, setShowPurchaseModal] = useState(false)
   const [purchaseForm, setPurchaseForm] = useState<PurchaseFormState>({
+    id: '',
     supplierId: '',
     paymentTerm: 'cash',
     dueDate: '',
@@ -447,6 +454,9 @@ export function PurchasesScreen({
   })
 
   const [selectedCreditForPayment, setSelectedCreditForPayment] = useState<CreditPurchaseSummary | null>(null)
+  const [paymentRequestId, setPaymentRequestId] = useState<Id>('')
+  const [isSavingPurchase, setIsSavingPurchase] = useState(false)
+  const [isSavingPayment, setIsSavingPayment] = useState(false)
   const [paymentAmountBs, setPaymentAmountBs] = useState('')
   const [paymentNote, setPaymentNote] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
@@ -563,6 +573,7 @@ export function PurchasesScreen({
     const defaultProdId = products[0]?.id ?? ''
 
     setPurchaseForm({
+      id: globalThis.crypto.randomUUID(),
       supplierId: defaultSupId,
       paymentTerm: 'cash',
       dueDate: '',
@@ -592,6 +603,7 @@ export function PurchasesScreen({
 
   async function handleSavePurchase(e: React.FormEvent) {
     e.preventDefault()
+    if (isSavingPurchase) return
     setFormError(null)
 
     const submission = validatePurchaseSubmission(purchaseForm)
@@ -600,29 +612,36 @@ export function PurchasesScreen({
       return
     }
 
-    const res = await purchasesService.registerPurchase({
-      supplierId: purchaseForm.supplierId,
-      paymentTerm: purchaseForm.paymentTerm,
-      dueDate: purchaseForm.paymentTerm === 'credit' ? purchaseForm.dueDate : undefined,
-      initialPaidCents: submission.initialPaidCents,
-      notes: purchaseForm.notes,
-      lines: submission.parsedLines,
-      userId: currentUserId,
-    })
+    setIsSavingPurchase(true)
+    try {
+      const res = await purchasesService.registerPurchase({
+        id: purchaseForm.id,
+        supplierId: purchaseForm.supplierId,
+        paymentTerm: purchaseForm.paymentTerm,
+        dueDate: purchaseForm.paymentTerm === 'credit' ? purchaseForm.dueDate : undefined,
+        initialPaidCents: submission.initialPaidCents,
+        notes: purchaseForm.notes,
+        lines: submission.parsedLines,
+        userId: currentUserId,
+      })
 
-    if (!res.ok) {
-      setFormError(res.error.what)
-      return
+      if (!res.ok) {
+        setFormError(res.error.what)
+        return
+      }
+
+      setShowPurchaseModal(false)
+      setFeedbackMessage('Compra registrada y lotes ingresados al inventario.')
+      await loadData()
+      setTimeout(() => setFeedbackMessage(null), 3000)
+    } finally {
+      setIsSavingPurchase(false)
     }
-
-    setShowPurchaseModal(false)
-    setFeedbackMessage('Compra registrada y lotes ingresados al inventario.')
-    await loadData()
-    setTimeout(() => setFeedbackMessage(null), 3000)
   }
 
   async function handleSavePayment(e: React.FormEvent) {
     e.preventDefault()
+    if (isSavingPayment) return
     setFormError(null)
     if (!selectedCreditForPayment) return
 
@@ -639,22 +658,28 @@ export function PurchasesScreen({
       return
     }
 
-    const res = await purchasesService.registerSupplierPayment({
-      purchaseId: selectedCreditForPayment.purchaseId,
-      amountCents,
-      note: paymentNote,
-      userId: currentUserId,
-    })
+    setIsSavingPayment(true)
+    try {
+      const res = await purchasesService.registerSupplierPayment({
+        id: paymentRequestId,
+        purchaseId: selectedCreditForPayment.purchaseId,
+        amountCents,
+        note: paymentNote,
+        userId: currentUserId,
+      })
 
-    if (!res.ok) {
-      setFormError(res.error.what)
-      return
+      if (!res.ok) {
+        setFormError(res.error.what)
+        return
+      }
+
+      setSelectedCreditForPayment(null)
+      setFeedbackMessage('Abono registrado correctamente.')
+      await loadData()
+      setTimeout(() => setFeedbackMessage(null), 3000)
+    } finally {
+      setIsSavingPayment(false)
     }
-
-    setSelectedCreditForPayment(null)
-    setFeedbackMessage('Abono registrado correctamente.')
-    await loadData()
-    setTimeout(() => setFeedbackMessage(null), 3000)
   }
 
   return (
@@ -708,6 +733,7 @@ export function PurchasesScreen({
           onOpenCreatePurchase={openCreatePurchase}
           onOpenPaymentModal={(c) => {
             setSelectedCreditForPayment(c)
+            setPaymentRequestId(globalThis.crypto.randomUUID())
             setPaymentAmountBs('')
             setPaymentNote('')
             setFormError(null)
@@ -737,10 +763,12 @@ export function PurchasesScreen({
         onPurchaseFormChange={setPurchaseForm}
         onClosePurchaseModal={() => setShowPurchaseModal(false)}
         onSavePurchase={handleSavePurchase}
+        isSavingPurchase={isSavingPurchase}
         onPaymentAmountChange={setPaymentAmountBs}
         onPaymentNoteChange={setPaymentNote}
         onClosePaymentModal={() => setSelectedCreditForPayment(null)}
         onSavePayment={handleSavePayment}
+        isSavingPayment={isSavingPayment}
       />
     </div>
   )

@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Product, UserInfo } from '../../../contracts/entities'
 import type { Action, AuthService, InventoryService, PurchasesService } from '../../../contracts/services'
 import { createInventoryFake } from '../../inventory'
@@ -209,6 +209,138 @@ describe('PurchasesScreen (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
       expect(screen.getByText('Al Contado')).toBeInTheDocument()
     })
     expect(screen.getByText('Bs 120,00')).toBeInTheDocument()
+  })
+
+  it('conserva el id de compra al reintentar y bloquea el botón mientras guarda', async () => {
+    const ownerAuth = createAuth(OWNER, ['manage_purchases'])
+    await fakeService.createSupplier({
+      name: 'Proveedor para reintento',
+      phone: '70000000',
+      orderChannel: 'WhatsApp',
+    })
+
+    const registerPurchase = vi.spyOn(fakeService, 'registerPurchase')
+    let finishFirstAttempt!: (
+      result: Awaited<ReturnType<PurchasesService['registerPurchase']>>,
+    ) => void
+    registerPurchase.mockImplementationOnce(
+      () => new Promise((resolve) => { finishFirstAttempt = resolve }),
+    )
+
+    render(
+      <PurchasesScreen
+        purchasesService={fakeService}
+        inventoryService={fakeInventory}
+        auth={ownerAuth}
+        today="2026-11-30"
+        products={products}
+      />,
+    )
+    await waitFor(() => expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('btn-new-purchase'))
+    fireEvent.change(screen.getByTestId('input-line-expiry-0'), {
+      target: { value: '2027-04-10' },
+    })
+    fireEvent.click(screen.getByTestId('btn-submit-purchase'))
+
+    const submitButton = screen.getByTestId('btn-submit-purchase')
+    expect(submitButton).toBeDisabled()
+    fireEvent.click(submitButton)
+    expect(registerPurchase).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      finishFirstAttempt({
+        ok: false,
+        error: {
+          code: 'TEMPORARY_FAILURE',
+          what: 'No se pudo guardar la compra.',
+          why: 'El almacenamiento no respondió.',
+          how: 'Intenta guardar la compra nuevamente.',
+        },
+      })
+    })
+    expect(await screen.findByText('No se pudo guardar la compra.')).toBeInTheDocument()
+    await waitFor(() => expect(submitButton).not.toBeDisabled())
+
+    const firstId = registerPurchase.mock.calls[0]?.[0].id
+    expect(firstId).toBeTruthy()
+    fireEvent.click(submitButton)
+    await waitFor(() => expect(screen.queryByTestId('purchase-modal')).not.toBeInTheDocument())
+    expect(registerPurchase).toHaveBeenCalledTimes(2)
+    expect(registerPurchase.mock.calls[1]?.[0].id).toBe(firstId)
+  })
+
+  it('conserva el id del abono al reintentar y bloquea el botón mientras guarda', async () => {
+    const ownerAuth = createAuth(OWNER, ['manage_purchases'])
+    const supplier = await fakeService.createSupplier({
+      name: 'Proveedor a crédito',
+      phone: '70000000',
+      orderChannel: 'WhatsApp',
+    })
+    if (!supplier.ok) throw new Error('No se pudo crear el proveedor de prueba')
+    const product = products[0]
+    if (!product) throw new Error('No hay producto de prueba')
+    await fakeService.registerPurchase({
+      supplierId: supplier.value.id,
+      paymentTerm: 'credit',
+      dueDate: '2026-12-20',
+      lines: [{
+        productId: product.id,
+        quantity: 10,
+        expiryDate: '2027-08-01',
+        unitCostCents: 1000,
+      }],
+      userId: OWNER.id,
+    })
+
+    const registerPayment = vi.spyOn(fakeService, 'registerSupplierPayment')
+    let finishFirstAttempt!: (
+      result: Awaited<ReturnType<PurchasesService['registerSupplierPayment']>>,
+    ) => void
+    registerPayment.mockImplementationOnce(
+      () => new Promise((resolve) => { finishFirstAttempt = resolve }),
+    )
+
+    render(
+      <PurchasesScreen
+        purchasesService={fakeService}
+        inventoryService={fakeInventory}
+        auth={ownerAuth}
+        today="2026-11-30"
+        products={products}
+      />,
+    )
+    await waitFor(() => expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('tab-credits'))
+    fireEvent.click(screen.getByText('+ Registrar Abono'))
+    fireEvent.change(screen.getByTestId('input-payment-amount'), { target: { value: '2' } })
+
+    const submitButton = screen.getByTestId('btn-submit-payment')
+    fireEvent.click(submitButton)
+    expect(submitButton).toBeDisabled()
+    fireEvent.click(submitButton)
+    expect(registerPayment).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      finishFirstAttempt({
+        ok: false,
+        error: {
+          code: 'TEMPORARY_FAILURE',
+          what: 'No se pudo guardar el abono.',
+          why: 'El almacenamiento no respondió.',
+          how: 'Intenta guardar el abono nuevamente.',
+        },
+      })
+    })
+    expect(await screen.findByText('No se pudo guardar el abono.')).toBeInTheDocument()
+    await waitFor(() => expect(submitButton).not.toBeDisabled())
+
+    const firstId = registerPayment.mock.calls[0]?.[0].id
+    expect(firstId).toBeTruthy()
+    fireEvent.click(submitButton)
+    await waitFor(() => expect(screen.queryByTestId('payment-modal')).not.toBeInTheDocument())
+    expect(registerPayment).toHaveBeenCalledTimes(2)
+    expect(registerPayment.mock.calls[1]?.[0].id).toBe(firstId)
   })
 
   it('gestiona compras a crédito, alertas de vencimiento y abonos (RF-COM-07, R-11)', async () => {

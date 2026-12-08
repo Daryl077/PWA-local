@@ -7,6 +7,7 @@ export type PaymentModalProps = {
   amountBs: string
   note: string
   formError: string | null
+  isSaving: boolean
   onAmountChange: (val: string) => void
   onNoteChange: (val: string) => void
   onClose: () => void
@@ -18,6 +19,7 @@ export function PaymentModal({
   amountBs,
   note,
   formError,
+  isSaving,
   onAmountChange,
   onNoteChange,
   onClose,
@@ -95,10 +97,11 @@ export function PaymentModal({
             </button>
             <button
               type="submit"
+              disabled={isSaving}
               className="min-h-[44px] rounded-xl bg-stone-900 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-stone-800"
               data-testid="btn-submit-payment"
             >
-              Confirmar Abono
+              {isSaving ? 'Guardando...' : 'Confirmar Abono'}
             </button>
           </div>
         </form>

@@ -13,6 +13,7 @@ export type NewPurchaseLineState = {
 }
 
 export type PurchaseFormState = {
+  id: Id
   supplierId: Id
   paymentTerm: 'cash' | 'credit'
   dueDate: IsoDate
@@ -26,6 +27,7 @@ export type PurchaseModalProps = {
   products: ProductView[]
   form: PurchaseFormState
   formError: string | null
+  isSaving: boolean
   totalCents: number
   onChange: (updated: PurchaseFormState) => void
   onAddLine: () => void
@@ -151,6 +153,7 @@ export function PurchaseModal({
   products,
   form,
   formError,
+  isSaving,
   totalCents,
   onChange,
   onAddLine,
@@ -324,10 +327,11 @@ export function PurchaseModal({
             </button>
             <button
               type="submit"
+              disabled={isSaving}
               className="min-h-[44px] rounded-xl bg-amber-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-amber-700"
               data-testid="btn-submit-purchase"
             >
-              Guardar Compra
+              {isSaving ? 'Guardando...' : 'Guardar Compra'}
             </button>
           </div>
         </form>

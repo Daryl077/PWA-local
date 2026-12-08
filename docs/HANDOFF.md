@@ -1,12 +1,12 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-08 (America/La_Paz)
-- Rama: `plan/correccion-total` · Tarea en curso: P1-07 (idempotencia de compras y abonos)
+- Rama: `plan/correccion-total` · Tarea en curso: P3-04 (venta atómica de verdad)
 - Código P6-10 `c3bd212` publicado en `origin/plan/correccion-total`.
 
 ## Estado
-- Fase F2 completa · 22 de 31 tareas `[A]`/`[B]` hechas.
-- P6-01, P6-08, P6-09, P6-10 y P6-21 cerrados. La persona responsable aceptó cinco Must en 🟡 como limitaciones documentadas.
+- Fase F2 completa · 23 de 31 tareas `[A]`/`[B]` hechas.
+- P1-07, P6-01, P6-08, P6-09, P6-10 y P6-21 cerrados. La persona responsable aceptó cinco Must en 🟡 como limitaciones documentadas.
 
 ## Hecho en este checkpoint
 - P6-10 (micro-paso 1): `CustomersScreen` permite al Dueño crear/editar y activar/desactivar clientes, consultar saldos y registrar abonos en efectivo o QR confirmado. El test cubre rol, alta/edición/estado y abono completo hasta saldo Bs 0,00. Exportada por `features/sales/index.ts`.
@@ -45,9 +45,8 @@
 - P6-10 quedó cerrada y marcada `[x]` después de pasar VC completa.
 - P6-21 quedó marcada `[x]` el 2026-12-08 por decisión expresa de la persona responsable: se aceptan como limitaciones los cinco Must en 🟡. Las razones están en `docs/TRAZABILIDAD.md` y `docs/RELEASE.md`.
 - RNF-PLA-01 y RNF-PLA-05 siguen pendientes de prueba manual en teléfono real (persona, 13 dic). Cuando la persona confirme ambas, cambiar sus estados a ✅.
-- P1-07 (contrato C-2) commit `0e8681a`: `NewPurchase.id?` y el ID de `registerSupplierPayment` documentados; prueba roja primero, 12/12 contratos, lint y typecheck verdes.
-- P1-07 (dominio) en progreso: las pruebas de reintento de compra, reintento de abono y dos abonos concurrentes fallaron primero y luego pasaron; `purchases-service.test.ts` 18/18, lint y typecheck verdes. Falta UI.
-- Siguiente tarea del orden `[B]`: P1-07. Después: P3-04, P3-05, P4-01, P4-02 y P5-06; P2-04 ya está hecha. Luego P5-07, P6-22 y P7-06.
+- P1-07 cerrado en tres micro-pasos: contrato C-2 (`0e8681a`), dominio (`d51676d`) y UI. Pruebas rojas primero; contrato, servicio y pantalla suman 40/40 pruebas, lint y typecheck verdes. Compra y abono conservan su ID al reintentar; botones bloqueados mientras guardan; el saldo se valida dentro de la transacción.
+- Siguiente tarea del orden `[B]`: P3-04. Después: P3-05, P4-01, P4-02 y P5-06; P2-04 y P1-07 ya están hechas. Luego P5-07, P6-22 y P7-06.
 
 ## Bloqueos / observaciones
 - Las pruebas CLI de `context-pack` usan `spawnSync`: dentro del sandbox fallan por `EPERM`; con permisos ampliados pasaron 10/10.
@@ -76,7 +75,7 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Completar P1-07 en UI: escribir pruebas primero; generar y conservar los IDs al abrir compra/abono, comprobar el mismo ID tras reintento y deshabilitar el botón mientras guarda. Luego seguir P3-04, P3-05, P4-01, P4-02 y P5-06; después P5-07, P6-22 y P7-06. Mantener RNF-PLA-01/05 en 🟡 hasta confirmación de las pruebas manuales del 13 dic.
+1. Empezar P3-04 (siguiente `[B]`): comprobar primero las condiciones de concurrencia/rollback con `StorageImpl` real y luego implementar venta atómica. Seguir P3-05, P4-01, P4-02 y P5-06; después P5-07, P6-22 y P7-06. Mantener RNF-PLA-01/05 en 🟡 hasta confirmación de las pruebas manuales del 13 dic.
 
 ## Decisiones y supuestos
 - Las tareas `[DIFERIDA]` siguen fuera del alcance; las `[B]` pendientes se ejecutan según la sección 0.5.
@@ -85,6 +84,7 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- P1-07 2026-12-08: 40/40 pruebas de contrato, dominio y UI; lint, typecheck y `git diff --check` verdes. Tres pruebas de dominio y dos de UI fallaron antes de sus cambios y pasaron después.
 - P1-07 dominio 2026-12-08: tres pruebas focalizadas rojas antes de implementar; servicio completo 18/18, lint y typecheck verdes; `git diff --check` verde.
 - P6-21 2026-12-08: cinco motivos actualizados en `docs/TRAZABILIDAD.md`; limitaciones y trabajo futuro registrados en `docs/RELEASE.md`; decisión humana reflejada en el plan. Se mantienen RF-SEG-04, RNF-PLA-01, RNF-PLA-03, RNF-PLA-04 y RNF-PLA-05 en 🟡. `git diff --check` verde.
 - Relevo 2026-12-07: estado inicial limpio en `plan/correccion-total`; P6-10 (“flujo completo venta a crédito → abono → saldo 0” y VC) revalidada: lint, typecheck, test 530/530 en 54 archivos y build verdes. Build mantiene aviso de chunk JS 642,96 kB. Preview en `localhost:4174`; pantalla “Primer uso” carga en CUA, pero RNF-PLA-05 queda sin verificar por los bloqueos de navegador descritos arriba.

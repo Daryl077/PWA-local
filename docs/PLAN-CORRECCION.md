@@ -242,7 +242,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
     3. Si `testing/memory-storage.ts` no hace rollback al lanzar, hacer que lo haga.
   - Listo cuando (con `StorageImpl` real): compra de 3 líneas donde la 3.ª está vencida sin aceptar → **cero** lotes, movimientos y compras; compra válida persiste todo; el abono inicial queda en `supplierPayments`.
 
-- [ ] [B] **P1-07 Idempotencia de compras y abonos** · M · Dep: P1-06
+- [x] [B] **P1-07 Idempotencia de compras y abonos** · M · Dep: P1-06
   - Contrato C-2: `NewPurchase.id?: Id` y `registerSupplierPayment({ id?: Id, … })`. Si el `id` ya existe, devolver el existente sin duplicar.
   - Hacer: la UI (`PurchaseModal`, `PaymentModal`) genera el `id` al abrir y lo conserva en reintentos; botón deshabilitado mientras guarda. La validación de saldo pendiente de un abono se hace **dentro** de la transacción.
   - Listo cuando: doble envío ⇒ una compra y un solo juego de lotes; dos abonos simultáneos que juntos superan el saldo ⇒ solo uno se acepta.

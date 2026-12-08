@@ -1,7 +1,7 @@
 # MEMORY.md
 
 ## Estado actual
-- **Plan de corrección:** F1/F2 completadas; P5-01, P5-03 y P6-01/P6-08/P6-09/P6-10/P6-21 hechos; 22 tareas de 31. P6-10: VC verde, 530/530 pruebas en 54 archivos, lint, typecheck y build. P6-21 cerrada por aceptación expresa de cinco Must como limitaciones documentadas; pruebas manuales RNF-PLA-01/05 pendientes para el 13 dic.
+- **Plan de corrección:** F1/F2 completadas; P1-07, P5-01, P5-03 y P6-01/P6-08/P6-09/P6-10/P6-21 hechos; 23 tareas de 31. P1-07 deja compras/abonos idempotentes y valida saldo dentro de transacción. P6-10: VC verde (530/530); P6-21 cerrada por aceptación de cinco Must como limitaciones. Pruebas manuales RNF-PLA-01/05 pendientes para el 13 dic.
 - **Base:** Node >=22.12.0; React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5.
 - **Storage:** Dexie v3 (`version(1)`/`version(2)` intactas; v2 agrega proveedores/compras y v3 clientes/abonos).
 - **Módulos:** auth de referencia; compras/proveedores/crédito listas y atómicas; ventas validan permiso, identidad, producto activo, líneas fusionadas y límite 10.000; inventario redacta costos según `view_costs`. T-017 sigue pendiente.
