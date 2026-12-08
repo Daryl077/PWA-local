@@ -47,6 +47,56 @@ function purchaseNotFoundError(id: string): AppError {
   }
 }
 
+function validateSupplierPaymentAmount(amountCents: Cents): AppError | null {
+  if (Number.isInteger(amountCents) && amountCents > 0) return null
+  return validationError(
+    'Monto de abono inválido.',
+    'El monto del abono debe ser un número entero en centavos mayor a cero.',
+    'Ingresa un monto positivo a abonar.',
+  )
+}
+
+function validateSupplierPaymentPurchase(
+  purchase: Purchase | undefined,
+  purchaseId: Id,
+  amountCents: Cents,
+): Result<Purchase> {
+  if (!purchase) return { ok: false, error: purchaseNotFoundError(purchaseId) }
+  if (purchase.paymentTerm !== 'credit') {
+    return {
+      ok: false,
+      error: validationError(
+        'Operación no permitida en compra al contado.',
+        'Las compras al contado ya fueron saldadas completamente en el momento del registro.',
+        'Solo se pueden registrar abonos a compras con condición de crédito.',
+      ),
+    }
+  }
+
+  const pendingCents = purchase.totalCents - purchase.paidCents
+  if (pendingCents <= 0) {
+    return {
+      ok: false,
+      error: validationError(
+        'Esta compra ya está totalmente pagada.',
+        'El saldo pendiente es Bs 0,00.',
+        'No se requieren más pagos para esta compra.',
+      ),
+    }
+  }
+  if (amountCents > pendingCents) {
+    return {
+      ok: false,
+      error: validationError(
+        'El abono supera el saldo pendiente.',
+        `El saldo restante es de ${formatCents(pendingCents)} y se intentó abonar ${formatCents(amountCents)}.`,
+        'Ingresa un monto menor o igual al saldo pendiente.',
+      ),
+    }
+  }
+  return { ok: true, value: purchase }
+}
+
 function normalizeName(name: string): string {
   return name.trim().toLowerCase()
 }
@@ -335,6 +385,11 @@ export class PurchasesServiceImpl implements PurchasesService {
       return { ok: false, error: notAuthorizedError() }
     }
 
+    if (input.id) {
+      const existingPurchase = await this.storage.repositories.purchases.get(input.id)
+      if (existingPurchase) return { ok: true, value: existingPurchase }
+    }
+
     const supRes = await this.validatePurchaseSupplier(input.supplierId)
     if (!supRes.ok) return supRes
 
@@ -360,6 +415,11 @@ export class PurchasesServiceImpl implements PurchasesService {
 
     try {
       const purchase = await this.storage.transaction(async (repos) => {
+        if (input.id) {
+          const existingPurchase = await repos.purchases.get(input.id)
+          if (existingPurchase) return existingPurchase
+        }
+
         const purchaseLines: PurchaseLine[] = []
         for (const line of input.lines) {
           const lotRes = await receiveLotIntoTx(
@@ -388,7 +448,7 @@ export class PurchasesServiceImpl implements PurchasesService {
         }
 
         const purchase: Purchase = {
-          id: this.newId(),
+          id: input.id ?? this.newId(),
           supplierId: input.supplierId,
           paymentTerm: input.paymentTerm,
           dueDate,
@@ -434,6 +494,7 @@ export class PurchasesServiceImpl implements PurchasesService {
   }
 
   async registerSupplierPayment(input: {
+    id?: Id
     purchaseId: Id
     amountCents: Cents
     note?: string
@@ -443,77 +504,44 @@ export class PurchasesServiceImpl implements PurchasesService {
       return { ok: false, error: notAuthorizedError() }
     }
 
-    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
-      return {
-        ok: false,
-        error: validationError(
-          'Monto de abono inválido.',
-          'El monto del abono debe ser un número entero en centavos mayor a cero.',
-          'Ingresa un monto positivo a abonar.',
-        ),
+    return await this.storage.transaction(async (repos) => {
+      if (input.id) {
+        const existingPayment = (await repos.supplierPayments.list()).find(
+          (payment) => payment.id === input.id,
+        )
+        if (existingPayment) return { ok: true, value: existingPayment }
       }
-    }
 
-    const purchase = await this.storage.repositories.purchases.get(input.purchaseId)
-    if (!purchase) {
-      return { ok: false, error: purchaseNotFoundError(input.purchaseId) }
-    }
+      const amountError = validateSupplierPaymentAmount(input.amountCents)
+      if (amountError) return { ok: false, error: amountError }
 
-    if (purchase.paymentTerm !== 'credit') {
-      return {
-        ok: false,
-        error: validationError(
-          'Operación no permitida en compra al contado.',
-          'Las compras al contado ya fueron saldadas completamente en el momento del registro.',
-          'Solo se pueden registrar abonos a compras con condición de crédito.',
-        ),
+      const purchaseResult = validateSupplierPaymentPurchase(
+        await repos.purchases.get(input.purchaseId),
+        input.purchaseId,
+        input.amountCents,
+      )
+      if (!purchaseResult.ok) return purchaseResult
+      const purchase = purchaseResult.value
+
+      const payment: SupplierPayment = {
+        id: input.id ?? this.newId(),
+        purchaseId: purchase.id,
+        supplierId: purchase.supplierId,
+        amountCents: input.amountCents,
+        note: input.note?.trim() ?? '',
+        userId: input.userId,
+        paidAt: this.now(),
       }
-    }
 
-    const pendingCents = purchase.totalCents - purchase.paidCents
-    if (pendingCents <= 0) {
-      return {
-        ok: false,
-        error: validationError(
-          'Esta compra ya está totalmente pagada.',
-          'El saldo pendiente es Bs 0,00.',
-          'No se requieren más pagos para esta compra.',
-        ),
+      const updatedPurchase: Purchase = {
+        ...purchase,
+        paidCents: purchase.paidCents + input.amountCents,
       }
-    }
 
-    if (input.amountCents > pendingCents) {
-      return {
-        ok: false,
-        error: validationError(
-          'El abono supera el saldo pendiente.',
-          `El saldo restante es de ${formatCents(pendingCents)} y se intentó abonar ${formatCents(input.amountCents)}.`,
-          'Ingresa un monto menor o igual al saldo pendiente.',
-        ),
-      }
-    }
-
-    const payment: SupplierPayment = {
-      id: this.newId(),
-      purchaseId: purchase.id,
-      supplierId: purchase.supplierId,
-      amountCents: input.amountCents,
-      note: input.note?.trim() ?? '',
-      userId: input.userId,
-      paidAt: this.now(),
-    }
-
-    const updatedPurchase: Purchase = {
-      ...purchase,
-      paidCents: purchase.paidCents + input.amountCents,
-    }
-
-    await this.storage.transaction(async (repos) => {
       await repos.supplierPayments.add(payment)
       await repos.purchases.put(updatedPurchase)
+      return { ok: true, value: payment }
     })
-
-    return { ok: true, value: payment }
   }
 }
 

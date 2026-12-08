@@ -541,6 +541,148 @@ describe('PurchasesServiceImpl (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
     })
   })
 
+  describe('Idempotencia de compras y abonos (P1-07)', () => {
+    it('reintentar una compra con el mismo id no duplica compra, lotes ni movimientos', async () => {
+      const supplier = await ownerService.createSupplier({
+        name: 'Distribuidora única',
+        phone: '70000000',
+        orderChannel: 'WhatsApp',
+      })
+      if (!supplier.ok) throw new Error('No se pudo crear el proveedor de prueba')
+
+      const input = {
+        id: 'purchase-retry-1',
+        supplierId: supplier.value.id,
+        paymentTerm: 'cash' as const,
+        lines: [{
+          productId: productId1,
+          quantity: 3,
+          expiryDate: '2027-05-15',
+          unitCostCents: 1000,
+        }],
+        userId: 'owner-user-id',
+      }
+
+      const first = await ownerService.registerPurchase(input)
+      const retry = await ownerService.registerPurchase(input)
+
+      expect(first.ok).toBe(true)
+      expect(retry).toEqual(first)
+      expect(await storage.purchases.list()).toHaveLength(1)
+      expect(await storage.lots.list()).toHaveLength(1)
+      expect(await storage.stockMovements.list()).toHaveLength(1)
+    })
+
+    it('reintentar un abono con el mismo id no vuelve a aumentar lo pagado', async () => {
+      const supplier = await ownerService.createSupplier({
+        name: 'Distribuidora a crédito',
+        phone: '70000000',
+        orderChannel: 'WhatsApp',
+      })
+      if (!supplier.ok) throw new Error('No se pudo crear el proveedor de prueba')
+
+      const purchase = await ownerService.registerPurchase({
+        id: 'purchase-credit-1',
+        supplierId: supplier.value.id,
+        paymentTerm: 'credit',
+        dueDate: '2026-12-01',
+        lines: [{
+          productId: productId1,
+          quantity: 10,
+          expiryDate: '2027-05-15',
+          unitCostCents: 1000,
+        }],
+        userId: 'owner-user-id',
+      })
+      if (!purchase.ok) throw new Error('No se pudo crear la compra a crédito')
+
+      const input = {
+        id: 'supplier-payment-retry-1',
+        purchaseId: purchase.value.id,
+        amountCents: 2000,
+        userId: 'owner-user-id',
+      }
+      const first = await ownerService.registerSupplierPayment(input)
+      const retry = await ownerService.registerSupplierPayment(input)
+
+      expect(first.ok).toBe(true)
+      expect(retry).toEqual(first)
+      expect((await storage.purchases.get(purchase.value.id))?.paidCents).toBe(2000)
+      expect(await storage.supplierPayments.list()).toHaveLength(1)
+    })
+
+    it('dos abonos concurrentes que superan el saldo solo aceptan uno', async () => {
+      const realStorage = storageImpl
+      await realStorage.repositories.suppliers.put({
+        id: 'supplier-concurrent',
+        name: 'Distribuidora concurrente',
+        phone: '70000000',
+        orderChannel: 'WhatsApp',
+        notes: '',
+        active: true,
+      })
+      await realStorage.repositories.categories.put({
+        id: 'category-concurrent',
+        name: 'Cervezas',
+        expiryAlertDays: 30,
+      })
+      await realStorage.repositories.products.put({
+        id: 'product-concurrent',
+        name: 'Cerveza de prueba',
+        categoryId: 'category-concurrent',
+        priceCents: 1500,
+        costCents: 1000,
+        minStock: 0,
+        isFavorite: false,
+        active: true,
+      })
+      const realInventory = new InventoryServiceImpl(realStorage, ownerAuth, {
+        now: () => '2026-11-01T10:00:00.000Z',
+        newId: () => 'inventory-concurrent-id',
+      })
+      const realService = new PurchasesServiceImpl(realStorage, ownerAuth, realInventory, {
+        now: () => '2026-11-01T10:00:00.000Z',
+        newId: (() => {
+          let count = 0
+          return () => `concurrent-id-${++count}`
+        })(),
+      })
+      const purchase = await realService.registerPurchase({
+        id: 'purchase-concurrent',
+        supplierId: 'supplier-concurrent',
+        paymentTerm: 'credit',
+        dueDate: '2026-12-01',
+        lines: [{
+          productId: 'product-concurrent',
+          quantity: 10,
+          expiryDate: '2027-05-15',
+          unitCostCents: 1000,
+        }],
+        userId: 'owner-user-id',
+      })
+      if (!purchase.ok) throw new Error('No se pudo crear la compra concurrente')
+
+      const results = await Promise.all([
+        realService.registerSupplierPayment({
+          id: 'payment-concurrent-1',
+          purchaseId: purchase.value.id,
+          amountCents: 6000,
+          userId: 'owner-user-id',
+        }),
+        realService.registerSupplierPayment({
+          id: 'payment-concurrent-2',
+          purchaseId: purchase.value.id,
+          amountCents: 6000,
+          userId: 'owner-user-id',
+        }),
+      ])
+
+      expect(results.filter((result) => result.ok)).toHaveLength(1)
+      expect((await realStorage.repositories.purchases.get(purchase.value.id))?.paidCents).toBe(6000)
+      expect(await realStorage.repositories.supplierPayments.list()).toHaveLength(1)
+    })
+  })
+
   describe('Atomicidad de compras (RF-COM-03)', () => {
     it('3.ª línea vencida sin aceptar → rollback: cero lotes, movimientos y compras', async () => {
       await storageImpl.repositories.suppliers.put({

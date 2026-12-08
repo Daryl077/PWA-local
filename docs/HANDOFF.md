@@ -45,6 +45,8 @@
 - P6-10 quedó cerrada y marcada `[x]` después de pasar VC completa.
 - P6-21 quedó marcada `[x]` el 2026-12-08 por decisión expresa de la persona responsable: se aceptan como limitaciones los cinco Must en 🟡. Las razones están en `docs/TRAZABILIDAD.md` y `docs/RELEASE.md`.
 - RNF-PLA-01 y RNF-PLA-05 siguen pendientes de prueba manual en teléfono real (persona, 13 dic). Cuando la persona confirme ambas, cambiar sus estados a ✅.
+- P1-07 (contrato C-2) commit `0e8681a`: `NewPurchase.id?` y el ID de `registerSupplierPayment` documentados; prueba roja primero, 12/12 contratos, lint y typecheck verdes.
+- P1-07 (dominio) en progreso: las pruebas de reintento de compra, reintento de abono y dos abonos concurrentes fallaron primero y luego pasaron; `purchases-service.test.ts` 18/18, lint y typecheck verdes. Falta UI.
 - Siguiente tarea del orden `[B]`: P1-07. Después: P3-04, P3-05, P4-01, P4-02 y P5-06; P2-04 ya está hecha. Luego P5-07, P6-22 y P7-06.
 
 ## Bloqueos / observaciones
@@ -74,7 +76,7 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Empezar P1-07 (primer `[B]` pendiente): revisar el contrato C-2 y los módulos de compras, escribir primero las pruebas de doble envío e idempotencia de abonos, y luego implementar lo mínimo. Seguir P3-04, P3-05, P4-01, P4-02 y P5-06; después P5-07, P6-22 y P7-06. Mantener RNF-PLA-01/05 en 🟡 hasta confirmación de las pruebas manuales del 13 dic.
+1. Completar P1-07 en UI: escribir pruebas primero; generar y conservar los IDs al abrir compra/abono, comprobar el mismo ID tras reintento y deshabilitar el botón mientras guarda. Luego seguir P3-04, P3-05, P4-01, P4-02 y P5-06; después P5-07, P6-22 y P7-06. Mantener RNF-PLA-01/05 en 🟡 hasta confirmación de las pruebas manuales del 13 dic.
 
 ## Decisiones y supuestos
 - Las tareas `[DIFERIDA]` siguen fuera del alcance; las `[B]` pendientes se ejecutan según la sección 0.5.
@@ -83,6 +85,7 @@
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- P1-07 dominio 2026-12-08: tres pruebas focalizadas rojas antes de implementar; servicio completo 18/18, lint y typecheck verdes; `git diff --check` verde.
 - P6-21 2026-12-08: cinco motivos actualizados en `docs/TRAZABILIDAD.md`; limitaciones y trabajo futuro registrados en `docs/RELEASE.md`; decisión humana reflejada en el plan. Se mantienen RF-SEG-04, RNF-PLA-01, RNF-PLA-03, RNF-PLA-04 y RNF-PLA-05 en 🟡. `git diff --check` verde.
 - Relevo 2026-12-07: estado inicial limpio en `plan/correccion-total`; P6-10 (“flujo completo venta a crédito → abono → saldo 0” y VC) revalidada: lint, typecheck, test 530/530 en 54 archivos y build verdes. Build mantiene aviso de chunk JS 642,96 kB. Preview en `localhost:4174`; pantalla “Primer uso” carga en CUA, pero RNF-PLA-05 queda sin verificar por los bloqueos de navegador descritos arriba.
 - P6-10 Clientes (micro-paso 1) ✅ 2026-12-07: `customers-screen.test.tsx` + `customers-service.test.ts` 11/11; lint, typecheck y `git diff --check` verdes. El primer typecheck con el test rojo falló solo por el componente aún inexistente, como se esperaba en TDD.
