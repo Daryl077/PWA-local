@@ -227,7 +227,8 @@ type NewPurchaseLine = {
   productId: Id; quantity: number; expiryDate: IsoDate; unitCostCents: Cents; acceptExpired?: boolean;
 };
 type NewPurchase = {
-  supplierId: Id; paymentTerm: PurchasePaymentTerm; dueDate?: IsoDate;
+  // C-2: el llamador conserva este id entre reintentos; repetirlo devuelve la compra existente.
+  id?: Id; supplierId: Id; paymentTerm: PurchasePaymentTerm; dueDate?: IsoDate;
   initialPaidCents?: Cents; notes?: string; lines: NewPurchaseLine[]; userId: Id;
 };
 
@@ -243,6 +244,8 @@ interface PurchasesService {
   registerPurchase(input: NewPurchase): Promise<Result<Purchase>>;
   listSupplierPayments(purchaseId?: Id): Promise<SupplierPayment[]>;
   registerSupplierPayment(input: {
+    // C-2: el llamador conserva este id entre reintentos; repetirlo devuelve el abono existente.
+    id?: Id;
     purchaseId: Id; amountCents: Cents; note?: string; userId: Id;
   }): Promise<Result<SupplierPayment>>;
 }

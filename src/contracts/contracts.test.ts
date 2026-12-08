@@ -24,6 +24,7 @@ import type {
   ExpiringLot,
   InventoryService,
   NewPayment,
+  NewPurchase,
   PurchasesService,
   ReportsService,
   SalesService,
@@ -137,6 +138,24 @@ describe('entidades del dominio', () => {
 })
 
 describe('servicios y almacenamiento', () => {
+  it('el contrato de compras acepta IDs de idempotencia para compras y abonos', () => {
+    const purchase: NewPurchase = {
+      id: 'purchase-once',
+      supplierId: 'supplier-1',
+      paymentTerm: 'cash',
+      lines: [],
+      userId: 'owner-1',
+    }
+    const payment: Parameters<PurchasesService['registerSupplierPayment']>[0] = {
+      id: 'payment-once',
+      purchaseId: 'purchase-once',
+      amountCents: 500,
+      userId: 'owner-1',
+    }
+
+    expect([purchase.id, payment.id]).toEqual(['purchase-once', 'payment-once'])
+  })
+
   it('AuthService expone las acciones permitidas para el usuario actual', () => {
     expectTypeOf<AuthService['can']>().toEqualTypeOf<(action: Action) => boolean>()
     expectTypeOf<Action>().toEqualTypeOf<

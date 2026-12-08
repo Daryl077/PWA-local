@@ -251,6 +251,7 @@ export type NewPurchaseLine = {
 }
 
 export type NewPurchase = {
+  id?: Id
   supplierId: Id
   paymentTerm: PurchasePaymentTerm
   dueDate?: IsoDate
@@ -281,6 +282,7 @@ export interface PurchasesService {
   registerPurchase(input: NewPurchase): Promise<Result<Purchase>>
   listSupplierPayments(purchaseId?: Id): Promise<SupplierPayment[]>
   registerSupplierPayment(input: {
+    id?: Id
     purchaseId: Id
     amountCents: Cents
     note?: string
