@@ -1,10 +1,14 @@
+import 'fake-indexeddb/auto'
+
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import type { CashSession, Customer, Product, Sale, StockMovement, UserInfo } from '../../../contracts/entities'
 import type { AuthService, SalesService } from '../../../contracts/services'
+import { CashServiceImpl } from '../../cash'
 import { LotInventoryServiceImpl } from '../../inventory'
 import { SalesServiceImpl, type SalesServiceCash } from './sales-service'
 import { MemoryStorage } from '../testing/memory-storage'
+import { StorageImpl } from '../../../storage/storage'
 
 const TODAY = '2026-12-01'
 const NOW = '2026-12-01T15:00:00.000Z'
@@ -599,6 +603,122 @@ describe('registerSale: idempotencia y transacción', () => {
 
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error.code).toBe('CUSTOMER_INACTIVE')
+  })
+})
+
+describe('registerSale: transacción concurrente en Dexie (RNF-PLA-04)', () => {
+  async function createDexieContext(quantity: number) {
+    const storage = new StorageImpl()
+    await storage.db.open()
+    await storage.db.transaction('rw', storage.db.tables, async () => {
+      await Promise.all(storage.db.tables.map((table) => table.clear()))
+    })
+    await storage.repositories.categories.put(CATEGORY)
+    await storage.repositories.products.put(PRODUCT)
+    await storage.repositories.lots.put({
+      id: 'lot-concurrent',
+      productId: PRODUCT.id,
+      expiryDate: '2026-12-10',
+      unitCostCents: 800,
+      receivedAt: NOW,
+    })
+    await storage.repositories.stockMovements.add({
+      id: 'receipt-concurrent',
+      type: 'receipt',
+      productId: PRODUCT.id,
+      lotId: 'lot-concurrent',
+      quantity,
+      occurredAt: NOW,
+      userId: SELLER,
+    })
+    await storage.repositories.cashSessions.put(OPEN_SESSION)
+
+    let sequence = 0
+    const newId = () => `atomic-${++sequence}`
+    const inventory = new LotInventoryServiceImpl(storage, createPermissiveAuth(), { now: () => NOW, newId })
+    const cash = new CashServiceImpl(storage, createPermissiveAuth())
+    const sales = new SalesServiceImpl(storage, inventory, cash, createPermissiveAuth(), {
+      now: () => NOW,
+      newId,
+    })
+    return { storage, inventory, sales }
+  }
+
+  it('solo acepta una de dos ventas concurrentes que compiten por la última unidad', async () => {
+    const { storage, inventory, sales } = await createDexieContext(1)
+    const input = (id: string) => ({
+      id,
+      sellerId: SELLER,
+      lines: [{ productId: PRODUCT.id, quantity: 1 }],
+      payment: { type: 'cash' as const, receivedCents: 2000 },
+    })
+
+    try {
+      const results = await Promise.all([
+        sales.registerSale(input('sale-race-1'), TODAY),
+        sales.registerSale(input('sale-race-2'), TODAY),
+      ])
+
+      expect(results.filter((result) => result.ok)).toHaveLength(1)
+      expect(await storage.repositories.sales.list()).toHaveLength(1)
+      expect((await storage.repositories.stockMovements.list()).filter((movement) => movement.type === 'sale'))
+        .toHaveLength(1)
+      expect(await inventory.getStock(PRODUCT.id, TODAY)).toBe(0)
+    } finally {
+      storage.db.close()
+    }
+  })
+
+  it('serializa dos solicitudes concurrentes con el mismo id como una sola venta', async () => {
+    const { storage, inventory, sales } = await createDexieContext(5)
+    const input = {
+      id: 'sale-same-id-race',
+      sellerId: SELLER,
+      lines: [{ productId: PRODUCT.id, quantity: 2 }],
+      payment: { type: 'cash' as const, receivedCents: 5000 },
+    }
+
+    try {
+      const results = await Promise.all([
+        sales.registerSale(input, TODAY),
+        sales.registerSale(input, TODAY),
+      ])
+
+      expect(results.every((result) => result.ok)).toBe(true)
+      expect(results[0]).toEqual(results[1])
+      expect(await storage.repositories.sales.list()).toHaveLength(1)
+      expect((await storage.repositories.stockMovements.list()).filter((movement) => movement.type === 'sale'))
+        .toHaveLength(1)
+      expect(await inventory.getStock(PRODUCT.id, TODAY)).toBe(3)
+    } finally {
+      storage.db.close()
+    }
+  })
+
+  it('no persiste la venta si falla el guardado de un movimiento de stock', async () => {
+    const { storage, inventory, sales } = await createDexieContext(5)
+    const originalAdd = storage.repositories.stockMovements.add.bind(storage.repositories.stockMovements)
+    storage.repositories.stockMovements.add = async (movement) => {
+      if (movement.type === 'sale') throw new Error('Fallo simulado al guardar movimiento')
+      await originalAdd(movement)
+    }
+
+    try {
+      const result = await sales.registerSale({
+        id: 'sale-movement-failure',
+        sellerId: SELLER,
+        lines: [{ productId: PRODUCT.id, quantity: 2 }],
+        payment: { type: 'cash', receivedCents: 5000 },
+      }, TODAY)
+
+      expect(result.ok).toBe(false)
+      expect(await storage.repositories.sales.list()).toHaveLength(0)
+      expect((await storage.repositories.stockMovements.list()).filter((movement) => movement.type === 'sale'))
+        .toHaveLength(0)
+      expect(await inventory.getStock(PRODUCT.id, TODAY)).toBe(5)
+    } finally {
+      storage.db.close()
+    }
   })
 })
 

@@ -43,6 +43,21 @@ export type LotInventoryService = Pick<
   | 'adjustStock'
 >
 
+/** Asigna lotes leyendo los mismos repositorios de la transacción de venta. */
+export async function allocateForSaleInTx(
+  repositories: Pick<Repositories, 'lots' | 'stockMovements'>,
+  productId: Id,
+  quantity: number,
+  today: IsoDate,
+): Promise<Result<LotAllocation[]>> {
+  const [lots, movements] = await Promise.all([
+    repositories.lots.list(),
+    repositories.stockMovements.list(),
+  ])
+
+  return allocateLotsForSale(lots, movements, productId, quantity, today)
+}
+
 /**
  * Inventario real sobre las interfaces de almacenamiento (RF-INV-02 a RF-INV-06).
  * Calcula con las reglas puras del dominio y guarda lotes con `Repository` y
@@ -84,6 +99,15 @@ export class LotInventoryServiceImpl implements LotInventoryService {
     const [lots, movements] = await this.loadInventory()
 
     return allocateLotsForSale(lots, movements, productId, quantity, today)
+  }
+
+  allocateForSaleFromTx(
+    repositories: Pick<Repositories, 'lots' | 'stockMovements'>,
+    productId: Id,
+    quantity: number,
+    today: IsoDate,
+  ): Promise<Result<LotAllocation[]>> {
+    return allocateForSaleInTx(repositories, productId, quantity, today)
   }
 
   /** Lotes con stock que vencen dentro del umbral de su categoría (RF-INV-04, R-03). */

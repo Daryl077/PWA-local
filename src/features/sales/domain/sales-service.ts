@@ -5,7 +5,7 @@ import type { Payment, Sale, SaleLine, StockMovement } from '../../../contracts/
 import type {
   AuthService,
   CashService,
-  InventoryService,
+  LotAllocation,
   NewSale,
   SalesService,
 } from '../../../contracts/services'
@@ -19,9 +19,22 @@ export type SalesServiceOptions = {
 }
 
 /** Partes del contrato que necesita una venta: lotes PEPS y la caja del turno. */
-export type SalesServiceInventory = Pick<InventoryService, 'allocateForSale'>
+export type SalesServiceInventory = {
+  allocateForSaleFromTx(
+    repositories: Pick<Repositories, 'lots' | 'stockMovements'>,
+    productId: Id,
+    quantity: number,
+    today: IsoDate,
+  ): Promise<Result<LotAllocation[]>>
+}
 export type SalesServiceCash = Pick<CashService, 'getOpenSession'>
 const MAX_LINE_QUANTITY = 10_000
+
+class SaleTransactionFailure extends Error {
+  constructor(readonly appError: AppError) {
+    super(appError.what)
+  }
+}
 
 const nonEmptyId = z.string().trim().min(1, 'El identificador no puede estar vacío.')
 
@@ -112,40 +125,54 @@ export class SalesServiceImpl implements SalesService {
       return { ok: false, error: saleIdentityError() }
     }
 
-    const existing = await this.findSale(sale.id)
-    if (existing) return { ok: true, value: existing }
+    try {
+      return await this.storage.transaction(async (repositories) => {
+        const duplicate = (await repositories.sales.list()).find((existing) => existing.id === sale.id)
+        if (duplicate) return { ok: true, value: duplicate }
 
-    const session = await this.cash.getOpenSession(sale.sellerId)
-    if (!session) return { ok: false, error: noOpenCashSessionError() }
+        const session = await this.cash.getOpenSession(sale.sellerId)
+        if (!session) throw new SaleTransactionFailure(noOpenCashSessionError())
 
-    const prepared = await this.prepareLines(sale, today)
-    if (!prepared.ok) return prepared
+        const prepared = await this.prepareLines(sale, today, repositories)
+        if (!prepared.ok) throw new SaleTransactionFailure(prepared.error)
 
-    const payment = resolveNewPayment(sale.payment, prepared.value.totalCents, today)
-    if (!payment.ok) return payment
+        const payment = resolveNewPayment(sale.payment, prepared.value.totalCents, today)
+        if (!payment.ok) throw new SaleTransactionFailure(payment.error)
 
-    const savedSale: Sale = {
-      id: sale.id,
-      cashSessionId: session.id,
-      sellerId: sale.sellerId,
-      lines: prepared.value.lines,
-      totalCents: prepared.value.totalCents,
-      payment: payment.value,
-      createdAt: this.now(),
+        const pendingSale: Sale = {
+          id: sale.id,
+          cashSessionId: session.id,
+          sellerId: sale.sellerId,
+          lines: prepared.value.lines,
+          totalCents: prepared.value.totalCents,
+          payment: payment.value,
+          createdAt: this.now(),
+        }
+
+        const validatedPayment = await this.validateCreditPayment(pendingSale, today, repositories)
+        if (!validatedPayment.ok) throw new SaleTransactionFailure(validatedPayment.error)
+        const savedSale = { ...pendingSale, payment: validatedPayment.value }
+
+        for (const line of savedSale.lines) {
+          await repositories.stockMovements.add(this.createSaleMovement(line, savedSale))
+        }
+        await repositories.sales.add(savedSale)
+
+        return { ok: true, value: savedSale }
+      })
+    } catch (error) {
+      if (error instanceof SaleTransactionFailure) {
+        return { ok: false, error: error.appError }
+      }
+      return { ok: false, error: storageError() }
     }
-
-    return await this.saveSale(savedSale, today)
-  }
-
-  private async findSale(id: Id): Promise<Sale | undefined> {
-    const sales = await this.storage.repositories.sales.list()
-    return sales.find((sale) => sale.id === id)
   }
 
   /** Convierte cada línea pedida en líneas reales por lote, sin vencidos (R-01, R-02). */
   private async prepareLines(
     sale: NewSale,
     today: IsoDate,
+    repositories: Repositories,
   ): Promise<Result<{ lines: SaleLine[]; totalCents: Cents }>> {
     const lines: SaleLine[] = []
     let totalCents = 0
@@ -153,11 +180,16 @@ export class SalesServiceImpl implements SalesService {
     if (!mergedLines.ok) return mergedLines
 
     for (const requested of mergedLines.value) {
-      const product = await this.storage.repositories.products.get(requested.productId)
+      const product = await repositories.products.get(requested.productId)
       if (!product) return { ok: false, error: productNotFoundError(requested.productId) }
       if (!product.active) return { ok: false, error: productInactiveError(requested.productId) }
 
-      const allocation = await this.inventory.allocateForSale(product.id, requested.quantity, today)
+      const allocation = await this.inventory.allocateForSaleFromTx(
+        repositories,
+        product.id,
+        requested.quantity,
+        today,
+      )
       if (!allocation.ok) return allocation
 
       for (const assigned of allocation.value) {
@@ -173,31 +205,6 @@ export class SalesServiceImpl implements SalesService {
     }
 
     return { ok: true, value: { lines, totalCents } }
-  }
-
-  /** Guarda la venta y un movimiento por lote en una sola transacción (RNF-PLA-02). */
-  private async saveSale(sale: Sale, today: IsoDate): Promise<Result<Sale>> {
-    try {
-      return await this.storage.transaction(async (repositories) => {
-        const duplicate = (await repositories.sales.list()).find(
-          (existing) => existing.id === sale.id,
-        )
-        if (duplicate) return { ok: true, value: duplicate }
-
-        const payment = await this.validateCreditPayment(sale, today, repositories)
-        if (!payment.ok) return payment
-        const savedSale = { ...sale, payment: payment.value }
-
-        for (const line of savedSale.lines) {
-          await repositories.stockMovements.add(this.createSaleMovement(line, savedSale))
-        }
-        await repositories.sales.add(savedSale)
-
-        return { ok: true, value: savedSale }
-      })
-    } catch {
-      return { ok: false, error: storageError() }
-    }
   }
 
   private async validateCreditPayment(

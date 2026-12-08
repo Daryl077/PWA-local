@@ -301,7 +301,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: ventas: `findSale` → `sales.get(id)`; inventario: `allocateForSale`/`getStock` leen lotes por `productId` y movimientos por `lotId`; caja: `getSessionSummary` y `listExpenses` por `cashSessionId`; `getOpenSession` por `sellerId`. `listExpiringLots` agrupa movimientos por lote en **una** pasada.
   - Listo cuando: toda la suite de dominio sigue verde y `npm run bench` muestra mejora; anotar en `docs/RENDIMIENTO.md`.
 
-- [ ] [B] **P3-04 Venta atómica de verdad** · M · Dep: P1-08 (los índices, P3-03, están diferidos; usa las lecturas actuales) · Req: RNF-PLA-04
+- [x] [B] **P3-04 Venta atómica de verdad** · M · Dep: P1-08 (los índices, P3-03, están diferidos; usa las lecturas actuales) · Req: RNF-PLA-04
   - Problema: la asignación PEPS se calcula fuera de la transacción que guarda la venta.
   - Hacer: `registerSale` ejecuta **dentro de una sola** `storage.transaction`: buscar duplicado → comprobar caja abierta → asignar lotes → guardar movimientos y venta. Cualquier `{ ok: false }` provoca rollback (ver RT-7).
   - Listo cuando: (a) dos `registerSale` en paralelo sobre stock para una sola ⇒ exactamente una tiene éxito; (b) el mismo `id` dos veces ⇒ una venta; (c) si falla el guardado del movimiento, no queda la venta.
