@@ -366,7 +366,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: agregar `npm run format:check`; `npm audit --omit=dev --audit-level=high`; fijar las acciones por SHA con comentario de versión (si no puedes verificar el SHA sin red, deja la etiqueta y anótalo en el HANDOFF); añadir caché de Playwright cuando exista P7-01.
   - Listo cuando: el workflow es válido (`yaml` correcto) y VC sigue verde.
 
-- [ ] [B] **P5-06 Despliegue y `base`** · S · Dep: P0-01
+- [x] [B] **P5-06 Despliegue y `base`** · S · Dep: P0-01
   - Hacer: decidir y documentar el destino (HTTPS obligatorio para instalar en celulares). Si irá en un subdirectorio, definir `base` en `vite.config.ts` y usar rutas relativas en `index.html` (`apple-touch-icon`) y en el manifest.
   - Listo cuando: `npm run build && npm run preview` carga con el `base` elegido y el manifest resuelve sus íconos.
 

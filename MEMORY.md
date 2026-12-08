@@ -1,7 +1,7 @@
 # MEMORY.md
 
 ## Estado actual
-- **Plan de corrección:** F1/F2 completadas; P1-07, P3-04, P3-05, P4-01, P4-02, P5-01, P5-03 y P6-01/P6-08/P6-09/P6-10/P6-21 hechos; 27 tareas de 31. P1-07 deja compras/abonos idempotentes; P3-04 asigna PEPS y guarda venta/movimientos dentro de una transacción; P3-05 serializa apertura/cierre y venta con caja; P4-01 valida integridad del respaldo y P4-02 prepara copia previa y confirmaciones antes de reemplazar datos. P6-10: VC verde (530/530); P6-21 cerrada por aceptación de cinco Must como limitaciones. Pruebas manuales RNF-PLA-01/05 pendientes para el 13 dic.
+- **Plan de corrección:** F1/F2 completadas; P1-07, P3-04, P3-05, P4-01, P4-02, P5-01, P5-03, P5-06 y P6-01/P6-08/P6-09/P6-10/P6-21 hechos; 28 tareas de 31. P1-07 deja compras/abonos idempotentes; P3-04 asigna PEPS y guarda venta/movimientos dentro de una transacción; P3-05 serializa apertura/cierre y venta con caja; P4-01 valida integridad del respaldo y P4-02 prepara copia previa; P5-06 configura la ruta `/PWA-local/` para GitHub Pages. P6-10: VC verde (530/530); P6-21 cerrada por aceptación de cinco Must como limitaciones. Pruebas manuales RNF-PLA-01/05 pendientes para el 13 dic.
 - **Base:** Node >=22.12.0; React 19.3.1, TypeScript 6.0.3, Vite 8.3.5, Tailwind 4.3.3, Dexie 4.4.7, Zod 4.6.7, vite-plugin-pwa 2.0.0, Vitest 5.0.5.
 - **Storage:** Dexie v3 (`version(1)`/`version(2)` intactas; v2 agrega proveedores/compras y v3 clientes/abonos).
 - **Módulos:** auth de referencia; compras/proveedores/crédito listas y atómicas; ventas validan permiso, identidad, producto activo, líneas fusionadas y límite 10.000; inventario redacta costos según `view_costs`. T-017 sigue pendiente.
@@ -24,6 +24,7 @@
 - P3-05: `closeSession` calcula el resumen desde los mismos repositorios transaccionales que guardan el cierre; el texto de explicación se trimmea antes de validar y persistir.
 - P4-01: mantener el formato de exportación v2 y migración explícita v1→v2; límites y referencias se validan al importar antes de `restoreSnapshot`.
 - P4-02: validar y mostrar fecha/conteos del archivo antes de importar; exportar la copia previa y pedir confirmación explícita antes del reemplazo. Usar el diálogo accesible compartido también para eliminar productos.
+- P5-06: publicar en GitHub Pages del repositorio `Daryl077/PWA-local`, bajo `/PWA-local/`; mantener `id`, `start_url`, `scope` e íconos del manifest relativos para que resuelvan bajo ese subdirectorio.
 - El saldo de crédito se calcula con ventas de tipo `credit` menos todos los abonos registrados del cliente; la lista del POS solo incluye clientes activos y no expone teléfono ni límite total.
 
 ## Errores a evitar

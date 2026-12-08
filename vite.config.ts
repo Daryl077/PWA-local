@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: '/PWA-local/',
   plugins: [
     react(),
     tailwindcss(),
@@ -16,7 +17,7 @@ export default defineConfig({
       manifestFilename: 'manifest.json',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
       manifest: {
-        id: '/',
+        id: '.',
         name: 'Licorería',
         short_name: 'Licorería',
         description: 'Gestión de inventario y ventas para licorería',
