@@ -1,12 +1,12 @@
 # HANDOFF — se sobrescribe en cada checkpoint (el historial queda en git)
 
 - Actualizado: 2026-12-07 (America/La_Paz)
-- Rama: `plan/correccion-total` · Tarea en curso: P6-21 (revisión de trazabilidad final)
+- Rama: `plan/correccion-total` · Tarea en curso: P1-07 (idempotencia de compras y abonos)
 - Código P6-10 `c3bd212` publicado en `origin/plan/correccion-total`.
 
 ## Estado
-- Fase F2 completa · 21 de 31 tareas `[A]`/`[B]` hechas.
-- P6-01, P6-08, P6-09 y P6-10 cerrados. P6-21 está revisada, pero no puede cerrarse mientras queden Must parciales.
+- Fase F2 completa · 22 de 31 tareas `[A]`/`[B]` hechas.
+- P6-01, P6-08, P6-09, P6-10 y P6-21 cerrados. La persona responsable aceptó cinco Must en 🟡 como limitaciones documentadas.
 
 ## Hecho en este checkpoint
 - P6-10 (micro-paso 1): `CustomersScreen` permite al Dueño crear/editar y activar/desactivar clientes, consultar saldos y registrar abonos en efectivo o QR confirmado. El test cubre rol, alta/edición/estado y abono completo hasta saldo Bs 0,00. Exportada por `features/sales/index.ts`.
@@ -43,12 +43,14 @@
 
 ## En progreso
 - P6-10 quedó cerrada y marcada `[x]` después de pasar VC completa.
-- P6-21: auditoría realizada. El criterio exige cero Must pendientes; siguen cinco en 🟡 con causas documentadas en `docs/TRAZABILIDAD.md`: RF-SEG-04 (administración remota fuera del alcance local), RNF-PLA-01 (falta prueba en teléfono real), RNF-PLA-03 (disponibilidad remota 24/7 incompatible con la arquitectura local), RNF-PLA-04 (sin medición; P3-01 está `[DIFERIDA]`) y RNF-PLA-05 (falta prueba manual offline; navegador local no disponible para esta sesión).
+- P6-21 quedó marcada `[x]` el 2026-12-07 por decisión expresa de la persona responsable: se aceptan como limitaciones los cinco Must en 🟡. Las razones están en `docs/TRAZABILIDAD.md` y `docs/RELEASE.md`.
+- RNF-PLA-01 y RNF-PLA-05 siguen pendientes de prueba manual en teléfono real (persona, 13 dic). Cuando la persona confirme ambas, cambiar sus estados a ✅.
+- Siguiente tarea del orden `[B]`: P1-07. Después: P3-04, P3-05, P4-01, P4-02 y P5-06; P2-04 ya está hecha. Luego P5-07, P6-22 y P7-06.
 
 ## Bloqueos / observaciones
 - Las pruebas CLI de `context-pack` usan `spawnSync`: dentro del sandbox fallan por `EPERM`; con permisos ampliados pasaron 10/10.
 - RNF-PLA-05: el preview arrancó en `localhost:4174` (4173 ocupado). El navegador integrado de CUA sí cargó la pantalla “Primer uso”, pero no ofrece un control para activar modo offline. El navegador host administrado bloqueó la misma URL con “Your organization doesn’t allow you to view this site”; no se recargó offline ni se comprobó el service worker/cache. Se detuvo el preview sin crear cuentas ni datos.
-- P6-21 sigue bloqueada: RNF-PLA-01 requiere un teléfono real; RF-SEG-04 y RNF-PLA-03 dependen de resolver con la persona responsable las limitaciones de administración remota/arquitectura local; RNF-PLA-04 requiere medición y P3-01 está `[DIFERIDA]`. No cerrar P6-21 ni iniciar P6-22 hasta resolver estos Must.
+- P6-21 cerrada por aceptación expresa de las limitaciones; no se inventó ni implementó administración remota. Las pruebas manuales de RNF-PLA-01/05 y la medición de RNF-PLA-04 siguen como trabajo futuro.
 - `npm audit` reporta vulnerabilidades; P5-05 está diferida.
 
 ## Para revisión humana
@@ -72,15 +74,16 @@
 - `0c236a0` — reporte de cuentas por cobrar y saldos FIFO por vencimiento (P6-09).
 
 ## Siguiente paso exacto
-1. Repetir la prueba RNF-PLA-05 desde un navegador que permita acceder a `localhost` y activar modo offline; el navegador administrado actual lo bloquea y el integrado no expone ese control. Conseguir también un teléfono real para RNF-PLA-01 y resolver con la persona responsable RF-SEG-04/RNF-PLA-03 (administración remota y arquitectura local) y RNF-PLA-04 (P3-01 está `[DIFERIDA]`). P6-10 se revalidó verde; no cerrar P6-21 ni iniciar P6-22 hasta que ningún Must quede pendiente.
+1. Empezar P1-07 (primer `[B]` pendiente): revisar el contrato C-2 y los módulos de compras, escribir primero las pruebas de doble envío e idempotencia de abonos, y luego implementar lo mínimo. Seguir P3-04, P3-05, P4-01, P4-02 y P5-06; después P5-07, P6-22 y P7-06. Mantener RNF-PLA-01/05 en 🟡 hasta confirmación de las pruebas manuales del 13 dic.
 
 ## Decisiones y supuestos
-- P1-07 y tareas marcadas `[DIFERIDA]` siguen fuera del alcance.
-- RF-RPT-03 queda ✅ según `docs/TRAZABILIDAD.md`; P6-21 es el siguiente paso del plan.
-- RF-SEG-04 queda parcial solo por administración remota; los datos locales tienen límites de seguridad.
+- Las tareas `[DIFERIDA]` siguen fuera del alcance; las `[B]` pendientes se ejecutan según la sección 0.5.
+- RF-RPT-03 queda ✅ según `docs/TRAZABILIDAD.md`; P6-21 se cerró por la decisión expresa documentada en el plan.
+- RF-SEG-04 y RNF-PLA-03 quedan parciales como limitaciones aceptadas: fuera de alcance por arquitectura local acordada con el dueño.
 - P5-01: regla aprobada para dinero: un solo separador decimal, `1.234,50` rechazado y tope Bs 1.000.000.000.
 
 ## Última verificación
+- P6-21 2026-12-07: cinco motivos actualizados en `docs/TRAZABILIDAD.md`; limitaciones y trabajo futuro registrados en `docs/RELEASE.md`; decisión humana reflejada en el plan. Se mantienen RF-SEG-04, RNF-PLA-01, RNF-PLA-03, RNF-PLA-04 y RNF-PLA-05 en 🟡. `git diff --check` verde.
 - Relevo 2026-12-07: estado inicial limpio en `plan/correccion-total`; P6-10 (“flujo completo venta a crédito → abono → saldo 0” y VC) revalidada: lint, typecheck, test 530/530 en 54 archivos y build verdes. Build mantiene aviso de chunk JS 642,96 kB. Preview en `localhost:4174`; pantalla “Primer uso” carga en CUA, pero RNF-PLA-05 queda sin verificar por los bloqueos de navegador descritos arriba.
 - P6-10 Clientes (micro-paso 1) ✅ 2026-12-07: `customers-screen.test.tsx` + `customers-service.test.ts` 11/11; lint, typecheck y `git diff --check` verdes. El primer typecheck con el test rojo falló solo por el componente aún inexistente, como se esperaba en TDD.
 - P6-10 POS (micro-paso 2) ✅ 2026-12-07: `sales-screen.test.tsx` incluye prueba de venta a crédito con cliente y disponible; VR conjunta temporal ventas/rutas/composición 29/29, lint, typecheck y `git diff --check` verdes.

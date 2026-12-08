@@ -13,7 +13,7 @@
 | 🟡 Parcial | 7 |
 | ❌ Falta | 10 |
 
-Must pendientes o parciales: **RF-SEG-04** (🟡 por la administración remota, fuera del alcance local) y **RNF-PLA-01, 03, 04, 05, 06** (🟡 por pruebas de dispositivo, medición o respaldo aún en corrección).
+Los cinco Must en 🟡 fueron aceptados por la persona responsable como limitaciones documentadas: **RF-SEG-04, RNF-PLA-01, RNF-PLA-03, RNF-PLA-04 y RNF-PLA-05**. Sus motivos y trabajo futuro están en `docs/RELEASE.md`. RNF-PLA-01 y RNF-PLA-05 cambian a ✅ solo cuando la persona confirme las pruebas manuales del 13 de diciembre.
 
 ## Inventario
 
@@ -77,18 +77,18 @@ Must pendientes o parciales: **RF-SEG-04** (🟡 por la administración remota, 
 | RF-SEG-01 | Must | ✅ | `src/features/auth/domain/auth-service.ts`, `password.ts`, `first-run.ts` | `auth-service.test.ts`, `password.test.ts`, `FirstRunGate.test.tsx` | Usuarios individuales con PBKDF2. |
 | RF-SEG-02 | Must | ✅ | `domain/permissions.ts`, `ui/guards.tsx` | `permissions.test.ts`, `guards.test.tsx`, `auth-service.test.ts` | Vendedor vende, consulta stock y abre su caja. P2-01/P2-02 endurecen el servicio y ocultan costos. |
 | RF-SEG-03 | Must | ✅ | `auth-service.ts` (`createSeller`, `setSellerActive`), `ui/SellersScreen.tsx` | `auth-service.test.ts`, `SellersScreen.test.tsx` | Solo el Dueño crea, activa y desactiva. |
-| RF-SEG-04 | Must | 🟡 | `domain/permissions.ts`, rutas y pantallas de administración | `permissions.test.ts`, `routes.test.tsx`, `app.test.tsx` | Todo el perfil local está cubierto; la administración remota queda fuera por la nota de arquitectura. |
+| RF-SEG-04 | Must | 🟡 | `domain/permissions.ts`, rutas y pantallas de administración | `permissions.test.ts`, `routes.test.tsx`, `app.test.tsx` | Fuera de alcance por arquitectura local acordada con el dueño. |
 | RF-SEG-05 | Could | ❌ | — | — | Bitácora no existe. Diferida (P6-03/P6-04). |
 
 ## Plataforma
 
 | ID | Prioridad | Estado | Código | Prueba | Notas |
 | --- | --- | --- | --- | --- | --- |
-| RNF-PLA-01 | Must | 🟡 | PWA (`vite.config.ts`, manifest) e interfaz móvil en `src/features/*/ui` | `app.test.tsx`, `sales-screen.test.tsx` | Funciona en navegador móvil; falta la prueba manual en teléfono real (Apéndice D). |
+| RNF-PLA-01 | Must | 🟡 | PWA (`vite.config.ts`, manifest) e interfaz móvil en `src/features/*/ui` | `app.test.tsx`, `sales-screen.test.tsx` | Pendiente de prueba manual en teléfono real (persona, 13 dic). |
 | RNF-PLA-02 | Must | ✅ | Interfaz móvil con botones ≥44 px y flujos guiados | `app.test.tsx`, `sales-screen.test.tsx`, `cash-screen.test.tsx` | Operable con pocos toques; falta validación con personal real. |
-| RNF-PLA-03 | Must | 🟡 | Datos locales sin backend | — | La disponibilidad depende del dispositivo del local (nota de arquitectura); no hay acceso remoto 24/7. |
-| RNF-PLA-04 | Must | 🟡 | `sales-service.ts`, lecturas actuales | — | Sin medición de 500 ventas/hora; el banco de rendimiento P3-01 está diferido. |
-| RNF-PLA-05 | Must | 🟡 | `vite-plugin-pwa`, datos en IndexedDB | — | El build genera service worker y precaché; falta prueba manual sin conexión. |
+| RNF-PLA-03 | Must | 🟡 | Datos locales sin backend | — | Fuera de alcance por arquitectura local acordada con el dueño. |
+| RNF-PLA-04 | Must | 🟡 | `sales-service.ts`, lecturas actuales | — | Sin medición; P3-01 diferida. |
+| RNF-PLA-05 | Must | 🟡 | `vite-plugin-pwa`, datos en IndexedDB | — | Pendiente de prueba manual en teléfono real (persona, 13 dic). |
 | RNF-PLA-06 | Should | 🟡 | `src/features/backup/domain/backup-service.ts`, `ui/BackupScreen.tsx`, `BackupReminder.tsx` | `backup-service.test.ts`, `BackupScreen.test.tsx`, `BackupReminder.test.tsx` | Exporta e importa, pero la restauración no reemplaza tablas append-only; lo corrigen P1-02 a P1-04. |
 | RNF-PLA-07 | Should | 🟡 | Índices y lecturas actuales | — | Sin medición de 500 a 2.000 productos; los índices P3-02 están diferidos. |
 | RNF-PLA-08 | Should | ✅ | Arquitectura local sin servidor | `npm run build` (PWA) | No hay costo de infraestructura mensual. |

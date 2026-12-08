@@ -464,9 +464,10 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: CSV de ventas, compras y gastos por rango de fechas; separador `;`, UTF-8 con BOM, montos con coma decimal; solo Dueño (`view_reports`); descargar con el helper compartido de P4-04.
   - Listo cuando: pruebas del formato (acentos, comas en descripciones escapadas, negativos).
 
-- [ ] [A] **P6-21 Revisión de trazabilidad final** · S · Dep: P6-10
-  - Hacer: actualizar `docs/TRAZABILIDAD.md`; todo **Must** debe estar ✅; lo que quede 🟡/❌ debe tener motivo explícito (p. ej. RF-RPT-05 y administración remota quedan fuera por la nota de arquitectura local).
-  - Listo cuando: ningún Must pendiente. Lo diferido queda con el motivo "fuera del alcance de la entrega del 14 de diciembre de 2026".
+- [x] [A] **P6-21 Revisión de trazabilidad final** · S · Dep: P6-10
+  - Decisión de la persona responsable: los cinco Must que siguen 🟡 (RF-SEG-04, RNF-PLA-01, RNF-PLA-03, RNF-PLA-04 y RNF-PLA-05) se aceptan como limitaciones documentadas; no se inventa administración remota. RNF-PLA-01 y RNF-PLA-05 cambian a ✅ cuando la persona confirme las pruebas manuales del 13 de diciembre.
+  - Hacer: actualizar `docs/TRAZABILIDAD.md`; todo **Must** debe estar ✅ o tener motivo explícito aceptado por la persona responsable. Lo diferido queda con el motivo "fuera del alcance de la entrega del 14 de diciembre de 2026".
+  - Listo cuando: ningún Must queda sin estado, motivo y decisión documentados. Lo diferido queda con el motivo "fuera del alcance de la entrega del 14 de diciembre de 2026".
 
 - [ ] [A] **P6-22 COMPUERTA F6** · S · Dep: P6-21
   - Hacer: **VC**; actualizar `MEMORY.md`; commit y `git tag plan-f6-done`.
