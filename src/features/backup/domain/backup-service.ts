@@ -12,6 +12,37 @@ import {
 type ReadResult = { ok: true; value: string } | { ok: false; error: AppError }
 const MAX_BACKUP_SIZE_BYTES = 50 * 1024 * 1024
 
+export type BackupPreview = {
+  exportedAt: string
+  productCount: number
+  saleCount: number
+  userCount: number
+}
+
+export async function previewBackupFile(file: File): Promise<Result<BackupPreview>> {
+  if (file.size > MAX_BACKUP_SIZE_BYTES) {
+    return { ok: false, error: backupTooLargeError(file.size, MAX_BACKUP_SIZE_BYTES) }
+  }
+  const text = await readFileText(file)
+  if (!text.ok) return { ok: false, error: text.error }
+  const parsed = await parseJson(text.value)
+  if (!parsed.ok) return { ok: false, error: parsed.error }
+  const validated = backupSchema.safeParse(parsed.value)
+  if (!validated.success) {
+    return { ok: false, error: backupInvalidFormatError(validated.error.issues[0]?.message) }
+  }
+  const backup = migrateBackupData(validated.data)
+  return {
+    ok: true,
+    value: {
+      exportedAt: backup.exportedAt,
+      productCount: backup.products.length,
+      saleCount: backup.sales.length,
+      userCount: backup.users.length,
+    },
+  }
+}
+
 /**
  * Copia de seguridad de todos los datos locales (RNF-PLA-06).
  * El hash de la contraseña nunca se exporta ni se importa: al restaurar, los

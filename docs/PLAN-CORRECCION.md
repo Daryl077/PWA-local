@@ -325,7 +325,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: `.int()` y `.nonnegative()` en todo el dinero y cantidades; `expiryDate` con fecha real; `version` literal soportada y tabla de migraciones `v1 → actual`; `validateBackupIntegrity(data)`: ids únicos, cada movimiento/venta/compra referencia lotes, productos y sesiones existentes, a lo sumo un Dueño activo, totales de ventas = suma de líneas, tope de tamaño (p. ej. 50 MB) antes de parsear.
   - Listo cuando: pruebas con archivos adulterados (centavos fraccionarios, precio negativo, referencia rota, versión desconocida, JSON gigante) ⇒ rechazo con mensaje `what/why/how`.
 
-- [ ] [B] **P4-02 Copia previa automática y confirmación propia** · M · Dep: P4-01
+- [x] [B] **P4-02 Copia previa automática y confirmación propia** · M · Dep: P4-01
   - Hacer: antes de reemplazar, `BackupScreen` exporta automáticamente la copia del estado actual (descarga o compartir) y solo continúa si el usuario la guardó o confirma que no la necesita. Reemplazar `window.confirm` por un diálogo accesible propio que muestre fecha del respaldo, y conteos de productos/ventas/usuarios de lo que se va a restaurar vs. lo que se perderá. (También usarlo en `ProductScreen` en lugar de `window.confirm`.)
   - Listo cuando: pruebas de UI: sin confirmar no se importa; la copia previa se genera antes de importar.
 

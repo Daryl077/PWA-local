@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { Action, AuthService } from '../../../contracts/services'
 import { MemoryStorage } from '../testing/memory-storage'
@@ -60,5 +60,35 @@ describe('ProductScreen', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('entero en centavos')
     await expect(storage.products.list()).resolves.toEqual([])
+  })
+
+  it('pide confirmación accesible antes de eliminar y permite cancelar', async () => {
+    const storage = new MemoryStorage()
+    await storage.categories.put({ id: 'cat-1', name: 'Cervezas', expiryAlertDays: 20 })
+    await storage.products.put({
+      id: 'prod-1', name: 'Cerveza rubia', categoryId: 'cat-1', priceCents: 1200,
+      costCents: 800, minStock: 5, isFavorite: false, active: true,
+    })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(
+      <ProductScreen
+        inventoryService={new InventoryServiceImpl(storage, createAuth(['manage_products']))}
+        auth={createAuth(['manage_products'])}
+      />,
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar' }))
+
+    expect(screen.getByRole('alertdialog', { name: 'Eliminar producto' })).toBeInTheDocument()
+    expect(confirm).not.toHaveBeenCalled()
+    await expect(storage.products.get('prod-1')).resolves.toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await expect(storage.products.get('prod-1')).resolves.toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar producto' }))
+
+    expect(await screen.findByText('Todavía no hay productos.')).toBeInTheDocument()
+    await expect(storage.products.get('prod-1')).resolves.toBeUndefined()
   })
 })

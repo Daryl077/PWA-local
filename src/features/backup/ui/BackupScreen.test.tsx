@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { createBackupFake } from '../fake'
 import { BackupScreen } from './BackupScreen'
 import type { Setting } from '../../../contracts/entities'
-import type { Repository } from '../../../contracts/storage'
+import type { Repository, StorageSnapshot } from '../../../contracts/storage'
 
 function createSettingsRepository(): Repository<Setting> & { snapshot: () => Setting[] } {
   const settings = new Map<string, Setting>()
@@ -30,8 +30,11 @@ function validBackupJson(): string {
     exportedAt: '2026-01-01T00:00:00.000Z',
     version: 1,
     users: [{ id: 'u1', name: 'Ana', role: 'owner', active: true }],
-    categories: [],
-    products: [],
+    categories: [{ id: 'cat-1', name: 'Bebidas', expiryAlertDays: 30 }],
+    products: [{
+      id: 'prod-1', name: 'Bebida', categoryId: 'cat-1', priceCents: 1000, costCents: 500,
+      minStock: 0, isFavorite: false, active: true,
+    }],
     lots: [],
     stockMovements: [],
     sales: [],
@@ -44,9 +47,33 @@ function validBackupJson(): string {
   })
 }
 
+function currentSnapshot(): StorageSnapshot {
+  return {
+    users: Array.from({ length: 4 }, (_, index) => ({
+      id: `current-user-${index}`, name: `Persona ${index}`, role: 'seller' as const,
+      active: true, passwordHash: 'hash',
+    })),
+    categories: [],
+    products: Array.from({ length: 2 }, (_, index) => ({
+      id: `current-product-${index}`, name: `Producto ${index}`, categoryId: 'current-category',
+      priceCents: 1000, costCents: 500, minStock: 0, isFavorite: false, active: true,
+    })),
+    lots: [],
+    stockMovements: [],
+    sales: [{
+      id: 'current-sale', cashSessionId: 'current-session', sellerId: 'current-user-0',
+      lines: [], totalCents: 0, payment: { type: 'qr', receiptConfirmed: true },
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }],
+    cashSessions: [], cashExpenses: [], settings: [], suppliers: [], purchases: [],
+    supplierPayments: [], customers: [], customerPayments: [],
+  }
+}
+
 describe('BackupScreen', () => {
   afterEach(() => {
     vi.restoreAllMocks()
+    Reflect.deleteProperty(navigator, 'share')
   })
 
   it('muestra las secciones de exportar e importar', () => {
@@ -95,38 +122,80 @@ describe('BackupScreen', () => {
 
   it('importa un respaldo válido tras confirmar y muestra éxito', async () => {
     const backup = createBackupFake()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const exportSpy = vi.spyOn(backup, 'exportBackup')
+    const importSpy = vi.spyOn(backup, 'importBackup')
+    Object.defineProperty(navigator, 'share', { configurable: true, value: vi.fn(async () => {}) })
     const onRestored = vi.fn()
-    render(<BackupScreen backupService={backup} onRestored={onRestored} />)
+    render(
+      <BackupScreen
+        backupService={backup}
+        getCurrentSnapshot={async () => currentSnapshot()}
+        onRestored={onRestored}
+      />,
+    )
 
     const input = screen.getByLabelText(/Archivo de respaldo/i)
     fireEvent.change(input, { target: { files: [makeFile(validBackupJson())] } })
 
     fireEvent.click(screen.getByRole('button', { name: /Importar respaldo/i }))
+
+    expect(await screen.findByRole('alertdialog', { name: 'Copia previa' })).toBeInTheDocument()
+    expect(exportSpy).toHaveBeenCalledOnce()
+    expect(importSpy).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Ya guardé la copia' }))
+
+    const confirmation = await screen.findByRole('alertdialog', { name: 'Confirmar reemplazo' })
+    expect(confirmation).toHaveTextContent('2026')
+    expect(confirmation).toHaveTextContent('Productos que se restaurarán: 1')
+    expect(confirmation).toHaveTextContent('Productos actuales que se reemplazarán: 2')
+    expect(confirmation).toHaveTextContent('Ventas que se restaurarán: 0')
+    expect(confirmation).toHaveTextContent('Ventas actuales que se reemplazarán: 1')
+    expect(confirmation).toHaveTextContent('Usuarios que se restaurarán: 1')
+    expect(confirmation).toHaveTextContent('Usuarios actuales que se reemplazarán: 4')
+    expect(importSpy).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Reemplazar datos' }))
 
     expect(await screen.findByText(/Respaldo restaurado/i)).toBeInTheDocument()
     expect(onRestored).toHaveBeenCalledWith(
       'Respaldo restaurado. Entra con tu contraseña actual. 1 usuario debe recibir una contraseña nueva del Dueño.',
     )
+    expect(exportSpy.mock.invocationCallOrder[0]).toBeLessThan(importSpy.mock.invocationCallOrder[0]!)
   })
 
-  it('no importa si la persona cancela la confirmación', async () => {
+  it('no importa mientras no se confirme si la copia previa se guardó o no hace falta', async () => {
     const backup = createBackupFake()
     const spy = vi.spyOn(backup, 'importBackup')
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
-    render(<BackupScreen backupService={backup} />)
+    Object.defineProperty(navigator, 'share', { configurable: true, value: vi.fn(async () => {}) })
+    render(<BackupScreen backupService={backup} getCurrentSnapshot={async () => currentSnapshot()} />)
 
     const input = screen.getByLabelText(/Archivo de respaldo/i)
     fireEvent.change(input, { target: { files: [makeFile(validBackupJson())] } })
 
     fireEvent.click(screen.getByRole('button', { name: /Importar respaldo/i }))
 
+    expect(await screen.findByRole('alertdialog', { name: 'Copia previa' })).toBeInTheDocument()
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('permite indicar que no hace falta una copia, pero cancelar todavía evita el reemplazo', async () => {
+    const backup = createBackupFake()
+    const spy = vi.spyOn(backup, 'importBackup')
+    Object.defineProperty(navigator, 'share', { configurable: true, value: vi.fn(async () => {}) })
+    render(<BackupScreen backupService={backup} getCurrentSnapshot={async () => currentSnapshot()} />)
+
+    fireEvent.change(screen.getByLabelText(/Archivo de respaldo/i), {
+      target: { files: [makeFile(validBackupJson())] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Importar respaldo/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'No necesito copia previa' }))
+
+    expect(await screen.findByRole('alertdialog', { name: 'Confirmar reemplazo' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
     expect(spy).not.toHaveBeenCalled()
   })
 
   it('rechaza un archivo que no es JSON con un mensaje claro', async () => {
     const backup = createBackupFake()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<BackupScreen backupService={backup} />)
 
     const input = screen.getByLabelText(/Archivo de respaldo/i)

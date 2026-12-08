@@ -3,10 +3,13 @@ import { z } from 'zod'
 
 import type { Setting } from '../../../contracts/entities'
 import type { BackupService } from '../../../contracts/services'
-import type { Repository } from '../../../contracts/storage'
+import type { Repository, StorageSnapshot } from '../../../contracts/storage'
+import { previewBackupFile, type BackupPreview } from '../domain/backup-service'
+import { ConfirmationDialog } from '../../../shared/confirmation-dialog'
 
 export type BackupScreenProps = {
   backupService: BackupService
+  getCurrentSnapshot?: () => Promise<StorageSnapshot>
   settings?: Repository<Setting>
   onAutoLockMinutesChange?: (minutes: number) => void
   onRestored?: (message: string) => void
@@ -19,6 +22,7 @@ const autoLockMinutesSchema = z.number().int().min(0)
 
 export function BackupScreen({
   backupService,
+  getCurrentSnapshot,
   settings,
   onAutoLockMinutesChange,
   onRestored,
@@ -28,6 +32,10 @@ export function BackupScreen({
   const [importFile, setImportFile] = useState<File | null>(null)
   const [autoLockMinutes, setAutoLockMinutes] = useState(String(DEFAULT_AUTO_LOCK_MINUTES))
   const [securityMessage, setSecurityMessage] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<'backup' | 'replace' | null>(null)
+  const [backupPreview, setBackupPreview] = useState<BackupPreview | null>(null)
+  const [currentCounts, setCurrentCounts] = useState({ products: 0, sales: 0, users: 0 })
+  const [preBackupError, setPreBackupError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -67,12 +75,46 @@ export function BackupScreen({
     if (!importFile) return
     setStatus('idle')
     setMessage('')
+    try {
+      const preview = await previewBackupFile(importFile)
+      if (!preview.ok) {
+        setStatus('error')
+        setMessage(`${preview.error.what} ${preview.error.why} ${preview.error.how}`)
+        return
+      }
+      if (!getCurrentSnapshot) {
+        setStatus('error')
+        setMessage('No se pudo consultar los datos actuales. Vuelve a abrir la pantalla de respaldo e inténtalo de nuevo.')
+        return
+      }
+      const snapshot = await getCurrentSnapshot()
+      setBackupPreview(preview.value)
+      setCurrentCounts({
+        products: snapshot.products.length,
+        sales: snapshot.sales.length,
+        users: snapshot.users.length,
+      })
+      try {
+        const blob = await backupService.exportBackup()
+        const file = new File([blob], EXPORT_FILE_NAME, { type: 'application/json' })
+        const shared = await tryShare(file)
+        if (!shared) downloadBackup(blob)
+        setPreBackupError(null)
+      } catch {
+        setPreBackupError('No se pudo crear la copia previa. Puedes cancelar o continuar sin ella.')
+      }
+      setDialog('backup')
+    } catch {
+      setStatus('error')
+      setMessage('No se pudieron consultar los datos actuales para preparar el reemplazo. Inténtalo de nuevo.')
+    }
+  }
 
-    const confirmed = window.confirm(
-      '¿Está seguro de que desea reemplazar todos los datos por este respaldo?\nEsta acción no se puede deshacer.',
-    )
-    if (!confirmed) return
+  const continueToReplacement = () => setDialog('replace')
 
+  const handleConfirmedImport = async () => {
+    if (!importFile) return
+    setDialog(null)
     try {
       const result = await backupService.importBackup(importFile)
       if (!result.ok) {
@@ -81,9 +123,9 @@ export function BackupScreen({
         return
       }
       setStatus('success')
-      const message = restoredMessage(result.value.usersNeedingPassword)
-      setMessage(message)
-      onRestored?.(message)
+      const restored = restoredMessage(result.value.usersNeedingPassword)
+      setMessage(restored)
+      onRestored?.(restored)
     } catch {
       setStatus('error')
       setMessage('No se pudo importar el respaldo. Inténtalo de nuevo.')
@@ -140,6 +182,8 @@ export function BackupScreen({
           onChange={(event) => {
             const file = event.target.files?.[0] ?? null
             setImportFile(file)
+            setDialog(null)
+            setBackupPreview(null)
             if (!file) setStatus('idle')
           }}
           className="mt-2 block w-full text-sm text-stone-700 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border file:border-stone-300 file:text-stone-700 file:hover:bg-stone-50"
@@ -193,7 +237,75 @@ export function BackupScreen({
       {status === 'error' ? (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{message}</p>
       ) : null}
+      <BackupDialogs
+        dialog={dialog}
+        preview={backupPreview}
+        currentCounts={currentCounts}
+        preBackupError={preBackupError}
+        onCancel={() => setDialog(null)}
+        onContinue={continueToReplacement}
+        onConfirmImport={() => void handleConfirmedImport()}
+      />
     </div>
+  )
+}
+
+type BackupDialogsProps = {
+  dialog: 'backup' | 'replace' | null
+  preview: BackupPreview | null
+  currentCounts: { products: number; sales: number; users: number }
+  preBackupError: string | null
+  onCancel: () => void
+  onContinue: () => void
+  onConfirmImport: () => void
+}
+
+function BackupDialogs({
+  dialog,
+  preview,
+  currentCounts,
+  preBackupError,
+  onCancel,
+  onContinue,
+  onConfirmImport,
+}: BackupDialogsProps) {
+  if (dialog === 'backup') {
+    return (
+      <ConfirmationDialog
+        title="Copia previa"
+        cancelLabel="Cancelar"
+        confirmLabel="Ya guardé la copia"
+        onCancel={onCancel}
+        onConfirm={onContinue}
+        confirmDisabled={Boolean(preBackupError)}
+        secondaryAction={{ label: 'No necesito copia previa', onClick: onContinue }}
+      >
+        <p>Antes de reemplazar los datos, exportamos una copia del contenido actual.</p>
+        {preBackupError ? <p role="alert">{preBackupError}</p> : <p>Guarda el archivo descargado o compartido para conservarlo.</p>}
+      </ConfirmationDialog>
+    )
+  }
+  if (dialog !== 'replace' || !preview) return null
+
+  const exportedAt = new Intl.DateTimeFormat('es-BO', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
+  }).format(new Date(preview.exportedAt))
+  return (
+    <ConfirmationDialog
+      title="Confirmar reemplazo"
+      cancelLabel="Cancelar"
+      confirmLabel="Reemplazar datos"
+      onCancel={onCancel}
+      onConfirm={onConfirmImport}
+    >
+      <p>Respaldo del {exportedAt}.</p>
+      <p>Productos que se restaurarán: {preview.productCount}</p>
+      <p>Productos actuales que se reemplazarán: {currentCounts.products}</p>
+      <p>Ventas que se restaurarán: {preview.saleCount}</p>
+      <p>Ventas actuales que se reemplazarán: {currentCounts.sales}</p>
+      <p>Usuarios que se restaurarán: {preview.userCount}</p>
+      <p>Usuarios actuales que se reemplazarán: {currentCounts.users}</p>
+    </ConfirmationDialog>
   )
 }
 

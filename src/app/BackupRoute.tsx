@@ -20,6 +20,7 @@ export function BackupRoute({ user, can, services, onLogout, onAutoLockMinutesCh
           {services ? (
             <BackupScreen
               backupService={services.backup}
+              getCurrentSnapshot={() => services.storage.exportSnapshot()}
               settings={services.storage.repositories.settings}
               onAutoLockMinutesChange={onAutoLockMinutesChange}
               onRestored={onLogout}

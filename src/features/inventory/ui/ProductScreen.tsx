@@ -6,6 +6,7 @@ import type { AuthService, InventoryService, ProductView } from '../../../contra
 import type { ProductInput } from '../domain/schemas'
 import { ProductForm } from './ProductForm'
 import { ProductList } from './ProductList'
+import { ConfirmationDialog } from '../../../shared/confirmation-dialog'
 
 export type ProductScreenService = Pick<
   InventoryService,
@@ -20,6 +21,7 @@ export function ProductScreen({ inventoryService, auth }: Props) {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<AppError | null>(null)
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
+  const [deletingProduct, setDeletingProduct] = useState<ProductView | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const canManage = auth.can('manage_products')
   const showCosts = auth.can('view_costs')
@@ -75,7 +77,6 @@ export function ProductScreen({ inventoryService, auth }: Props) {
   }
 
   async function deleteProduct(product: ProductView) {
-    if (!window.confirm(`¿Eliminar el producto ${product.name}?`)) return
     const result: Result<void> = await inventoryService.deleteProduct(product.id)
     if (!result.ok) {
       setError(result.error)
@@ -100,8 +101,23 @@ export function ProductScreen({ inventoryService, auth }: Props) {
           if (product.costCents === null) return
           setEditingProduct({ ...product, costCents: product.costCents })
           setIsFormOpen(true)
-        }} onDelete={(product) => { void deleteProduct(product) }} /> : null}
+        }} onDelete={(product) => setDeletingProduct(product)} /> : null}
       {isFormOpen ? <ProductForm categories={categories} initialProduct={editingProduct} onSubmit={saveProduct} onCancel={() => { setEditingProduct(null); setIsFormOpen(false) }} /> : null}
+      {deletingProduct ? (
+        <ConfirmationDialog
+          title="Eliminar producto"
+          cancelLabel="Cancelar"
+          confirmLabel="Eliminar producto"
+          onCancel={() => setDeletingProduct(null)}
+          onConfirm={() => {
+            const product = deletingProduct
+            setDeletingProduct(null)
+            void deleteProduct(product)
+          }}
+        >
+          <p>¿Eliminar el producto {deletingProduct.name}?</p>
+        </ConfirmationDialog>
+      ) : null}
     </section>
   )
 }
