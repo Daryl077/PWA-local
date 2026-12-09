@@ -92,7 +92,7 @@ const legacyPaymentSchema = z.discriminatedUnion('type', [
   }),
 ])
 
-const paymentSchema = z.discriminatedUnion('type', [
+const legacyCreditPaymentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('cash'),
     receivedCents: nonnegativeIntegerSchema,
@@ -106,7 +106,12 @@ const paymentSchema = z.discriminatedUnion('type', [
   }),
 ])
 
-const saleLineSchema = z.object({
+const currentPaymentSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('cash'), receivedCents: nonnegativeIntegerSchema, changeCents: nonnegativeIntegerSchema }),
+  z.object({ type: z.literal('qr'), receiptConfirmed: z.literal(true) }),
+])
+
+const legacySaleLineSchema = z.object({
   productId: idSchema,
   lotId: idSchema,
   quantity: positiveIntegerSchema,
@@ -114,17 +119,33 @@ const saleLineSchema = z.object({
   unitCostCents: nonnegativeIntegerSchema,
 })
 
-const saleSchema = z.object({
+const currentSaleLineSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('product'), productId: idSchema, lotId: idSchema, quantity: positiveIntegerSchema, unitPriceCents: nonnegativeIntegerSchema, unitCostCents: nonnegativeIntegerSchema, stockMovementIds: z.array(idSchema) }),
+  z.object({ type: z.literal('presentation'), presentationId: idSchema, productId: idSchema, quantity: positiveIntegerSchema, unitsPerPresentation: positiveIntegerSchema.refine((value) => value >= 2), unitPriceCents: nonnegativeIntegerSchema, stockMovementIds: z.array(idSchema) }),
+  z.object({ type: z.literal('combo'), comboId: idSchema, quantity: positiveIntegerSchema, unitPriceCents: nonnegativeIntegerSchema, components: z.array(z.object({ productId: idSchema, quantity: positiveIntegerSchema })), stockMovementIds: z.array(idSchema) }),
+])
+
+const currentSaleSchema = z.object({
   id: idSchema,
   cashSessionId: idSchema,
   sellerId: idSchema,
-  lines: z.array(saleLineSchema),
+  lines: z.array(currentSaleLineSchema),
   totalCents: nonnegativeIntegerSchema,
-  payment: paymentSchema,
+  payment: currentPaymentSchema,
   createdAt: z.string().datetime(),
 })
 
-const legacySaleSchema = saleSchema.extend({ payment: legacyPaymentSchema })
+const oldSaleSchema = z.object({
+  id: idSchema,
+  cashSessionId: idSchema,
+  sellerId: idSchema,
+  lines: z.array(legacySaleLineSchema),
+  totalCents: nonnegativeIntegerSchema,
+  payment: legacyCreditPaymentSchema,
+  createdAt: z.string().datetime(),
+})
+
+const legacySaleSchema = oldSaleSchema.extend({ payment: legacyPaymentSchema })
 
 const cashClosingSchema = z.object({
   countedCents: nonnegativeIntegerSchema,
@@ -195,6 +216,10 @@ const supplierPaymentSchema = z.object({
   paidAt: z.string().datetime(),
 })
 
+const presentationSchema = z.object({ id: idSchema, productId: idSchema, name: z.string().min(1), unitsPerPresentation: positiveIntegerSchema.refine((value) => value >= 2), priceCents: nonnegativeIntegerSchema, active: z.boolean() })
+const comboSchema = z.object({ id: idSchema, name: z.string().min(1), priceCents: nonnegativeIntegerSchema, active: z.boolean(), components: z.array(z.object({ productId: idSchema, quantity: positiveIntegerSchema })).min(1) })
+const productImageSchema = z.object({ id: idSchema, productId: idSchema, mimeType: z.literal('image/jpeg'), dataBase64: z.string().min(4).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/, 'La imagen debe estar codificada en base64.'), createdAt: z.string().datetime() })
+
 const customerSchema = z.object({
   id: idSchema,
   name: z.string(),
@@ -236,17 +261,28 @@ const backupV1Schema = backupBaseSchema.extend({
 
 const backupV2Schema = backupBaseSchema.extend({
   version: z.literal(2),
-  sales: z.array(saleSchema),
+  sales: z.array(oldSaleSchema),
   customers: z.array(customerSchema),
   customerPayments: z.array(customerPaymentSchema),
 })
 
-const backupPayloadSchema = z.discriminatedUnion('version', [backupV1Schema, backupV2Schema])
+const backupV3Schema = backupBaseSchema.extend({
+  version: z.literal(3),
+  sales: z.array(currentSaleSchema),
+  presentations: z.array(presentationSchema),
+  combos: z.array(comboSchema),
+  productImages: z.array(productImageSchema),
+})
+
+const backupPayloadSchema = z.discriminatedUnion('version', [backupV1Schema, backupV2Schema, backupV3Schema])
 
 export type BackupData = z.infer<typeof backupPayloadSchema>
-export type CurrentBackupData = z.infer<typeof backupV2Schema>
+export type CurrentBackupData = z.infer<typeof backupV3Schema>
 
 export const backupSchema = backupPayloadSchema.superRefine((backup, context) => {
+  if (backup.version === 2 && (backup.customers.length > 0 || backup.customerPayments.length > 0 || backup.sales.some((sale) => sale.payment.type === 'credit'))) {
+    context.addIssue({ code: 'custom', message: 'El respaldo contiene cuentas de clientes que ya no se pueden restaurar; conserva ese archivo para consulta.' })
+  }
   for (const message of validateBackupIntegrity(backup)) {
     context.addIssue({ code: 'custom', message })
   }
@@ -296,6 +332,26 @@ function productAndLotIssues(backup: BackupData): string[] {
   for (const lot of backup.lots) {
     if (!products.has(lot.productId)) issues.push(`El lote "${lot.id}" referencia un producto inexistente.`)
   }
+  if (backup.version === 3) issues.push(...newProductEntityIssues(backup, products))
+  return issues
+}
+
+function newProductEntityIssues(
+  backup: Extract<BackupData, { version: 3 }>,
+  products: Map<string, z.infer<typeof productSchema>>,
+): string[] {
+  const issues: string[] = []
+  for (const presentation of backup.presentations) {
+    if (!products.has(presentation.productId)) issues.push(`La presentación "${presentation.id}" referencia un producto inexistente.`)
+  }
+  for (const combo of backup.combos) {
+    for (const component of combo.components) {
+      if (!products.has(component.productId)) issues.push(`El combo "${combo.id}" referencia un producto inexistente.`)
+    }
+  }
+  for (const image of backup.productImages) {
+    if (!products.has(image.productId)) issues.push(`La imagen "${image.id}" referencia un producto inexistente.`)
+  }
   return issues
 }
 
@@ -343,7 +399,6 @@ function saleIssues(backup: BackupData): string[] {
   const lots = new Map(backup.lots.map((lot) => [lot.id, lot]))
   const sessions = new Map(backup.cashSessions.map((session) => [session.id, session]))
   const users = new Set(backup.users.map((user) => user.id))
-  const customers = new Set(backup.version === 2 ? backup.customers.map((customer) => customer.id) : [])
 
   for (const sale of backup.sales) {
     const session = sessions.get(sale.cashSessionId)
@@ -356,7 +411,6 @@ function saleIssues(backup: BackupData): string[] {
       issues.push(`El total de la venta "${sale.id}" no coincide con sus líneas.`)
     }
     issues.push(...saleLineReferenceIssues(sale, products, lots))
-    issues.push(...saleCreditIssue(sale, customers))
   }
   return issues
 }
@@ -368,20 +422,20 @@ function saleLineReferenceIssues(
 ): string[] {
   const issues: string[] = []
   for (const line of sale.lines) {
+    if ('type' in line && line.type === 'combo') {
+      for (const component of line.components) {
+        if (!products.has(component.productId)) issues.push(`La venta "${sale.id}" referencia un producto inexistente.`)
+      }
+      continue
+    }
     if (!products.has(line.productId)) issues.push(`La venta "${sale.id}" referencia un producto inexistente.`)
+    if (!('lotId' in line)) continue
     const lot = lots.get(line.lotId)
     if (!lot || lot.productId !== line.productId) {
       issues.push(`La venta "${sale.id}" referencia un lote inexistente o de otro producto.`)
     }
   }
   return issues
-}
-
-function saleCreditIssue(sale: BackupData['sales'][number], customers: Set<string>): string[] {
-  if (sale.payment.type === 'credit' && !customers.has(sale.payment.customerId)) {
-    return [`La venta "${sale.id}" referencia un cliente inexistente.`]
-  }
-  return []
 }
 
 function purchaseIssues(backup: BackupData): string[] {
@@ -411,7 +465,7 @@ function purchaseIssues(backup: BackupData): string[] {
 }
 
 function paymentIssues(backup: BackupData): string[] {
-  return [...supplierPaymentIssues(backup), ...customerPaymentIssues(backup)]
+  return supplierPaymentIssues(backup)
 }
 
 function supplierPaymentIssues(backup: BackupData): string[] {
@@ -428,32 +482,26 @@ function supplierPaymentIssues(backup: BackupData): string[] {
   return issues
 }
 
-function customerPaymentIssues(backup: BackupData): string[] {
-  if (backup.version === 1) return []
-
-  const issues: string[] = []
-  const customers = new Set(backup.customers.map((customer) => customer.id))
-  const sales = new Set(backup.sales.map((sale) => sale.id))
-  const users = new Set(backup.users.map((user) => user.id))
-  for (const payment of backup.customerPayments) {
-    if (!customers.has(payment.customerId)) issues.push(`El abono "${payment.id}" referencia un cliente inexistente.`)
-    if (payment.saleId && !sales.has(payment.saleId)) {
-      issues.push(`El abono "${payment.id}" referencia una venta inexistente.`)
-    }
-    if (!users.has(payment.userId)) issues.push(`El abono "${payment.id}" referencia un usuario inexistente.`)
-  }
-  return issues
-}
-
 export function migrateBackupData(backup: BackupData): CurrentBackupData {
-  if (backup.version === 2) return backup
-
-  return BACKUP_MIGRATIONS[backup.version](backup)
-}
-
-type LegacyBackup = Extract<BackupData, { version: 1 }>
-const BACKUP_MIGRATIONS: Record<1, (backup: LegacyBackup) => CurrentBackupData> = {
-  1: (backup) => ({ ...backup, version: 2, customers: [], customerPayments: [] }),
+  if (backup.version === 3) return backup
+  if (backup.version === 2 && (backup.customers.length || backup.customerPayments.length || backup.sales.some((sale) => sale.payment.type === 'credit'))) {
+    throw new Error('No se puede migrar un respaldo con saldos de clientes.')
+  }
+  const old = backup
+  return {
+    ...old,
+    version: 3,
+    sales: old.sales.map((sale) => ({
+      ...sale,
+      payment: sale.payment,
+      lines: sale.lines.map((line) => ({
+        type: 'product' as const,
+        ...line,
+        stockMovementIds: old.stockMovements.filter((movement) => movement.type === 'sale' && movement.saleId === sale.id && movement.productId === line.productId && movement.lotId === line.lotId).map((movement) => movement.id),
+      })),
+    })) as CurrentBackupData['sales'],
+    presentations: [], combos: [], productImages: [],
+  }
 }
 
 function isRealIsoDate(value: string): boolean {

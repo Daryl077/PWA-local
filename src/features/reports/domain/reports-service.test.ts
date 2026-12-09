@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CashExpense, CashSession, Customer, CustomerPayment, Product, Sale, StockMovement, UserRecord, WasteReason } from '../../../contracts/entities'
+import type { CashExpense, CashSession, Product, Sale, StockMovement, UserRecord, WasteReason } from '../../../contracts/entities'
 import type { Payment } from '../../../contracts/entities'
-import type { AuthService, CustomerReceivable, DailyShiftReport, ProductProfitReport, WasteAndExpiryReport } from '../../../contracts/services'
+import type { AuthService, DailyShiftReport, ProductProfitReport, WasteAndExpiryReport } from '../../../contracts/services'
 import { MemoryStorage } from '../testing/memory-storage'
 import { ReportsServiceImpl } from './reports-service'
 
@@ -71,7 +71,7 @@ function makeSale(overrides: {
     id: overrides.id ?? `sale-${globalThis.crypto.randomUUID()}`,
     cashSessionId: overrides.cashSessionId,
     sellerId: overrides.sellerId,
-    lines: overrides.lines,
+    lines: overrides.lines.map((line) => ({ type: 'product', ...line, stockMovementIds: [] })),
     totalCents: overrides.totalCents,
     payment: overrides.payment,
     createdAt: overrides.createdAt,
@@ -575,73 +575,3 @@ describe('ReportsServiceImpl: mermas y lotes por vencer (RF-RPT-04)', () => {
     expect(result.value.totalWasteLossCents).toBe(0)
   })
 })
-
-describe('ReportsServiceImpl: cuentas por cobrar (RF-RPT-03)', () => {
-  it('distribuye los saldos exactos en los cuatro rangos y asigna abonos a la deuda más antigua', async () => {
-    const storage = makeStorageWithUser('owner')
-    const today = '2026-12-07'
-    const customer: Customer = {
-      id: 'customer-1', name: 'Cliente A', phone: '', creditLimitCents: 20000, creditDays: 15, active: true,
-    }
-    await storage.repositories.customers.put(customer)
-    const debts = [
-      { id: 'due-today', daysAgo: 0, cents: 1001 },
-      { id: 'due-30', daysAgo: 30, cents: 2002 },
-      { id: 'due-31', daysAgo: 31, cents: 3003 },
-      { id: 'due-60', daysAgo: 60, cents: 4004 },
-      { id: 'due-61', daysAgo: 61, cents: 5005 },
-      { id: 'due-90', daysAgo: 90, cents: 6006 },
-      { id: 'due-91', daysAgo: 91, cents: 7007 },
-      { id: 'due-in-5', daysAgo: -5, cents: 505 },
-    ]
-    for (const debt of debts) {
-      await storage.repositories.sales.add(makeSale({
-        id: debt.id,
-        cashSessionId: 'session-1',
-        sellerId: 'user-seller',
-        createdAt: `${dateDaysAgo(today, debt.daysAgo + 15)}T12:00:00.000Z`,
-        totalCents: debt.cents,
-        payment: { type: 'credit', customerId: customer.id, dueDate: dateDaysAgo(today, debt.daysAgo) },
-        lines: [],
-      }))
-    }
-    const payment: CustomerPayment = {
-      id: 'payment-1', customerId: customer.id, amountCents: 2000,
-      method: 'cash', paidAt: `${today}T12:00:00.000Z`, userId: 'user-seller',
-    }
-    await storage.repositories.customerPayments.add(payment)
-    const reports = new ReportsServiceImpl({ storage, auth: createAuth('owner') })
-
-    const result = await reports.getReceivables(today)
-
-    const expected: CustomerReceivable = {
-      customerId: customer.id,
-      customerName: customer.name,
-      outstandingCents: 26533,
-      aging: {
-        days0To30Cents: 3508,
-        days31To60Cents: 7007,
-        days61To90Cents: 11011,
-        over90DaysCents: 5007,
-      },
-    }
-    expect(result).toEqual({ ok: true, value: [expected] })
-  })
-
-  it('oculta cuentas por cobrar al Vendedor', async () => {
-    const result = await serviceFor('seller').getReceivables('2026-12-07')
-
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.error.code).toBe('NOT_AUTHORIZED')
-  })
-})
-
-function dateDaysAgo(today: string, daysAgo: number): string {
-  const date = new Date(`${today}T00:00:00.000Z`)
-  date.setUTCDate(date.getUTCDate() - daysAgo)
-  return date.toISOString().slice(0, 10)
-}
-
-
-
-

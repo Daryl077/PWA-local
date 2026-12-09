@@ -7,7 +7,6 @@ import type {
   AuthService,
   BackupService,
   CashService,
-  CustomersService,
   InventoryService,
   PurchasesService,
   ReportsService,
@@ -21,7 +20,6 @@ export type AppServices = {
   auth: AuthService
   inventory: InventoryService
   cash: CashService
-  customers: CustomersService
   sales: SalesService
   backup: BackupService
   reports: ReportsService

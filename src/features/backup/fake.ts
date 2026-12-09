@@ -67,7 +67,7 @@ export function createBackupFake(initial?: Partial<CurrentBackupData>): BackupSe
 function emptyBackupData(initial?: Partial<CurrentBackupData>): CurrentBackupData {
   const empty: CurrentBackupData = {
     exportedAt: new Date().toISOString(),
-    version: 2,
+    version: 3,
     users: [],
     categories: [],
     products: [],
@@ -80,8 +80,9 @@ function emptyBackupData(initial?: Partial<CurrentBackupData>): CurrentBackupDat
     suppliers: [],
     purchases: [],
     supplierPayments: [],
-    customers: [],
-    customerPayments: [],
+    presentations: [],
+    combos: [],
+    productImages: [],
   }
   return { ...empty, ...initial }
 }

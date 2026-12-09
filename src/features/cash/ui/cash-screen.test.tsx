@@ -61,11 +61,9 @@ function createMockService(): CashService & {
           session,
           cashSalesCents: 135_00,
           qrSalesCents: 45_00,
-          creditSalesCents: 60_00,
-          customerPaymentsCashCents: 25_00,
-          totalSalesCents: 240_00,
+          totalSalesCents: 180_00,
           expensesCents: 0,
-          expectedCashCents: 20_000 + 135_00 + 25_00,
+          expectedCashCents: 20_000 + 135_00,
         },
       }
     },
@@ -259,9 +257,7 @@ describe('CashScreen (RF-CAJ-01, RF-CAJ-02, RF-CAJ-03, R-08)', () => {
     })
     expect(screen.queryByRole('heading', { name: 'Caja cerrada' })).not.toBeInTheDocument()
     expect(screen.getByText('Bs 200,00')).toBeInTheDocument()
-    expect(screen.getByText('Ventas a crédito')).toBeInTheDocument()
-    expect(screen.getByText('Bs 60,00')).toBeInTheDocument()
-    expect(screen.getByText('Abonos en efectivo')).toBeInTheDocument()
-    expect(screen.getByText('Bs 25,00')).toBeInTheDocument()
+    expect(screen.queryByText('Ventas a crédito')).not.toBeInTheDocument()
+    expect(screen.queryByText('Abonos en efectivo')).not.toBeInTheDocument()
   })
 })

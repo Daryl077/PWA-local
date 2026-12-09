@@ -3,10 +3,11 @@ import type {
   CashExpense,
   CashSession,
   Category,
-  Customer,
-  CustomerPayment,
+  Combo,
   Lot,
   Product,
+  ProductImage,
+  ProductPresentation,
   Purchase,
   Sale,
   Setting,
@@ -73,8 +74,9 @@ export class MemoryStorage implements Storage {
   readonly suppliers = new MemoryRepository<Supplier>()
   readonly purchases = new MemoryRepository<Purchase>()
   readonly supplierPayments = new MemoryAppendOnlyRepository<SupplierPayment>()
-  readonly customers = new MemoryRepository<Customer>()
-  readonly customerPayments = new MemoryAppendOnlyRepository<CustomerPayment>()
+  readonly presentations = new MemoryRepository<ProductPresentation>()
+  readonly combos = new MemoryRepository<Combo>()
+  readonly productImages = new MemoryRepository<ProductImage>()
   readonly repositories: Repositories
 
   constructor() {
@@ -91,8 +93,9 @@ export class MemoryStorage implements Storage {
       suppliers: this.suppliers,
       purchases: this.purchases,
       supplierPayments: this.supplierPayments,
-      customers: this.customers,
-      customerPayments: this.customerPayments,
+      presentations: this.presentations,
+      combos: this.combos,
+      productImages: this.productImages,
     }
   }
 
@@ -120,8 +123,9 @@ export class MemoryStorage implements Storage {
       suppliers: await this.suppliers.list(),
       purchases: await this.purchases.list(),
       supplierPayments: await this.supplierPayments.list(),
-      customers: await this.customers.list(),
-      customerPayments: await this.customerPayments.list(),
+      presentations: await this.presentations.list(),
+      combos: await this.combos.list(),
+      productImages: await this.productImages.list(),
     }
   }
 
@@ -149,8 +153,9 @@ export class MemoryStorage implements Storage {
       { items: this.suppliers.items, next: snapshot.suppliers },
       { items: this.purchases.items, next: snapshot.purchases },
       { items: this.supplierPayments.items, next: snapshot.supplierPayments },
-      { items: this.customers.items, next: snapshot.customers },
-      { items: this.customerPayments.items, next: snapshot.customerPayments },
+      { items: this.presentations.items, next: snapshot.presentations },
+      { items: this.combos.items, next: snapshot.combos },
+      { items: this.productImages.items, next: snapshot.productImages },
     ]
 
     for (const row of rows) {

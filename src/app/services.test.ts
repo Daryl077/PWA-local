@@ -11,7 +11,7 @@ import { CashServiceImpl } from '../features/cash'
 import { InventoryServiceImpl } from '../features/inventory'
 import { PurchasesServiceImpl } from '../features/purchases'
 import { ReportsServiceImpl } from '../features/reports'
-import { CustomersServiceImpl, SalesServiceImpl } from '../features/sales'
+import { SalesServiceImpl } from '../features/sales'
 import { StorageImpl } from '../storage/storage'
 import { createAppServices } from './services'
 
@@ -42,8 +42,6 @@ beforeEach(async () => {
     storage.db.suppliers.clear(),
     storage.db.purchases.clear(),
     storage.db.supplierPayments.clear(),
-    storage.db.customers.clear(),
-    storage.db.customerPayments.clear(),
   ])
 
   auth = new AuthServiceImpl(storage)
@@ -83,7 +81,6 @@ describe('createAppServices', () => {
     expect(services.inventory).toBeInstanceOf(InventoryServiceImpl)
     expect(services.cash).toBeInstanceOf(CashServiceImpl)
     expect(services.sales).toBeInstanceOf(SalesServiceImpl)
-    expect(services.customers).toBeInstanceOf(CustomersServiceImpl)
     expect(services.backup).toBeInstanceOf(BackupServiceImpl)
     expect(services.reports).toBeInstanceOf(ReportsServiceImpl)
     expect(services.purchases).toBeInstanceOf(PurchasesServiceImpl)

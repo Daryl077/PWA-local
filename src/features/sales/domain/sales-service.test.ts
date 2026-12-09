@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import type { CashSession, Customer, Product, Sale, StockMovement, UserInfo } from '../../../contracts/entities'
+import type { CashSession, Product, Sale, StockMovement, UserInfo } from '../../../contracts/entities'
 import type { AuthService, SalesService } from '../../../contracts/services'
 import { CashServiceImpl } from '../../cash'
 import { LotInventoryServiceImpl } from '../../inventory'
@@ -172,18 +172,22 @@ describe('registerSale: PEPS y vencimientos', () => {
 
     expect(result.value.lines).toEqual([
       {
+        type: 'product',
         productId: PRODUCT.id,
         lotId: lotB,
         quantity: 2,
         unitPriceCents: 1500,
         unitCostCents: 700,
+        stockMovementIds: expect.any(Array),
       },
       {
+        type: 'product',
         productId: PRODUCT.id,
         lotId: lotA,
         quantity: 1,
         unitPriceCents: 1500,
         unitCostCents: 800,
+        stockMovementIds: expect.any(Array),
       },
     ])
     expect(result.value.totalCents).toBe(4500)
@@ -193,6 +197,9 @@ describe('registerSale: PEPS y vencimientos', () => {
     expect(movements).toHaveLength(2)
     expect(movements.map((movement) => movement.quantity).sort()).toEqual([1, 2])
     expect(movements.every((movement) => movement.saleId === 'sale-peps')).toBe(true)
+    expect(movements.map((movement) => movement.id).sort()).toEqual(
+      result.value.lines.flatMap((line) => line.stockMovementIds).sort(),
+    )
   })
 
   it('salta un lote vencido aunque todavía tenga stock (R-02)', async () => {
@@ -214,11 +221,13 @@ describe('registerSale: PEPS y vencimientos', () => {
     if (!result.ok) return
     expect(result.value.lines).toEqual([
       {
+        type: 'product',
         productId: PRODUCT.id,
         lotId: lotA,
         quantity: 3,
         unitPriceCents: 1500,
         unitCostCents: 800,
+        stockMovementIds: expect.any(Array),
       },
     ])
   })
@@ -515,95 +524,7 @@ describe('registerSale: idempotencia y transacción', () => {
     expect(await inventory.getStock(PRODUCT.id, TODAY)).toBe(5)
   })
 
-  it('vende a crédito dentro del disponible, deriva vencimiento y conserva idempotencia (RF-RPT-03, A-1)', async () => {
-    const { storage, inventory, sales } = await createContext()
-    await receiveLot(inventory, 10, '2026-12-10', 800)
-    const customer: Customer = {
-      id: 'customer-credit',
-      name: 'Cliente',
-      phone: '',
-      creditLimitCents: 5000,
-      creditDays: 15,
-      active: true,
-    }
-    await storage.repositories.customers.put(customer)
-    await storage.repositories.sales.add({
-      id: 'previous-credit',
-      cashSessionId: OPEN_SESSION.id,
-      sellerId: SELLER,
-      lines: [],
-      totalCents: 2000,
-      payment: { type: 'credit', customerId: customer.id, dueDate: '2026-12-01' },
-      createdAt: NOW,
-    })
-    await storage.repositories.customerPayments.add({
-      id: 'previous-payment',
-      customerId: customer.id,
-      amountCents: 500,
-      method: 'cash',
-      paidAt: NOW,
-      userId: SELLER,
-    })
-    const input = {
-      id: 'sale-credit-valid',
-      sellerId: SELLER,
-      lines: [{ productId: PRODUCT.id, quantity: 2 }],
-      payment: { type: 'credit' as const, customerId: customer.id },
-    }
 
-    const first = await sales.registerSale(input, TODAY)
-    const second = await sales.registerSale(input, TODAY)
-
-    expect(first.ok).toBe(true)
-    expect(second).toEqual(first)
-    if (!first.ok) return
-    expect(first.value.payment).toEqual({
-      type: 'credit',
-      customerId: customer.id,
-      dueDate: '2026-12-16',
-    })
-    expect(storage.sales.items.filter((sale) => sale.id === input.id)).toHaveLength(1)
-    expect(saleMovements(storage).filter((movement) => movement.saleId === input.id)).toHaveLength(1)
-  })
-
-  it('rechaza una venta a crédito que supera el límite disponible (RF-RPT-03, A-1)', async () => {
-    const { storage, inventory, sales } = await createContext()
-    await receiveLot(inventory, 10, '2026-12-10', 800)
-    await storage.repositories.customers.put({
-      id: 'customer-limited', name: 'Cliente', phone: '', creditLimitCents: 2000, creditDays: 15, active: true,
-    })
-
-    const result = await sales.registerSale({
-      id: 'sale-credit-over-limit',
-      sellerId: SELLER,
-      lines: [{ productId: PRODUCT.id, quantity: 2 }],
-      payment: { type: 'credit', customerId: 'customer-limited' },
-    }, TODAY)
-
-    expect(result.ok).toBe(false)
-    if (result.ok) return
-    expect(result.error.code).toBe('CREDIT_LIMIT_EXCEEDED')
-    expect(storage.sales.items).toHaveLength(0)
-    expect(saleMovements(storage)).toHaveLength(0)
-  })
-
-  it('rechaza crédito para un cliente inactivo', async () => {
-    const { storage, inventory, sales } = await createContext()
-    await receiveLot(inventory, 5, '2026-12-10', 800)
-    await storage.repositories.customers.put({
-      id: 'customer-inactive', name: 'Cliente', phone: '', creditLimitCents: 5000, creditDays: 15, active: false,
-    })
-
-    const result = await sales.registerSale({
-      id: 'sale-credit-inactive',
-      sellerId: SELLER,
-      lines: [{ productId: PRODUCT.id, quantity: 1 }],
-      payment: { type: 'credit', customerId: 'customer-inactive' },
-    }, TODAY)
-
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.error.code).toBe('CUSTOMER_INACTIVE')
-  })
 })
 
 describe('registerSale: transacción concurrente en Dexie (RNF-PLA-04)', () => {

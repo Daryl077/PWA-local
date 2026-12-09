@@ -3,11 +3,13 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { AppError, Result } from './common'
 import type {
   CashSession,
-  Customer,
-  CustomerPayment,
+  Combo,
   Payment,
+  ProductImage,
+  ProductPresentation,
   Role,
   Sale,
+  SaleLine,
   StockMovement,
   UserInfo,
   UserRecord,
@@ -18,12 +20,8 @@ import type {
   BackupService,
   CashService,
   CashSessionSummary,
-  CustomerOption,
-  CustomerReceivable,
-  CustomersService,
   ExpiringLot,
   InventoryService,
-  NewPayment,
   NewPurchase,
   PurchasesService,
   ReportsService,
@@ -108,32 +106,54 @@ describe('entidades del dominio', () => {
     expect(unconfirmed.type).toBe('qr')
   })
 
-  it('el crédito conserva cliente y vencimiento, y sus abonos son registros completos', () => {
-    const customer: Customer = {
-      id: 'customer-1',
-      name: 'Cliente de prueba',
-      phone: '70000000',
-      creditLimitCents: 50000,
-      creditDays: 15,
+  it('permite presentaciones con tamaño entero desde dos unidades', () => {
+    const presentation: ProductPresentation = {
+      id: 'presentation-1',
+      productId: 'product-1',
+      name: 'Caja x12',
+      unitsPerPresentation: 12,
+      priceCents: 15000,
       active: true,
     }
-    const payment: Payment = { type: 'credit', customerId: customer.id, dueDate: '2026-12-22' }
-    const newPayment: NewPayment = { type: 'credit', customerId: customer.id }
-    const customerPayment: CustomerPayment = {
-      id: 'customer-payment-1',
-      customerId: customer.id,
-      saleId: 'sale-1',
-      amountCents: 1000,
-      method: 'cash',
-      paidAt: '2026-12-07T10:00:00.000Z',
-      userId: 'seller-1',
+    expect(presentation.unitsPerPresentation).toBeGreaterThanOrEqual(2)
+
+  })
+
+  it('describe combos, imágenes JPEG y líneas de venta discriminadas', () => {
+    const combo: Combo = {
+      id: 'combo-1',
+      name: 'Combo ron',
+      priceCents: 9000,
+      active: true,
+      components: [{ productId: 'ron-1', quantity: 1 }, { productId: 'cola-1', quantity: 1 }],
     }
+    const image: ProductImage = {
+      id: 'image-1',
+      productId: 'ron-1',
+      mimeType: 'image/jpeg',
+      dataBase64: '/9j/4AAQSkZJRg==',
+      createdAt: '2026-12-08T10:00:00.000Z',
+    }
+    const lines: SaleLine[] = [
+      {
+        type: 'product', productId: 'ron-1', lotId: 'lot-1', quantity: 1,
+        unitPriceCents: 8000, unitCostCents: 5000, stockMovementIds: ['movement-1'],
+      },
+      {
+        type: 'presentation', presentationId: 'presentation-1', productId: 'ron-1',
+        quantity: 1, unitsPerPresentation: 12, unitPriceCents: 15000,
+        stockMovementIds: ['movement-2'],
+      },
+      {
+        type: 'combo', comboId: combo.id, quantity: 1, unitPriceCents: combo.priceCents,
+        components: combo.components.map(({ productId, quantity }) => ({ productId, quantity })),
+        stockMovementIds: ['movement-3', 'movement-4'],
+      },
+    ]
 
-    expect([payment.type, newPayment.type, customerPayment.amountCents]).toEqual(['credit', 'credit', 1000])
+    expect(image.mimeType).toBe('image/jpeg')
+    expect(lines.map((line) => line.type)).toEqual(['product', 'presentation', 'combo'])
 
-    // @ts-expect-error La venta a crédito siempre identifica cliente y vencimiento.
-    const incompleteCredit: Payment = { type: 'credit', customerId: customer.id }
-    expect(incompleteCredit.type).toBe('credit')
   })
 })
 
@@ -198,10 +218,9 @@ describe('servicios y almacenamiento', () => {
     expectTypeOf<Storage['repositories']['stockMovements']>().toEqualTypeOf<
       AppendOnlyRepository<StockMovement>
     >()
-    expectTypeOf<Storage['repositories']['customers']>().toEqualTypeOf<Repository<Customer>>()
-    expectTypeOf<Storage['repositories']['customerPayments']>().toEqualTypeOf<
-      AppendOnlyRepository<CustomerPayment>
-    >()
+    expectTypeOf<Storage['repositories']['presentations']>().toEqualTypeOf<Repository<ProductPresentation>>()
+    expectTypeOf<Storage['repositories']['combos']>().toEqualTypeOf<Repository<Combo>>()
+    expectTypeOf<Storage['repositories']['productImages']>().toEqualTypeOf<Repository<ProductImage>>()
     expectTypeOf<keyof StorageSnapshot>().toEqualTypeOf<
       | 'users'
       | 'categories'
@@ -215,37 +234,18 @@ describe('servicios y almacenamiento', () => {
       | 'suppliers'
       | 'purchases'
       | 'supplierPayments'
-      | 'customers'
-      | 'customerPayments'
+      | 'presentations'
+      | 'combos'
+      | 'productImages'
     >()
   })
 
-  it('CustomersService limita el resumen de consulta y Caja separa crédito de efectivo', () => {
-    expectTypeOf<CustomerOption>().toEqualTypeOf<{
-      id: string
-      name: string
-      availableCreditCents: number
-    }>()
-    expectTypeOf<Awaited<ReturnType<CustomersService['listCustomerOptions']>>>().toEqualTypeOf<
-      CustomerOption[]
+  it('contratos eliminan saldos de clientes y mantienen los totales de efectivo/QR', () => {
+    expectTypeOf<keyof CashSessionSummary>().toEqualTypeOf<
+      'session' | 'cashSalesCents' | 'qrSalesCents' | 'totalSalesCents' | 'expensesCents' | 'expectedCashCents'
     >()
-    expectTypeOf<CashSessionSummary['creditSalesCents']>().toEqualTypeOf<number>()
-    expectTypeOf<CashSessionSummary['customerPaymentsCashCents']>().toEqualTypeOf<number>()
-    expectTypeOf<Parameters<CustomersService['createCustomer']>[0]['creditDays']>().toEqualTypeOf<
-      number | undefined
+    expectTypeOf<keyof ReportsService>().toEqualTypeOf<
+      'getDailyShiftSummary' | 'getProductProfits' | 'getWasteAndExpiryReport'
     >()
-    expectTypeOf<Parameters<CustomersService['registerPayment']>[0]>().toEqualTypeOf<
-      | { customerId: string; amountCents: number; method: 'cash' }
-      | { customerId: string; amountCents: number; method: 'qr'; receiptConfirmed: true }
-    >()
-    expectTypeOf<Awaited<ReturnType<ReportsService['getReceivables']>>>().toEqualTypeOf<
-      Result<CustomerReceivable[]>
-    >()
-    expectTypeOf<CustomerReceivable['aging']>().toEqualTypeOf<{
-      days0To30Cents: number
-      days31To60Cents: number
-      days61To90Cents: number
-      over90DaysCents: number
-    }>()
   })
 })

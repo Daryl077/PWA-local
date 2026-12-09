@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import type { Customer, Sale } from '../../contracts/entities'
-import type { CustomersService, SalesService } from '../../contracts/services'
-import { createCustomersFake, createSalesFake } from './fake'
+import type { Sale } from '../../contracts/entities'
+import type { SalesService } from '../../contracts/services'
+import { createSalesFake } from './fake'
 
 const NOW = '2026-12-01T15:00:00.000Z'
 
@@ -97,78 +97,5 @@ describe('createSalesFake', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error.code).toBe('NO_OPEN_CASH_SESSION')
-  })
-})
-
-describe('createCustomersFake', () => {
-  it('implementa CustomersService y expone el saldo disponible con permisos', async () => {
-    const customer: Customer = {
-      id: 'customer-1', name: 'Cliente', phone: '', creditLimitCents: 10000, creditDays: 15, active: true,
-    }
-    const creditSale = createSale({
-      payment: { type: 'credit', customerId: customer.id, dueDate: '2026-12-16' },
-      totalCents: 6000,
-    })
-    const customers = createCustomersFake({
-      initialCustomers: [customer],
-      initialSales: [creditSale],
-      initialCustomerPayments: [{
-        id: 'payment-1', customerId: customer.id, amountCents: 1500,
-        method: 'cash', paidAt: NOW, userId: 'seller-1',
-      }],
-      can: (action) => action === 'view_stock',
-    })
-
-    expectTypeOf(customers).toMatchTypeOf<CustomersService>()
-    await expect(customers.listCustomerOptions()).resolves.toEqual([
-      { id: customer.id, name: customer.name, availableCreditCents: 5500 },
-    ])
-    await expect(customers.listCustomers()).resolves.toEqual([])
-    const denied = await customers.createCustomer({ name: 'Otro', phone: '', creditLimitCents: 0 })
-    expect(denied.ok).toBe(false)
-  })
-
-  it('crea clientes con plazo predeterminado y permite editarlos como Dueño', async () => {
-    const customers = createCustomersFake({ newId: () => 'customer-new' })
-    const created = await customers.createCustomer({
-      name: '  Cliente nuevo  ', phone: '', creditLimitCents: 2500,
-    })
-
-    expect(created).toEqual({
-      ok: true,
-      value: {
-        id: 'customer-new', name: 'Cliente nuevo', phone: '',
-        creditLimitCents: 2500, creditDays: 15, active: true,
-      },
-    })
-    const updated = await customers.updateCustomer({ id: 'customer-new', active: false })
-    expect(updated.ok && updated.value.active).toBe(false)
-  })
-
-  it('registra abonos confirmados hasta el saldo pendiente', async () => {
-    const customer: Customer = {
-      id: 'customer-1', name: 'Cliente', phone: '', creditLimitCents: 10000, creditDays: 15, active: true,
-    }
-    const customers = createCustomersFake({
-      initialCustomers: [customer],
-      initialSales: [createSale({
-        totalCents: 3000,
-        payment: { type: 'credit', customerId: customer.id, dueDate: '2026-12-16' },
-      })],
-      now: () => NOW,
-      newId: () => 'payment-1',
-    })
-
-    const result = await customers.registerPayment({ customerId: customer.id, amountCents: 3000, method: 'cash' })
-
-    expect(result).toEqual({
-      ok: true,
-      value: {
-        id: 'payment-1', customerId: customer.id, amountCents: 3000,
-        method: 'cash', paidAt: NOW, userId: 'fake-user',
-      },
-    })
-    const excessive = await customers.registerPayment({ customerId: customer.id, amountCents: 1, method: 'cash' })
-    expect(excessive.ok).toBe(false)
   })
 })

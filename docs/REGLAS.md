@@ -59,9 +59,6 @@ Ejemplo:
 ## R-09 Relevo de turno (RF-CAJ-04)
 El vendedor saliente cierra su caja con arqueo. El entrante abre la suya con un fondo igual al efectivo contado que se le traspasa.
 
-## R-10 Ventas a crédito a clientes y precios especiales (Fase 8)
-Las ventas a crédito a clientes (RF-RPT-03) y los precios especiales para clientes frecuentes (RF-POS-05) se implementarán conceptualmente en la Fase 8. Por ahora, toda venta en POS requiere pago inmediato (`cash` o `qr`).
-
 ## R-11 Compras a proveedores y compras a crédito (RF-COM-01, RF-COM-03, RF-COM-07)
 Solo el Dueño registra proveedores, compras y abonos (`manage_purchases`).
 Toda compra ingresa uno o más lotes mediante `InventoryService.receiveLot`, dejando trazabilidad de `lotId` en cada línea.
@@ -70,22 +67,22 @@ En compras a crédito (`paymentTerm: 'credit'`), se exige fecha de vencimiento (
 
 Ejemplo: compra a crédito de Bs 2.000,00 el 2026-11-01 a 30 días. Vence el 2026-12-01. Abono inicial Bs 500,00. Saldo pendiente: Bs 1.500,00.
 
-## Supuestos adoptados (confirmar con el dueño del negocio)
 
-Los siguientes supuestos guían la implementación y deben confirmarse con el dueño del negocio.
+## R-12 Venta por presentación (RF-INV-08)
+Una presentación activa fija unidades por presentación y precio vigente. Al venderla, el stock se descuenta en unidades individuales por PEPS; cada lote genera su propio movimiento y queda enlazado a la línea de venta. Una presentación debe contener al menos 2 unidades.
 
-## R-12 Crédito a clientes (supuesto A-1; RF-RPT-03)
-Solo el Dueño registra clientes con límite de crédito y plazo; un límite de 0 significa que el cliente no puede comprar a crédito. El plazo predeterminado es de 15 días. El Vendedor puede registrar una venta a crédito si no supera el saldo disponible. El Dueño y el Vendedor con permiso `sell` pueden registrar abonos: el efectivo requiere una caja abierta y el QR exige confirmar manualmente el comprobante. El abono no puede superar el saldo pendiente y se aplica primero a la deuda con vencimiento más antiguo. Las ventas a crédito no aumentan el efectivo ni el QR esperado; los abonos en efectivo sí aumentan el efectivo esperado del turno en que se reciben. Para las cuentas por cobrar, los saldos aún no vencidos entran en 0–30 días; los demás se agrupan por días desde el vencimiento.
+Ejemplo: una caja contiene 12 unidades y cuesta Bs 150,00; la unidad cuesta Bs 14,00. Al vender 1 caja se descuentan 12 unidades, no se recalcula el precio con el valor unitario. Si el lote 1 tiene 8 unidades y el lote 2 tiene 20, salen 8 del lote 1 y 4 del lote 2.
 
-Ejemplo: un cliente tiene límite Bs 500,00 y saldo disponible Bs 300,00. Una venta a crédito de Bs 250,00 deja Bs 50,00 disponibles; una venta de Bs 350,00 se rechaza. Un abono en efectivo de Bs 40,00 se suma al efectivo esperado del turno que lo recibe.
+## R-13 Venta de combos (RF-POS-07)
+Un combo tiene precio propio y componentes expresados en unidades. Solo se vende si todos sus componentes tienen stock suficiente; la comprobación y todos los descuentos se guardan en una sola transacción. Cada componente se descuenta por PEPS. El precio del combo se reparte entre los componentes proporcionalmente a sus precios normales, en centavos enteros: se redondea cada parte hacia abajo y los centavos sobrantes se asignan en orden de mayor residuo fraccionario; si hay empate, se usa el orden de componentes guardado en el combo.
 
-## R-13 Restauración de respaldo y contraseña del Dueño (supuesto A-12; RNF-PLA-06)
+Ejemplo: ron Bs 80,00, Coca-Cola Bs 15,00 y hielo Bs 5,00 suman Bs 100,00. Un combo a Bs 90,00 asigna Bs 72,00 al ron, Bs 13,50 a la Coca-Cola y Bs 4,50 al hielo. Si el combo requiere 1 ron, 1 Coca-Cola y 1 hielo, los tres deben tener stock antes de registrar la venta.
+
+## R-14 Restauración de respaldo y contraseña del Dueño (supuesto A-12; RNF-PLA-06)
 Al restaurar un respaldo, el Dueño que realiza la importación conserva su contraseña actual. Las demás cuentas quedan sin contraseña y el Dueño debe restablecerlas antes de que sus usuarios vuelvan a iniciar sesión.
 
 Ejemplo: después de restaurar, el Dueño entra con su contraseña vigente; una cuenta de Vendedor necesita que el Dueño le asigne una contraseña nueva.
 
 ## Pendientes por definir con el dueño
-- Cómo se registra una venta a crédito a clientes y las cuentas por cobrar (RF-RPT-03).
 - Valores definitivos de umbral de vencimiento por categoría.
-- Quién autoriza un precio especial y cómo se aplica (RF-POS-05).
 - Confirmación de regla R-04 (rechazo total ante stock insuficiente).

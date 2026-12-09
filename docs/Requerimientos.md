@@ -88,3 +88,12 @@ La licorería pidió que el sistema sea local, en un único dispositivo del loca
 - **RNF-PLA-08:** mejora, porque no hay costo de servidor.
 - **RF-RPT-05 y RF-SEG-04 (administración remota):** el dueño consulta y administra desde el dispositivo del local. Verlo desde su propio celular queda fuera del alcance inicial.
 - **RF-SEG-01 a 04:** la protección de contraseñas y roles es local. Los datos están en el dispositivo, así que el control de acceso tiene límites.
+- **RF-RPT-03 y RF-POS-05:** quedan fuera de alcance por decisión de no registrar clientes. **RF-COM-07 se mantiene:** el crédito con proveedores sigue dentro del alcance.
+
+## Requisitos agregados
+
+| **ID** | **Requisito** | **Prioridad** |
+| --- | --- | --- |
+| RF-INV-08 | Venta de productos por presentación (por ejemplo, caja o paquete) con descuento de unidades individuales | Must |
+| RF-INV-09 | Imagen asociada a cada producto | Must |
+| RF-POS-07 | Venta de combos compuestos por productos, con descuento de stock de cada componente | Must |

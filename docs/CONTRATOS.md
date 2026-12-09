@@ -43,29 +43,22 @@ type StockMovement =
   | (MovementBase & { type: 'waste'; quantity: number; reason: WasteReason; lossCents: Cents })
   | (MovementBase & { type: 'adjustment'; delta: number; reason: string });
 
+type ProductPresentation = { id: Id; productId: Id; name: string; unitsPerPresentation: number; priceCents: Cents; active: boolean };
+type ComboComponent = { productId: Id; quantity: number };
+type Combo = { id: Id; name: string; priceCents: Cents; active: boolean; components: ComboComponent[] };
+type ProductImage = { id: Id; productId: Id; mimeType: 'image/jpeg'; dataBase64: string; createdAt: IsoDateTime };
+
 type Payment =
   | { type: 'cash'; receivedCents: Cents; changeCents: Cents }
-  | { type: 'qr'; receiptConfirmed: true }
-  | { type: 'credit'; customerId: Id; dueDate: IsoDate };
-type SaleLine = { productId: Id; lotId: Id; quantity: number; unitPriceCents: Cents; unitCostCents: Cents };
+  | { type: 'qr'; receiptConfirmed: true };
+type ProductSaleLine = { type: 'product'; productId: Id; lotId: Id; quantity: number; unitPriceCents: Cents; unitCostCents: Cents; stockMovementIds: Id[] };
+type PresentationSaleLine = { type: 'presentation'; presentationId: Id; productId: Id; quantity: number; unitsPerPresentation: number; unitPriceCents: Cents; stockMovementIds: Id[] };
+type ComboSaleLine = { type: 'combo'; comboId: Id; quantity: number; unitPriceCents: Cents; components: ComboComponent[]; stockMovementIds: Id[] };
+type SaleLine = ProductSaleLine | PresentationSaleLine | ComboSaleLine;
 type Sale = {
   id: Id; cashSessionId: Id; sellerId: Id;
   lines: SaleLine[]; totalCents: Cents; payment: Payment; createdAt: IsoDateTime;
 };
-
-type Customer = {
-  id: Id; name: string; phone: string; creditLimitCents: Cents;
-  creditDays: number; active: boolean;
-};
-
-// Abonos append-only a cuentas por cobrar.
-type CustomerPayment = {
-  id: Id; customerId: Id; saleId?: Id; amountCents: Cents;
-  method: 'cash' | 'qr'; paidAt: IsoDateTime; userId: Id;
-};
-type NewCustomerPayment =
-  | { customerId: Id; amountCents: Cents; method: 'cash' }
-  | { customerId: Id; amountCents: Cents; method: 'qr'; receiptConfirmed: true };
 
 // Si differenceCents !== 0, explanation es obligatoria
 type CashClosing = { countedCents: Cents; expectedCents: Cents; differenceCents: Cents; explanation: string };
@@ -167,8 +160,6 @@ type CashSessionSummary = {
   totalSalesCents: Cents;
   expensesCents: Cents;
   expectedCashCents: Cents;
-  creditSalesCents: Cents;
-  customerPaymentsCashCents: Cents;
 };
 
 interface CashService {
@@ -183,7 +174,6 @@ interface CashService {
 type NewPayment =
   | { type: 'cash'; receivedCents: Cents }
   | { type: 'qr'; receiptConfirmed: true }
-  | { type: 'credit'; customerId: Id };
 type NewSale = {
   id: Id; // Clave de idempotencia. Si ya existe, registerSale no la duplica y devuelve la existente.
   sellerId: Id;
@@ -195,26 +185,6 @@ interface SalesService {
   // SalesService asigna lotes con InventoryService.allocateForSale, crea los StockMovement ('sale') y guarda la venta en una sola transacción.
   registerSale(sale: NewSale, today: IsoDate): Promise<Result<Sale>>;
   listSales(filter?: { cashSessionId?: Id; from?: IsoDateTime; to?: IsoDateTime }): Promise<Sale[]>;
-}
-
-type CustomerOption = { id: Id; name: string; availableCreditCents: Cents };
-
-interface CustomersService {
-  // Solo el Dueño (manage_purchases) recibe las fichas completas.
-  listCustomers(): Promise<Customer[]>;
-  // Dueño y Vendedor (view_stock) consultan solo nombre y crédito disponible.
-  listCustomerOptions(): Promise<CustomerOption[]>;
-  // Las operaciones de alta y edición validan manage_purchases.
-  createCustomer(input: {
-    name: string; phone: string; creditLimitCents: Cents; creditDays?: number; active?: boolean;
-  }): Promise<Result<Customer>>;
-  updateCustomer(input: {
-    id: Id; name?: string; phone?: string; creditLimitCents?: Cents;
-    creditDays?: number; active?: boolean;
-  }): Promise<Result<Customer>>;
-  // Usa la identidad y fecha activas. Requiere `sell`; cash exige caja abierta y QR confirmación manual.
-  // Registra en una transacción solo si el monto no supera el saldo pendiente.
-  registerPayment(input: NewCustomerPayment): Promise<Result<CustomerPayment>>;
 }
 
 interface BackupService {
@@ -270,21 +240,10 @@ type WasteAndExpiryReport = {
   totalWasteLossCents: Cents;
   expiringLots: ExpiringLot[];
 };
-type CustomerReceivable = {
-  customerId: Id; customerName: string; outstandingCents: Cents;
-  aging: {
-    days0To30Cents: Cents; days31To60Cents: Cents;
-    days61To90Cents: Cents; over90DaysCents: Cents;
-  };
-};
-
 interface ReportsService {
   getDailyShiftSummary(date: IsoDate): Promise<Result<DailyShiftReport[]>>;
   getProductProfits(from: IsoDate, to: IsoDate): Promise<Result<ProductProfitReport[]>>;
   getWasteAndExpiryReport(from: IsoDate, to: IsoDate, today: IsoDate): Promise<Result<WasteAndExpiryReport>>;
-  // Solo el Dueño (view_reports); usa días desde dueDate y aplica abonos a vencimientos antiguos primero.
-  // Lo aún no vencido se incluye en 0–30 días.
-  getReceivables(today: IsoDate): Promise<Result<CustomerReceivable[]>>;
 }
 ```
 
@@ -314,8 +273,9 @@ type Repositories = {
   suppliers: Repository<Supplier>;
   purchases: Repository<Purchase>;
   supplierPayments: AppendOnlyRepository<SupplierPayment>;
-  customers: Repository<Customer>;
-  customerPayments: AppendOnlyRepository<CustomerPayment>;
+  presentations: Repository<ProductPresentation>;
+  combos: Repository<Combo>;
+  productImages: Repository<ProductImage>;
 };
 
 type StorageSnapshot = {
@@ -331,8 +291,9 @@ type StorageSnapshot = {
   suppliers: Supplier[];
   purchases: Purchase[];
   supplierPayments: SupplierPayment[];
-  customers: Customer[];
-  customerPayments: CustomerPayment[];
+  presentations: ProductPresentation[];
+  combos: Combo[];
+  productImages: ProductImage[];
 };
 
 interface Storage {
@@ -350,3 +311,5 @@ interface Storage {
 `delete` elimina un registro por su `id`. Solo existe en `Repository<T>`, no en `AppendOnlyRepository<T>`: los repositorios append-only, como `stockMovements`, no permiten borrado. La integridad referencial (por ejemplo, no borrar una categoría que todavía tiene productos) es responsabilidad del servicio o caso de uso; `delete` no valida dependencias.
 
 `exportSnapshot` lee todas las tablas dentro de una sola transacción de lectura, para que el respaldo no mezcle datos de momentos distintos. `restoreSnapshot` borra todas las tablas y carga la instantánea dentro de una sola transacción de escritura: si algo falla, la base queda como estaba. Es el único lugar permitido para vaciar tablas append-only; los repositorios normales no ofrecen esa operación.
+
+La versión 4 de Dexie agrega únicamente `presentations`, `combos` y `productImages`. Las tablas heredadas `customers` y `customerPayments` continúan declaradas para conservar datos antiguos, pero no forman parte de `Repositories`, `StorageSnapshot`, las transacciones ni el respaldo. El respaldo actual es v3; una imagen debe ser JPEG con `dataBase64` sin prefijo y contenido base64 válido.

@@ -66,7 +66,7 @@ function currentSnapshot(): StorageSnapshot {
       createdAt: '2026-01-01T00:00:00.000Z',
     }],
     cashSessions: [], cashExpenses: [], settings: [], suppliers: [], purchases: [],
-    supplierPayments: [], customers: [], customerPayments: [],
+    supplierPayments: [], presentations: [], combos: [], productImages: [],
   }
 }
 

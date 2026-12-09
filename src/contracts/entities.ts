@@ -31,6 +31,33 @@ export type Product = {
   active: boolean
 }
 
+export type ProductPresentation = {
+  id: Id
+  productId: Id
+  name: string
+  unitsPerPresentation: number
+  priceCents: Cents
+  active: boolean
+}
+
+export type ComboComponent = { productId: Id; quantity: number }
+
+export type Combo = {
+  id: Id
+  name: string
+  priceCents: Cents
+  active: boolean
+  components: ComboComponent[]
+}
+
+export type ProductImage = {
+  id: Id
+  productId: Id
+  mimeType: 'image/jpeg'
+  dataBase64: string
+  createdAt: IsoDateTime
+}
+
 export type Lot = {
   id: Id
   productId: Id
@@ -59,15 +86,37 @@ export type StockMovement =
 export type Payment =
   | { type: 'cash'; receivedCents: Cents; changeCents: Cents }
   | { type: 'qr'; receiptConfirmed: true }
-  | { type: 'credit'; customerId: Id; dueDate: IsoDate }
 
-export type SaleLine = {
+export type ProductSaleLine = {
+  type: 'product'
   productId: Id
   lotId: Id
   quantity: number
   unitPriceCents: Cents
   unitCostCents: Cents
+  stockMovementIds: Id[]
 }
+
+export type PresentationSaleLine = {
+  type: 'presentation'
+  presentationId: Id
+  productId: Id
+  quantity: number
+  unitsPerPresentation: number
+  unitPriceCents: Cents
+  stockMovementIds: Id[]
+}
+
+export type ComboSaleLine = {
+  type: 'combo'
+  comboId: Id
+  quantity: number
+  unitPriceCents: Cents
+  components: Array<{ productId: Id; quantity: number }>
+  stockMovementIds: Id[]
+}
+
+export type SaleLine = ProductSaleLine | PresentationSaleLine | ComboSaleLine
 
 export type Sale = {
   id: Id
@@ -77,26 +126,6 @@ export type Sale = {
   totalCents: Cents
   payment: Payment
   createdAt: IsoDateTime
-}
-
-export type Customer = {
-  id: Id
-  name: string
-  phone: string
-  creditLimitCents: Cents
-  creditDays: number
-  active: boolean
-}
-
-/** Abono inmutable de una cuenta por cobrar. */
-export type CustomerPayment = {
-  id: Id
-  customerId: Id
-  saleId?: Id
-  amountCents: Cents
-  method: 'cash' | 'qr'
-  paidAt: IsoDateTime
-  userId: Id
 }
 
 /** Si differenceCents no es 0, explanation dice por qué falta o sobra dinero. */

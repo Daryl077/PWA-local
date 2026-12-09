@@ -42,7 +42,6 @@ beforeEach(async () => {
   await storage.db.cashSessions.clear()
   await storage.db.cashExpenses.clear()
   await storage.db.sales.clear()
-  await storage.db.customerPayments.clear()
   await storage.db.categories.clear()
   await storage.db.products.clear()
   await storage.db.lots.clear()
@@ -256,7 +255,7 @@ describe('CashService: resumen de sesión (RF-CAJ-03, R-08)', () => {
       id: 'venta-1',
       cashSessionId: sessionId,
       sellerId,
-      lines: [{ productId: 'p1', lotId: 'l1', quantity: 1, unitPriceCents: 135_00, unitCostCents: 100_00 }],
+      lines: [{ type: 'product', productId: 'p1', lotId: 'l1', quantity: 1, unitPriceCents: 135_00, unitCostCents: 100_00, stockMovementIds: [] }],
       totalCents: 135_00,
       payment: { type: 'cash', receivedCents: 135_00, changeCents: 0 },
       createdAt: new Date().toISOString(),
@@ -266,29 +265,12 @@ describe('CashService: resumen de sesión (RF-CAJ-03, R-08)', () => {
       id: 'venta-2',
       cashSessionId: sessionId,
       sellerId,
-      lines: [{ productId: 'p2', lotId: 'l2', quantity: 1, unitPriceCents: 45_00, unitCostCents: 30_00 }],
+      lines: [{ type: 'product', productId: 'p2', lotId: 'l2', quantity: 1, unitPriceCents: 45_00, unitCostCents: 30_00, stockMovementIds: [] }],
       totalCents: 45_00,
       payment: { type: 'qr', receiptConfirmed: true },
       createdAt: new Date().toISOString(),
     } as Sale)
 
-    await storage.repositories.sales.add({
-      id: 'venta-credito',
-      cashSessionId: sessionId,
-      sellerId,
-      lines: [],
-      totalCents: 60_00,
-      payment: { type: 'credit', customerId: 'cliente-1', dueDate: '2026-12-16' },
-      createdAt: new Date().toISOString(),
-    })
-    await storage.repositories.customerPayments.add({
-      id: 'abono-cash', customerId: 'cliente-1', amountCents: 25_00,
-      method: 'cash', paidAt: (await storage.repositories.cashSessions.get(sessionId))!.openedAt, userId: sellerId,
-    })
-    await storage.repositories.customerPayments.add({
-      id: 'abono-qr', customerId: 'cliente-1', amountCents: 30_00,
-      method: 'qr', paidAt: (await storage.repositories.cashSessions.get(sessionId))!.openedAt, userId: sellerId,
-    })
   })
 
   it('esperado = fondo + ventas efectivo - gastos; QR no suma al efectivo', async () => {
@@ -298,11 +280,9 @@ describe('CashService: resumen de sesión (RF-CAJ-03, R-08)', () => {
     if (!result.ok) return
     expect(result.value.cashSalesCents).toBe(135_00)
     expect(result.value.qrSalesCents).toBe(45_00)
-    expect(result.value.creditSalesCents).toBe(60_00)
-    expect(result.value.customerPaymentsCashCents).toBe(25_00)
-    expect(result.value.totalSalesCents).toBe(240_00)
+    expect(result.value.totalSalesCents).toBe(180_00)
     expect(result.value.expensesCents).toBe(45_00)
-    expect(result.value.expectedCashCents).toBe(20_000 + 135_00 - 45_00 + 25_00)
+    expect(result.value.expectedCashCents).toBe(20_000 + 135_00 - 45_00)
   })
 
   it('rechaza resumen de sesión inexistente', async () => {

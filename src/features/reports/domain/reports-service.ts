@@ -1,9 +1,8 @@
 import type { AppError, Cents, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
-import type { CashExpense, CashSession, Customer, CustomerPayment, Product, Sale, StockMovement } from '../../../contracts/entities'
+import type { CashExpense, CashSession, Product, Sale, StockMovement } from '../../../contracts/entities'
 import type {
   Action,
   AuthService,
-  CustomerReceivable,
   DailyShiftReport,
   ExpiringLot,
   ProductProfitReport,
@@ -110,23 +109,6 @@ export class ReportsServiceImpl implements ReportsService {
     }
   }
 
-  async getReceivables(today: IsoDate): Promise<Result<CustomerReceivable[]>> {
-    const permissionError = this.checkPermission()
-    if (permissionError) return { ok: false, error: permissionError }
-
-    const [customers, sales, payments] = await Promise.all([
-      this.deps.storage.repositories.customers.list(),
-      this.deps.storage.repositories.sales.list(),
-      this.deps.storage.repositories.customerPayments.list(),
-    ])
-    const receivables = customers
-      .map((customer) => calculateCustomerReceivable(customer, sales, payments, today))
-      .filter((receivable) => receivable.outstandingCents > 0)
-      .sort((left, right) => left.customerName.localeCompare(right.customerName, 'es'))
-
-    return { ok: true, value: receivables }
-  }
-
   private checkPermission(): AppError | null {
     if (!this.deps.auth.can(VIEW_REPORTS)) {
       return {
@@ -138,62 +120,6 @@ export class ReportsServiceImpl implements ReportsService {
     }
     return null
   }
-}
-
-function calculateCustomerReceivable(
-  customer: Customer,
-  sales: Sale[],
-  payments: CustomerPayment[],
-  today: IsoDate,
-): CustomerReceivable {
-  const creditSales = sales
-    .filter((sale): sale is CreditSale => isCustomerCreditSale(sale, customer.id))
-    .sort(sortByOldestDueDate)
-  let unappliedPaymentsCents = payments
-    .filter((payment) => payment.customerId === customer.id)
-    .reduce((total, payment) => total + payment.amountCents, 0)
-  const aging = emptyReceivableAging()
-
-  for (const sale of creditSales) {
-    const paymentForSaleCents = Math.min(sale.totalCents, unappliedPaymentsCents)
-    unappliedPaymentsCents -= paymentForSaleCents
-    addToAging(aging, sale.payment.dueDate, today, sale.totalCents - paymentForSaleCents)
-  }
-
-  const outstandingCents = Object.values(aging).reduce((total, amount) => total + amount, 0)
-  return { customerId: customer.id, customerName: customer.name, outstandingCents, aging }
-}
-
-type CreditSale = Sale & { payment: Extract<Sale['payment'], { type: 'credit' }> }
-
-function isCustomerCreditSale(sale: Sale, customerId: Id): sale is CreditSale {
-  return sale.payment.type === 'credit' && sale.payment.customerId === customerId
-}
-
-function sortByOldestDueDate(left: CreditSale, right: CreditSale): number {
-  return (
-    left.payment.dueDate.localeCompare(right.payment.dueDate) ||
-    left.createdAt.localeCompare(right.createdAt) ||
-    left.id.localeCompare(right.id)
-  )
-}
-
-function emptyReceivableAging(): CustomerReceivable['aging'] {
-  return { days0To30Cents: 0, days31To60Cents: 0, days61To90Cents: 0, over90DaysCents: 0 }
-}
-
-function addToAging(
-  aging: CustomerReceivable['aging'],
-  dueDate: IsoDate,
-  today: IsoDate,
-  outstandingCents: Cents,
-): void {
-  if (outstandingCents <= 0) return
-  const daysPastDue = Math.max(0, daysBetween(dueDate, today))
-  if (daysPastDue <= 30) aging.days0To30Cents += outstandingCents
-  else if (daysPastDue <= 60) aging.days31To60Cents += outstandingCents
-  else if (daysPastDue <= 90) aging.days61To90Cents += outstandingCents
-  else aging.over90DaysCents += outstandingCents
 }
 
 type ProductProfitAccumulator = {
@@ -273,6 +199,7 @@ function accumulateProductProfits(
     if (saleDate < from || saleDate > to) continue
 
     for (const line of sale.lines) {
+      if (line.type !== 'product') continue
       let accumulator = accumulators.get(line.productId)
       if (!accumulator) {
         const product = productsById.get(line.productId)

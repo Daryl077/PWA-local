@@ -59,7 +59,6 @@ const paymentSchema = z.discriminatedUnion('type', [
     type: z.literal('qr'),
     receiptConfirmed: z.literal(true, 'Debes confirmar el comprobante del QR.'),
   }),
-  z.object({ type: z.literal('credit'), customerId: nonEmptyId }),
 ])
 
 const newSaleSchema = z.object({
@@ -136,7 +135,7 @@ export class SalesServiceImpl implements SalesService {
         const prepared = await this.prepareLines(sale, today, repositories)
         if (!prepared.ok) throw new SaleTransactionFailure(prepared.error)
 
-        const payment = resolveNewPayment(sale.payment, prepared.value.totalCents, today)
+        const payment = resolveNewPayment(sale.payment, prepared.value.totalCents)
         if (!payment.ok) throw new SaleTransactionFailure(payment.error)
 
         const pendingSale: Sale = {
@@ -149,9 +148,7 @@ export class SalesServiceImpl implements SalesService {
           createdAt: this.now(),
         }
 
-        const validatedPayment = await this.validateCreditPayment(pendingSale, today, repositories)
-        if (!validatedPayment.ok) throw new SaleTransactionFailure(validatedPayment.error)
-        const savedSale = { ...pendingSale, payment: validatedPayment.value }
+        const savedSale = pendingSale
 
         for (const line of savedSale.lines) {
           await repositories.stockMovements.add(this.createSaleMovement(line, savedSale))
@@ -194,11 +191,13 @@ export class SalesServiceImpl implements SalesService {
 
       for (const assigned of allocation.value) {
         lines.push({
+          type: 'product',
           productId: product.id,
           lotId: assigned.lotId,
           quantity: assigned.quantity,
           unitPriceCents: product.priceCents,
           unitCostCents: assigned.unitCostCents,
+          stockMovementIds: [this.newId()],
         })
         totalCents += assigned.quantity * product.priceCents
       }
@@ -207,46 +206,10 @@ export class SalesServiceImpl implements SalesService {
     return { ok: true, value: { lines, totalCents } }
   }
 
-  private async validateCreditPayment(
-    sale: Sale,
-    today: IsoDate,
-    repositories: Repositories,
-  ): Promise<Result<Payment>> {
-    if (sale.payment.type !== 'credit') return { ok: true, value: sale.payment }
-
-    const customer = await repositories.customers.get(sale.payment.customerId)
-    if (!customer) return { ok: false, error: customerNotFoundError(sale.payment.customerId) }
-    if (!customer.active) return { ok: false, error: customerInactiveError(customer.name) }
-
-    const [sales, payments] = await Promise.all([
-      repositories.sales.list(),
-      repositories.customerPayments.list(),
-    ])
-    const creditSalesCents = sales
-      .filter((existing) => existing.payment.type === 'credit' && existing.payment.customerId === customer.id)
-      .reduce((sum, existing) => sum + existing.totalCents, 0)
-    const customerPaymentsCents = payments
-      .filter((payment) => payment.customerId === customer.id)
-      .reduce((sum, payment) => sum + payment.amountCents, 0)
-    const outstandingCents = Math.max(0, creditSalesCents - customerPaymentsCents)
-    const availableCents = Math.max(0, customer.creditLimitCents - outstandingCents)
-    if (sale.totalCents > availableCents) {
-      return { ok: false, error: creditLimitExceededError(availableCents, sale.totalCents) }
-    }
-
-    return {
-      ok: true,
-      value: {
-        type: 'credit',
-        customerId: customer.id,
-        dueDate: addDays(today, customer.creditDays),
-      },
-    }
-  }
-
   private createSaleMovement(line: SaleLine, sale: Sale): StockMovement {
+    if (line.type !== 'product') throw new Error('La venta actual solo genera movimientos por producto.')
     return {
-      id: this.newId(),
+      id: line.stockMovementIds[0]!,
       type: 'sale',
       productId: line.productId,
       lotId: line.lotId,
@@ -280,17 +243,13 @@ function mergeSaleLines(lines: NewSale['lines']): Result<NewSale['lines']> {
 function resolveNewPayment(
   payment: NewSale['payment'],
   totalCents: Cents,
-  today: IsoDate,
 ): Result<Payment> {
-  if (payment.type === 'credit') {
-    return { ok: true, value: { ...payment, dueDate: today } }
-  }
   return resolvePayment(payment, totalCents)
 }
 
 /** Valida el cobro y calcula el vuelto en efectivo (R-05). */
 export function resolvePayment(
-  payment: Exclude<NewSale['payment'], { type: 'credit' }>,
+  payment: NewSale['payment'],
   totalCents: Cents,
 ): Result<Payment> {
   if (payment.type === 'qr') {
@@ -309,39 +268,6 @@ export function resolvePayment(
       receivedCents: payment.receivedCents,
       changeCents: payment.receivedCents - totalCents,
     },
-  }
-}
-
-function addDays(today: IsoDate, days: number): IsoDate {
-  const date = new Date(`${today}T00:00:00.000Z`)
-  date.setUTCDate(date.getUTCDate() + days)
-  return date.toISOString().slice(0, 10)
-}
-
-function customerNotFoundError(customerId: Id): AppError {
-  return {
-    code: 'CUSTOMER_NOT_FOUND',
-    what: 'No se pudo registrar la venta a crédito.',
-    why: `El cliente ${customerId} no existe en este dispositivo.`,
-    how: 'Actualiza la lista de clientes o elige un cliente registrado.',
-  }
-}
-
-function customerInactiveError(customerName: string): AppError {
-  return {
-    code: 'CUSTOMER_INACTIVE',
-    what: 'No se pudo registrar la venta a crédito.',
-    why: `El cliente ${customerName} está inactivo.`,
-    how: 'Elige un cliente activo o pide al Dueño que lo active.',
-  }
-}
-
-function creditLimitExceededError(availableCents: Cents, totalCents: Cents): AppError {
-  return {
-    code: 'CREDIT_LIMIT_EXCEEDED',
-    what: 'No se pudo registrar la venta a crédito.',
-    why: `El cliente dispone de ${formatCents(availableCents)} y la venta cuesta ${formatCents(totalCents)}.`,
-    how: 'Reduce el total, registra un abono o elige otro método de pago.',
   }
 }
 

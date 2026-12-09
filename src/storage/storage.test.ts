@@ -201,7 +201,7 @@ describe('StorageImpl (Integration)', () => {
       expect(purchase).toBeDefined()
     })
 
-    it('datos de v1 sobreviven al abrir con v3', async () => {
+    it('datos de v1 sobreviven al abrir con v4', async () => {
       // Cerramos y borramos para simular una BD creada originalmente con v1
       storage.db.close()
       await Dexie.delete('licoreria-db')
@@ -229,10 +229,10 @@ describe('StorageImpl (Integration)', () => {
       await v1Db.table('settings').put(setting)
       v1Db.close()
 
-      // Abrimos la base existente usando StorageImpl (v3)
+      // Abrimos la base existente usando StorageImpl (v4)
       const storage2 = new StorageImpl()
       await storage2.db.open()
-      expect(storage2.db.verno).toBe(3)
+      expect(storage2.db.verno).toBe(4)
 
       // Los datos de v1 siguen ahí
       const cat = await storage2.repositories.categories.get(categoryId)
@@ -241,14 +241,17 @@ describe('StorageImpl (Integration)', () => {
       const set = await storage2.repositories.settings.get(settingId)
       expect(set).toEqual(setting)
 
-      // Las tablas v2 y v3 están disponibles y vacías
+      // Las tablas nuevas están disponibles y vacías
       const suppliers = await storage2.repositories.suppliers.list()
       expect(suppliers).toEqual([])
+      await expect(storage2.repositories.presentations.list()).resolves.toEqual([])
+      await expect(storage2.repositories.combos.list()).resolves.toEqual([])
+      await expect(storage2.repositories.productImages.list()).resolves.toEqual([])
 
       storage2.db.close()
     })
 
-    it('datos de v2 sobreviven al migrar a v3 y aparecen las tablas de clientes', async () => {
+    it('datos de v2 sobreviven al migrar a v4', async () => {
       storage.db.close()
       await Dexie.delete('licoreria-db')
 
@@ -275,31 +278,63 @@ describe('StorageImpl (Integration)', () => {
       const migratedStorage = new StorageImpl()
       await migratedStorage.db.open()
 
-      expect(migratedStorage.db.verno).toBe(3)
+      expect(migratedStorage.db.verno).toBe(4)
       await expect(migratedStorage.repositories.suppliers.get(supplier.id)).resolves.toEqual(supplier)
       await expect(migratedStorage.repositories.sales.list()).resolves.toEqual([sale])
-      await expect(migratedStorage.repositories.customers.list()).resolves.toEqual([])
-      await expect(migratedStorage.repositories.customerPayments.list()).resolves.toEqual([])
+      await expect(migratedStorage.repositories.presentations.list()).resolves.toEqual([])
+      await expect(migratedStorage.repositories.combos.list()).resolves.toEqual([])
+      await expect(migratedStorage.repositories.productImages.list()).resolves.toEqual([])
 
       migratedStorage.db.close()
     })
 
-    it('incluye las tablas de clientes y abonos en transacciones atómicas', async () => {
-      const customer = {
-        id: 'customer-tx', name: 'Cliente', phone: '', creditLimitCents: 10000, creditDays: 15, active: true,
-      }
-      const payment = {
-        id: 'customer-payment-tx', customerId: customer.id, amountCents: 1000,
-        method: 'cash' as const, paidAt: '2026-12-07T10:00:00.000Z', userId: 'seller-tx',
-      }
-
-      await storage.transaction(async (repos) => {
-        await repos.customers.put(customer)
-        await repos.customerPayments.add(payment)
+    it('preserva sin uso las tablas de clientes de v3 al migrar a v4', async () => {
+      storage.db.close()
+      await Dexie.delete('licoreria-db')
+      const v3Db = new Dexie('licoreria-db')
+      v3Db.version(1).stores({
+        users: 'id', categories: 'id', products: 'id', lots: 'id', stockMovements: 'id',
+        sales: 'id', cashSessions: 'id', cashExpenses: 'id', settings: 'id',
       })
+      v3Db.version(2).stores({ suppliers: 'id', purchases: 'id', supplierPayments: 'id' })
+      v3Db.version(3).stores({ customers: 'id', customerPayments: 'id' })
+      await v3Db.open()
+      await v3Db.table('customers').put({ id: 'legacy-customer', name: 'Legado' })
+      v3Db.close()
 
-      await expect(storage.repositories.customers.get(customer.id)).resolves.toEqual(customer)
-      await expect(storage.repositories.customerPayments.list()).resolves.toEqual([payment])
+      const migratedStorage = new StorageImpl()
+      await migratedStorage.db.open()
+      expect(migratedStorage.db.verno).toBe(4)
+      await expect(migratedStorage.db.table('customers').get('legacy-customer')).resolves.toEqual({
+        id: 'legacy-customer', name: 'Legado',
+      })
+      expect(migratedStorage.db.tables.map((table) => table.name)).toContain('customers')
+      expect(migratedStorage.repositories).not.toHaveProperty('customers')
+      expect(migratedStorage.repositories).not.toHaveProperty('customerPayments')
+      migratedStorage.db.close()
+    })
+
+    it('incluye los repositorios nuevos en transacciones atómicas', async () => {
+      const presentation = {
+        id: 'presentation-tx', productId: 'product-tx', name: 'Caja x12',
+        unitsPerPresentation: 12, priceCents: 15000, active: true,
+      }
+      const combo = {
+        id: 'combo-tx', name: 'Combo', priceCents: 9000, active: true,
+        components: [{ productId: 'product-tx', quantity: 2 }],
+      }
+      const productImage = {
+        id: 'image-tx', productId: 'product-tx', mimeType: 'image/jpeg' as const,
+        dataBase64: '/9j/4AAQSkZJRg==', createdAt: '2026-12-07T10:00:00.000Z',
+      }
+      await storage.transaction(async (repos) => {
+        await repos.presentations.put(presentation)
+        await repos.combos.put(combo)
+        await repos.productImages.put(productImage)
+      })
+      await expect(storage.repositories.presentations.get(presentation.id)).resolves.toEqual(presentation)
+      await expect(storage.repositories.combos.get(combo.id)).resolves.toEqual(combo)
+      await expect(storage.repositories.productImages.get(productImage.id)).resolves.toEqual(productImage)
     })
   })
 
@@ -342,11 +377,13 @@ describe('StorageImpl (Integration)', () => {
         sellerId: seller.id,
         lines: [
           {
+            type: 'product' as const,
             productId: product.id,
             lotId: lot.id,
             quantity: 1,
             unitPriceCents: 1500,
             unitCostCents: 900,
+            stockMovementIds: ['sale-movement'],
           },
         ],
         totalCents: 1500,
@@ -379,13 +416,14 @@ describe('StorageImpl (Integration)', () => {
       await storage.repositories.products.put(product)
       await storage.repositories.lots.put(lot)
       await storage.repositories.stockMovements.add({
-        id: crypto.randomUUID(),
+        id: 'sale-movement',
         productId: product.id,
         lotId: lot.id,
         occurredAt: '2026-11-08T12:00:00.000Z',
         userId: seller.id,
-        type: 'receipt',
+        type: 'sale',
         quantity: 12,
+        saleId: sale.id,
       })
       await storage.repositories.sales.add(sale)
       await storage.repositories.cashSessions.put(cashSession)
@@ -408,23 +446,17 @@ describe('StorageImpl (Integration)', () => {
         userId: seller.id,
         paidAt: '2026-11-30T12:00:00.000Z',
       })
-      const customer = {
-        id: crypto.randomUUID(),
-        name: 'Cliente de prueba',
-        phone: '70000000',
-        creditLimitCents: 50000,
-        creditDays: 15,
-        active: true,
-      }
-      await storage.repositories.customers.put(customer)
-      await storage.repositories.customerPayments.add({
-        id: crypto.randomUUID(),
-        customerId: customer.id,
-        saleId: sale.id,
-        amountCents: 2500,
-        method: 'cash',
-        paidAt: '2026-11-30T12:20:00.000Z',
-        userId: seller.id,
+      await storage.repositories.presentations.put({
+        id: crypto.randomUUID(), productId: product.id, name: 'Caja x12',
+        unitsPerPresentation: 12, priceCents: 15000, active: true,
+      })
+      await storage.repositories.combos.put({
+        id: crypto.randomUUID(), name: 'Combo', priceCents: 9000, active: true,
+        components: [{ productId: product.id, quantity: 2 }],
+      })
+      await storage.repositories.productImages.put({
+        id: crypto.randomUUID(), productId: product.id, mimeType: 'image/jpeg',
+        dataBase64: '/9j/4AAQSkZJRg==', createdAt: '2026-11-30T12:20:00.000Z',
       })
     }
 

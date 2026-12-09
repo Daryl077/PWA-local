@@ -83,8 +83,9 @@ async function clearAllTables(storage: StorageImpl): Promise<void> {
   await storage.db.suppliers.clear()
   await storage.db.purchases.clear()
   await storage.db.supplierPayments.clear()
-  await storage.db.customers.clear()
-  await storage.db.customerPayments.clear()
+  await storage.db.presentations.clear()
+  await storage.db.combos.clear()
+  await storage.db.productImages.clear()
 }
 
 async function toBackupFile(blob: Blob): Promise<File> {
@@ -104,7 +105,7 @@ describe('BackupService: exportar', () => {
     expect(parsed.categories[0].name).toBe('Bebidas')
     expect(parsed.products[0].name).toBe('Cerveza')
     expect(parsed.lots[0].id).toBe('lot-1')
-    expect(parsed.version).toBe(2)
+    expect(parsed.version).toBe(3)
     expect(parsed.exportedAt).toMatch(/\d{4}-\d{2}-\d{2}T/)
   })
 
@@ -113,79 +114,52 @@ describe('BackupService: exportar', () => {
     expect(blob.type).toBe('application/json')
   })
 
-  it('exporta venta a crédito, clientes y abonos en el formato v2', async () => {
-    const customer = {
-      id: 'customer-1',
-      name: 'Cliente de prueba',
-      phone: '70000000',
-      creditLimitCents: 50000,
-      creditDays: 15,
-      active: true,
-    }
-    const sale = {
-      id: 'sale-credit-1',
-      cashSessionId: 'cash-1',
-      sellerId: 'owner-1',
-      lines: [{
-        productId: 'prod-1',
-        lotId: 'lot-1',
-        quantity: 2,
-        unitPriceCents: 1250,
-        unitCostCents: 600,
-      }],
-      totalCents: 2500,
-      payment: { type: 'credit' as const, customerId: customer.id, dueDate: '2026-12-22' },
-      createdAt: '2026-12-07T10:00:00.000Z',
-    }
-    await storage.repositories.cashSessions.put({
-      id: 'cash-1',
-      sellerId: 'owner-1',
-      openedAt: '2026-12-07T10:00:00.000Z',
-      openingFloatCents: 0,
-    })
-    const payment = {
-      id: 'customer-payment-1',
-      customerId: customer.id,
-      saleId: sale.id,
-      amountCents: 1000,
-      method: 'cash' as const,
-      paidAt: '2026-12-07T11:00:00.000Z',
-      userId: 'owner-1',
-    }
-    await storage.repositories.customers.put(customer)
-    await storage.repositories.sales.add(sale)
-    await storage.repositories.customerPayments.add(payment)
+  it('exporta y restaura presentaciones, combos e imágenes JPEG validadas', async () => {
+    const payload = JSON.parse(await (await backup.exportBackup()).text())
+    payload.presentations = [{ id: 'presentation-1', productId: 'prod-1', name: 'Caja x12', unitsPerPresentation: 12, priceCents: 15000, active: true }]
+    payload.combos = [{ id: 'combo-1', name: 'Combo', priceCents: 9000, active: true, components: [{ productId: 'prod-1', quantity: 1 }] }]
+    payload.productImages = [{ id: 'image-1', productId: 'prod-1', mimeType: 'image/jpeg', dataBase64: '/9j/4AAQSkZJRg==', createdAt: '2026-12-07T10:00:00.000Z' }]
 
-    const blob = await backup.exportBackup()
-    const parsed = JSON.parse(await blob.text())
+    const result = await backup.importBackup(new File([JSON.stringify(payload)], 'respaldo.json', { type: 'application/json' }))
 
-    expect(parsed.version).toBe(2)
-    expect(parsed.customers).toEqual([customer])
-    expect(parsed.customerPayments).toEqual([payment])
-    expect(parsed.sales[0].payment).toEqual(sale.payment)
-
-    await clearAllTables(storage)
-    const imported = await backup.importBackup(await toBackupFile(blob))
-
-    expect(imported.ok).toBe(true)
-    await expect(storage.repositories.customers.list()).resolves.toEqual([customer])
-    await expect(storage.repositories.customerPayments.list()).resolves.toEqual([payment])
-    await expect(storage.repositories.sales.list()).resolves.toEqual([sale])
+    expect(result.ok).toBe(true)
+    await expect(storage.repositories.presentations.list()).resolves.toEqual(payload.presentations)
+    await expect(storage.repositories.combos.list()).resolves.toEqual(payload.combos)
+    await expect(storage.repositories.productImages.list()).resolves.toEqual(payload.productImages)
   })
 
-  it('importa respaldo v1 sin tablas de clientes y las migra vacías', async () => {
+  it.each([
+    { mimeType: 'image/png', dataBase64: '/9j/4AAQSkZJRg==' },
+    { mimeType: 'image/jpeg', dataBase64: 'no es base64' },
+  ])('rechaza imágenes con MIME o base64 inválido', async (image) => {
+    const payload = JSON.parse(await (await backup.exportBackup()).text())
+    payload.productImages = [{ id: 'bad-image', productId: 'prod-1', ...image, createdAt: '2026-12-07T10:00:00.000Z' }]
+
+    const result = await backup.importBackup(new File([JSON.stringify(payload)], 'respaldo.json', { type: 'application/json' }))
+
+    expect(result.ok).toBe(false)
+  })
+
+  it('migra un respaldo v1 al formato actual', async () => {
     const exported = JSON.parse(await (await backup.exportBackup()).text())
     exported.version = 1
-    delete exported.customers
-    delete exported.customerPayments
+    delete exported.presentations
+    delete exported.combos
+    delete exported.productImages
+    exported.sales = exported.sales.map((sale: { lines: Array<Record<string, unknown>> }) => ({
+      ...sale,
+      lines: sale.lines.map((line) => Object.fromEntries(
+        Object.entries(line).filter(([key]) => key !== 'type' && key !== 'stockMovementIds'),
+      )),
+    }))
 
     const result = await backup.importBackup(
       new File([JSON.stringify(exported)], 'respaldo-v1.json', { type: 'application/json' }),
     )
 
     expect(result.ok).toBe(true)
-    await expect(storage.repositories.customers.list()).resolves.toEqual([])
-    await expect(storage.repositories.customerPayments.list()).resolves.toEqual([])
+    await auth.login('Ana', OWNER_PASSWORD)
+    expect(JSON.parse(await (await backup.exportBackup()).text()).version).toBe(3)
   })
 })
 
@@ -470,11 +444,13 @@ async function addSale(id: string, quantity: number): Promise<void> {
     sellerId: 'owner-1',
     lines: [
       {
+        type: 'product',
         productId: 'prod-1',
         lotId: 'lot-1',
         quantity,
         unitPriceCents: 1000,
         unitCostCents: 600,
+        stockMovementIds: [`mov-${id}`],
       },
     ],
     totalCents: quantity * 1000,

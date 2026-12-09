@@ -63,7 +63,7 @@ export class BackupServiceImpl implements BackupService {
 
     const backup: BackupData = {
       exportedAt: new Date().toISOString(),
-      version: 2,
+      version: 3,
       users: snapshot.users.map(toBackupUser),
       categories: snapshot.categories,
       products: snapshot.products,
@@ -76,8 +76,9 @@ export class BackupServiceImpl implements BackupService {
       suppliers: snapshot.suppliers,
       purchases: snapshot.purchases,
       supplierPayments: snapshot.supplierPayments,
-      customers: snapshot.customers,
-      customerPayments: snapshot.customerPayments,
+      presentations: snapshot.presentations,
+      combos: snapshot.combos,
+      productImages: snapshot.productImages,
     }
 
     const json = JSON.stringify(backup, null, 2)
@@ -188,8 +189,9 @@ function toStorageSnapshot(backup: CurrentBackupData, users: UserRecord[]): Stor
     suppliers: backup.suppliers,
     purchases: backup.purchases,
     supplierPayments: backup.supplierPayments,
-    customers: backup.customers,
-    customerPayments: backup.customerPayments,
+    presentations: backup.presentations,
+    combos: backup.combos,
+    productImages: backup.productImages,
   }
 }
 

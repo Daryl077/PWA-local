@@ -5,7 +5,7 @@ import { CashServiceImpl } from '../features/cash'
 import { InventoryServiceImpl } from '../features/inventory'
 import { PurchasesServiceImpl } from '../features/purchases'
 import { ReportsServiceImpl } from '../features/reports'
-import { CustomersServiceImpl, SalesServiceImpl } from '../features/sales'
+import { SalesServiceImpl } from '../features/sales'
 import { todayInLaPaz } from '../shared/dates'
 import type { AppServices } from './types'
 
@@ -17,14 +17,12 @@ import type { AppServices } from './types'
 export function createAppServices(storage: Storage, auth: AuthService): AppServices {
   const inventory = new InventoryServiceImpl(storage, auth)
   const cash = new CashServiceImpl(storage, auth)
-  const customers = new CustomersServiceImpl(storage, auth)
 
   return {
     storage,
     auth,
     inventory,
     cash,
-    customers,
     sales: new SalesServiceImpl(storage, inventory, cash, auth),
     backup: new BackupServiceImpl(storage, auth),
     reports: new ReportsServiceImpl({ storage, auth }),

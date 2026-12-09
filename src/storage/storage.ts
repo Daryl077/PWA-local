@@ -10,10 +10,11 @@ import type {
   CashExpense,
   CashSession,
   Category,
-  Customer,
-  CustomerPayment,
+  Combo,
   Lot,
   Product,
+  ProductImage,
+  ProductPresentation,
   Purchase,
   Sale,
   Setting,
@@ -37,8 +38,11 @@ class AppDatabase extends Dexie {
   suppliers!: Table<Supplier, unknown>
   purchases!: Table<Purchase, unknown>
   supplierPayments!: Table<SupplierPayment, unknown>
-  customers!: Table<Customer, unknown>
-  customerPayments!: Table<CustomerPayment, unknown>
+  customers!: Table<{ id: Id }, unknown>
+  customerPayments!: Table<{ id: Id }, unknown>
+  presentations!: Table<ProductPresentation, unknown>
+  combos!: Table<Combo, unknown>
+  productImages!: Table<ProductImage, unknown>
 
   constructor() {
     super('licoreria-db')
@@ -62,6 +66,8 @@ class AppDatabase extends Dexie {
     })
     // v3: clientes y abonos inmutables de cuentas por cobrar (RF-RPT-03).
     this.version(3).stores({ customers: 'id', customerPayments: 'id' })
+    // v4: presentaciones, combos e imágenes de producto (RF-INV-08, RF-INV-09, RF-POS-07).
+    this.version(4).stores({ presentations: 'id', combos: 'id', productImages: 'id' })
   }
 }
 
@@ -113,8 +119,9 @@ export class StorageImpl implements Storage {
     suppliers: new DexieRepository(this.db.suppliers),
     purchases: new DexieRepository(this.db.purchases),
     supplierPayments: new DexieAppendOnlyRepository(this.db.supplierPayments),
-    customers: new DexieRepository(this.db.customers),
-    customerPayments: new DexieAppendOnlyRepository(this.db.customerPayments),
+    presentations: new DexieRepository(this.db.presentations),
+    combos: new DexieRepository(this.db.combos),
+    productImages: new DexieRepository(this.db.productImages),
   }
 
   async transaction<T>(work: (repos: Repositories) => Promise<T>): Promise<T> {
@@ -137,8 +144,9 @@ export class StorageImpl implements Storage {
       suppliers: await this.db.suppliers.toArray(),
       purchases: await this.db.purchases.toArray(),
       supplierPayments: await this.db.supplierPayments.toArray(),
-      customers: await this.db.customers.toArray(),
-      customerPayments: await this.db.customerPayments.toArray(),
+      presentations: await this.db.presentations.toArray(),
+      combos: await this.db.combos.toArray(),
+      productImages: await this.db.productImages.toArray(),
     }))
   }
 
@@ -160,8 +168,9 @@ export class StorageImpl implements Storage {
       await this.db.suppliers.bulkAdd(snapshot.suppliers)
       await this.db.purchases.bulkAdd(snapshot.purchases)
       await this.db.supplierPayments.bulkAdd(snapshot.supplierPayments)
-      await this.db.customers.bulkAdd(snapshot.customers)
-      await this.db.customerPayments.bulkAdd(snapshot.customerPayments)
+      await this.db.presentations.bulkAdd(snapshot.presentations)
+      await this.db.combos.bulkAdd(snapshot.combos)
+      await this.db.productImages.bulkAdd(snapshot.productImages)
     })
   }
 
@@ -180,8 +189,9 @@ export class StorageImpl implements Storage {
       this.db.suppliers,
       this.db.purchases,
       this.db.supplierPayments,
-      this.db.customers,
-      this.db.customerPayments,
+      this.db.presentations,
+      this.db.combos,
+      this.db.productImages,
     ] as unknown as Table<{ id: Id }, unknown>[]
   }
 }

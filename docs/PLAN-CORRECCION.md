@@ -35,10 +35,12 @@ Las líneas `Dep:` ya están ajustadas: ninguna tarea `[A]` ni `[B]` depende de 
 | Tramo | Fechas | Tareas |
 | --- | --- | --- |
 | 1 | dom 6 – lun 7 dic | P0-01, P0-02, P0-03, P1-01, P1-02 |
+| F0 | mar 9 dic | F0 contratos y retiro de clientes (autorización expresa) |
+| 5B | mar 9 – mar 10 dic | P6-23, P6-24 (presentaciones, imágenes y combos) |
 | 2 | mar 8 dic | P1-03, P1-04, P1-05 |
 | 3 | mié 9 dic | P1-06, P1-08 (compuerta F1), P2-01, P2-02 |
 | 4 | jue 10 dic | P2-03, P2-06 (compuerta F2), P5-01, P5-03, P6-01 |
-| 5 | jue 10 – vie 11 dic | P6-08, P6-09, P6-10 (crédito a clientes), P6-21 |
+| 5 | jue 10 – vie 11 dic | P6-21; las tareas P6-08 a P6-10 quedan [DIFERIDA] por decisión de no registrar clientes |
 | 6 | sáb 12 dic (opcionales `[B]`) | P1-07, P3-04, P3-05, P4-01, P4-02, P2-04, P5-06 |
 | 7 | sáb 12 – dom 13 dic (cierre) | P5-07, P6-22 (compuerta F6), P7-06 (compuerta final) |
 
@@ -46,7 +48,7 @@ Las líneas `Dep:` ya están ajustadas: ninguna tarea `[A]` ni `[B]` depende de 
 - **Miércoles 9, por la noche:** si P1-08 no está hecha, el crédito a clientes (P6-08 a P6-10) pasa a `[DIFERIDA]` y se documenta como limitación en `docs/RELEASE.md`.
 - **Domingo 13:** congelado. No se empiezan tareas nuevas; solo correcciones, revisión humana, prueba en celular real y simulacro de restauración (Apéndice D).
 - **P0-03 manda:** si la matriz de trazabilidad muestra que RF-RPT-03 ya está ✅, se salta P6-08 a P6-10. Si muestra otro Must faltante, el agente lo anota en el HANDOFF y avisa a la persona; no inventa tareas.
-- **Supuestos de negocio activos** (sección 8): A-1 (crédito) y A-12 (respaldo/Dueño), más los que correspondan a una tarea `[B]` que se haga. Los demás quedan sin uso.
+- **Supuestos de negocio activos** (sección 8): A-12 (respaldo/Dueño), más los que correspondan a una tarea `[B]` que se haga. Los demás quedan sin uso.
 
 ---
 
@@ -85,11 +87,10 @@ Las líneas `Dep:` ya están ajustadas: ninguna tarea `[A]` ni `[B]` depende de 
 3. **Versiones nuevas de Dexie** (`v3`, `v4`, `v5`, `v6`…) únicamente las descritas en las tareas. **Jamás editar una versión ya publicada** (`v1`, `v2` ni las que tú crees después). Cada versión nueva lleva su prueba de migración.
 4. **Cambio del formato del respaldo**: sube `version` y agrega migración desde las versiones anteriores.
 5. **Ninguna dependencia nueva** (Playwright, P7-01, está diferida). Si hace falta una, preguntar.
-6. **Requisitos nuevos** (se registran en un archivo nuevo, `docs/REQUISITOS-AÑADIDOS.md`; **`docs/Requerimientos.md` no se toca**). Solo se registran los que de verdad se implementen:
-   - `RF-POS-07` Anulación de ventas por el Dueño.
-   - `RF-SEG-06` Restablecer y cambiar contraseñas.
-   - `RF-SEG-07` Bloqueo automático por inactividad.
-   - `RF-INV-08` Alerta de stock mínimo y stock visible en el POS.
+6. **Requisitos nuevos** se registran en `docs/Requerimientos.md` cuando lo autorice la persona responsable:
+   - `RF-POS-07` Combos de productos en el punto de venta.
+   - `RF-INV-08` Venta por presentación.
+   - `RF-INV-09` Imagen del producto.
 7. Implementar solo lo marcado `[A]` y `[B]`. Todo lo demás de Should y Could está `[DIFERIDA]` por la entrega del 14 de diciembre de 2026.
 8. Reglas de negocio no definidas por el dueño: usar los **supuestos de la sección 8** y dejarlos marcados como "SUPUESTO — confirmar con el dueño del negocio" en `docs/REGLAS.md`.
 
@@ -176,6 +177,11 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
 ---
 
 ### FASE 0 — Línea base
+
+- [x] [A] **F0 Contratos nuevos y retiro de clientes** · L · Dep: P1-08, P2-06 · Req: RF-INV-08, RF-INV-09, RF-POS-07
+  - Hacer: quitar clientes y crédito de venta; añadir contratos de presentación, combo, imagen JPEG y línea de venta discriminada; actualizar instantáneas y respaldo v3. Dexie conserva las tablas heredadas de clientes y agrega v4 solo para presentations, combos y productImages. El cambio a SQLite corresponde a otra rama.
+  - Listo cuando: migración v3→v4 y compatibilidad de respaldo probadas; lint, typecheck, test y build en verde.
+
 
 - [x] [A] **P0-01 Línea base verificada** · S · Dep: —
   - Hacer: `git switch -c plan/correccion-total`; `node -v` (≥22.12); `npm ci`; ejecutar **VC**. Anotar en el HANDOFF qué pasa y qué no. La revisión previa no pudo ejecutar nada, así que puede haber rojos no detectados.
@@ -292,7 +298,7 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
 
 - [~] [DIFERIDA] **P3-02 Contrato C-3 + Dexie v3 con índices** · L · Dep: P3-01
   - Contrato C-3: en `Repository` y `AppendOnlyRepository` agregar `get(id)` (en el append-only no existía), `listBy(field, value)` y `listBetween(field, from, to)` (rango inclusivo, para fechas ISO).
-  - Dexie `version(3).stores({…})` solo con las tablas que cambian:
+  - Dexie: si se retoma antes del cambio a SQLite, usar una versión posterior a v4; no editar v1–v4. La tarea queda diferida mientras SQLite sea la decisión vigente. Tablas que cambian:
     `products: 'id, categoryId'`, `lots: 'id, productId'`, `stockMovements: 'id, lotId, productId, occurredAt'`, `sales: 'id, cashSessionId, createdAt'`, `cashSessions: 'id, sellerId'`, `cashExpenses: 'id, cashSessionId'`, `purchases: 'id, supplierId'`, `supplierPayments: 'id, purchaseId'`.
   - Hacer (commits separados): contrato + fakes (filtran en memoria) → implementación Dexie (`where(field).equals(value)` / `between`) → prueba de migración.
   - Listo cuando: prueba abre una BD creada con solo `version(2)` y datos, la abre con `StorageImpl` y comprueba que los datos siguen y que `listBy('lotId', …)` devuelve lo correcto.
@@ -378,19 +384,19 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
 
 ### FASE 6 — Funcionalidad pendiente
 
-> **Para la entrega del 14 solo se hacen P6-01, P6-08, P6-09, P6-10, P6-21 y P6-22**; el resto de la fase está `[DIFERIDA]`. Antes de empezar el crédito, confirma en `docs/TRAZABILIDAD.md` que RF-RPT-03 sigue ❌; si ya está ✅, salta P6-08 a P6-10.
+> **Para la entrega del 14 se hacen las tareas [A] vigentes y P6-21/P6-22; las tareas de clientes están diferidas**; el resto de la fase está `[DIFERIDA]`. Las tareas P6-08 a P6-10 están diferidas: no se registran clientes. El crédito con proveedores (RF-COM-07) permanece vigente.
 
 - [x] [A] **P6-01 Registrar supuestos de negocio** · S · Dep: P1-08
-  - Hacer: copiar a `docs/REGLAS.md` solo los supuestos de la sección 8 que se vayan a implementar (A-1 y A-12 seguro) como "Supuestos adoptados (confirmar con el dueño del negocio)" y numerar las reglas nuevas (R-12…). Crear `docs/REQUISITOS-AÑADIDOS.md` con los requisitos nuevos que se vayan a implementar (sección 2, punto 6). **No se edita `docs/Requerimientos.md`.**
+  - Hacer: copiar a `docs/REGLAS.md` solo los supuestos de la sección 8 que se vayan a implementar (A-12 seguro) como "Supuestos adoptados (confirmar con el dueño del negocio)" y numerar las reglas nuevas (R-12…). Crear `docs/REQUISITOS-AÑADIDOS.md` con los requisitos nuevos que se vayan a implementar (sección 2, punto 6). **No se edita `docs/Requerimientos.md`.**
   - Listo cuando: ambos archivos actualizados y `git diff` solo agrega texto.
 
-- [~] [DIFERIDA] **P6-02 Stock visible en el POS y alerta de stock mínimo** · M · Dep: P3-03, P6-01 · Req: RF-INV-08, RF-INV-01, RF-POS-02
+- [~] [DIFERIDA] **P6-02 Stock visible en el POS y alerta de stock mínimo** · M · Dep: P3-03, P6-01 · Req: RF-INV-01, RF-POS-02
   - Contrato C-6: `InventoryService.listStockSummary(today): Promise<Array<{ productId; stock; minStock; belowMin: boolean }>>` en **una** pasada.
   - Hacer: cada tarjeta del POS muestra "Quedan N"; no permite agregar más que el stock; sin stock aparece deshabilitada con motivo. En Inventario, lista de productos bajo el mínimo.
   - Listo cuando: pruebas de UI (no se puede superar el stock; el Vendedor ve cantidades pero no costos).
 
 - [~] [DIFERIDA] **P6-03 Bitácora: infraestructura y pantalla** · M · Dep: P3-02, P6-01 · Req: RF-SEG-05
-  - Contrato C-7: entidad `AuditEntry { id, at, userId: Id | null, action, detail }`; tabla append-only `auditLog` (Dexie **v4**, RT-3); `AuditService.record(entry)`; `Action` nuevo `view_audit` (solo Dueño).
+  - Contrato C-7: entidad `AuditEntry { id, at, userId: Id | null, action, detail }`; tabla append-only `auditLog` (siguiente versión Dexie libre, RT-3); `AuditService.record(entry)`; `Action` nuevo `view_audit` (solo Dueño).
   - Hacer: pantalla "Bitácora" (Dueño) con filtro por fecha y tipo.
   - Listo cuando: pruebas de servicio y de permisos; la tabla entra en respaldo/restauración.
 
@@ -398,8 +404,8 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: registrar en `auth` (ingreso correcto/fallido, alta/baja/restablecimiento de usuarios, cambio de contraseña), `inventory` (ajustes, mermas, cambios de precio/costo), `backup` (exportar/importar), `cash` (cierre con diferencia). Un fallo al registrar **nunca** debe romper la operación principal.
   - Listo cuando: una prueba por categoría de evento.
 
-- [~] [DIFERIDA] **P6-05 Anulación de ventas: dominio** · L · Dep: P3-04, P6-03 · Req: RF-POS-07 (nuevo), R-12
-  - Contrato C-8: entidad `SaleVoid { id, saleId, reason, userId, voidedAt }`; tabla append-only `saleVoids` (Dexie **siguiente versión libre**); `SalesService.voidSale({ id?, saleId, reason, userId })`; `Action` `void_sale` (solo Dueño).
+- [~] [DIFERIDA] **P6-05 Anulación de ventas: dominio** · L · Dep: P3-04, P6-03 · Req: trabajo futuro de anulación de ventas
+  - Contrato C-8: entidad `SaleVoid { id, saleId, reason, userId, voidedAt }`; tabla append-only `saleVoids` (siguiente versión del almacenamiento elegida por quien implemente); `SalesService.voidSale({ id?, saleId, reason, userId })`; `Action` `void_sale` (solo Dueño).
   - Hacer: en **una** transacción: crear `SaleVoid` y, por cada línea de la venta, un movimiento `adjustment` positivo en el mismo lote con motivo "Anulación de venta <id>". Idempotente (anular dos veces = una). Solo ventas de **sesión abierta** (supuesto A-2). Motivo obligatorio (≥3 caracteres).
   - Listo cuando: pruebas: el stock vuelve exacto por lote; segunda anulación no duplica; Vendedor rechazado; sesión cerrada rechazada; rollback si falla.
 
@@ -411,29 +417,43 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Hacer: "Ventas del turno" (Vendedor ve las suyas; Dueño ve todas) con botón "Anular" solo para el Dueño y diálogo con motivo. Al anular se muestra el stock restituido.
   - Listo cuando: pruebas de UI por rol.
 
-- [x] [A] **P6-08 Clientes y crédito: contrato y dominio** · L · Dep: P6-01, P2-01 · Req: RF-RPT-03 (Must), R-10
+- [~] [DIFERIDA] [A] **P6-08 Clientes y crédito: contrato y dominio** · L · Dep: P6-01, P2-01 · Req: RF-RPT-03 (Must), R-10
   - Contrato C-9: `Customer { id, name, phone, creditLimitCents, creditDays, active }`; `Payment` agrega `{ type: 'credit'; customerId; dueDate }`; `CustomerPayment { id, customerId, saleId?, amountCents, method: 'cash' | 'qr', paidAt, userId }` (append-only); tablas en Dexie **`version(3)`** (la primera libre, porque P3-02 está diferida; también agregarlas a la lista de `StorageImpl.transaction()`); `CustomersService` (Dueño crea/edita; Vendedor solo consulta nombre y disponible).
   - Hacer: `registerSale` acepta pago `credit` con `customerId`: valida cliente activo, límite y saldo disponible; **no** suma ni a efectivo ni a QR. `CashSessionSummary` agrega `creditSalesCents` y `customerPaymentsCashCents` (abonos en efectivo suman al esperado del turno donde se cobran).
   - Listo cuando: pruebas: venta a crédito dentro y fuera del límite; el esperado de caja no cambia por la venta a crédito y sí por un abono en efectivo; idempotencia.
 
-- [x] [A] **P6-09 Cuentas por cobrar: abonos y reporte** · M · Dep: P6-08
+  - Motivo: fuera de alcance por decisión de no registrar clientes; el crédito a proveedores (RF-COM-07) se mantiene.
+
+- [~] [DIFERIDA] [A] **P6-09 Cuentas por cobrar: abonos y reporte** · M · Dep: P6-08
   - Hacer: `CustomersService.registerPayment`; `ReportsService.getReceivables(today)` con antigüedad de saldos (0–30, 31–60, 61–90, +90 días) por cliente; el abono no puede superar el saldo.
   - Listo cuando: pruebas con un caso por rango de antigüedad en centavos exactos.
 
-- [x] [A] **P6-10 Clientes y crédito: pantallas** · L · Dep: P6-09
+  - Motivo: fuera de alcance por decisión de no registrar clientes; el crédito a proveedores (RF-COM-07) se mantiene.
+
+- [~] [DIFERIDA] [A] **P6-10 Clientes y crédito: pantallas** · L · Dep: P6-09
   - Hacer: pantalla Clientes (Dueño: alta, límite, plazo, estado; abonos); en el POS, método de pago "Crédito" con selector de cliente que muestra el disponible; reporte de cuentas por cobrar en Reportes (Dueño).
   - Listo cuando: pruebas de UI por rol; flujo completo venta a crédito → abono → saldo 0.
+
+  - Motivo: fuera de alcance por decisión de no registrar clientes; el crédito a proveedores (RF-COM-07) se mantiene.
+
+- [ ] [A] **P6-23 Presentaciones, imágenes y combos: configuración** · M · Dep: F0 · Req: RF-INV-08, RF-INV-09, RF-POS-07
+  - Hacer: alta, edición y activación de presentaciones, imágenes JPEG y combos con referencias válidas a productos.
+  - Listo cuando: validaciones rechazan unidades menores a 2, imágenes ajenas al formato JPEG y componentes inexistentes.
+
+- [ ] [A] **P6-24 Venta por presentación y combo** · L · Dep: F0, P6-23 · Req: RF-INV-08, RF-POS-07, R-12, R-13
+  - Hacer: vender por presentación o combo, asignar PEPS por componente en una sola transacción y guardar precio vigente, reparto de precio y movimientos vinculados.
+  - Listo cuando: caja x12 descuenta 8+4 entre lotes; el combo reparte Bs 90,00 como Bs 72,00/Bs 13,50/Bs 4,50 y falla sin cambios si falta stock de cualquier componente.
 
 - [~] [DIFERIDA] **P6-11 Relevo de turno** · M · Dep: P3-05 · Req: RF-CAJ-04, R-09 (Should)
   - Hacer: al cerrar la caja, guardar el efectivo contado como sugerencia (`settings`); al abrir caja el siguiente vendedor ve "Sugerido por relevo: Bs X" y puede aceptarlo o corregirlo. La sesión nueva guarda `handoverFromSessionId?`.
   - Listo cuando: pruebas de la sugerencia y de que no se pierde el vínculo en el respaldo.
 
 - [~] [DIFERIDA] **P6-12 Precios especiales** · M · Dep: P6-10 · Req: RF-POS-05, A-3 (Should)
-  - Hacer: `SpecialPrice { id, customerId, productId, priceCents }` (Dexie **siguiente versión libre**); solo el Dueño las define; el POS aplica el precio al elegir cliente y lo muestra; `SaleLine.unitPriceCents` guarda el precio efectivo.
+  - Hacer: `SpecialPrice { id, customerId, productId, priceCents }` (siguiente versión del almacenamiento elegida por quien implemente); solo el Dueño las define; el POS aplica el precio al elegir cliente y lo muestra; `SaleLine.unitPriceCents` guarda el precio efectivo.
   - Listo cuando: pruebas: precio especial aplicado y reportado con su margen real; Vendedor no puede modificarlo.
 
 - [~] [DIFERIDA] **P6-13 Conteo físico cíclico: dominio** · M · Dep: P6-03 · Req: RF-INV-07, A-7 (Should)
-  - Hacer: `StockCount { id, createdAt, userId, lines: [{ lotId, expected, counted }], status: 'draft' | 'applied' }` (Dexie **siguiente versión libre**); aplicar genera un `adjustment` por diferencia con motivo "Conteo físico AAAA-MM-DD"; solo Dueño (`adjust_stock`); idempotente.
+  - Hacer: `StockCount { id, createdAt, userId, lines: [{ lotId, expected, counted }], status: 'draft' | 'applied' }` (siguiente versión del almacenamiento elegida por quien implemente); aplicar genera un `adjustment` por diferencia con motivo "Conteo físico AAAA-MM-DD"; solo Dueño (`adjust_stock`); idempotente.
   - Listo cuando: pruebas de diferencias positivas, negativas y cero; no deja stock negativo.
 
 - [~] [DIFERIDA] **P6-14 Conteo físico: pantalla móvil** · M · Dep: P6-13
@@ -445,11 +465,11 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
   - Listo cuando: pruebas con ventas conocidas y con cero ventas.
 
 - [~] [DIFERIDA] **P6-16 Órdenes de compra** · L · Dep: P1-07 · Req: RF-COM-02 (Should)
-  - Hacer: `PurchaseOrder { id, supplierId, lines, status: 'draft' | 'sent' | 'received' | 'cancelled', createdAt }` (Dexie **siguiente versión libre**); recibir una orden la convierte en `Purchase` (reutiliza `registerPurchase`, idempotente).
+  - Hacer: `PurchaseOrder { id, supplierId, lines, status: 'draft' | 'sent' | 'received' | 'cancelled', createdAt }` (siguiente versión del almacenamiento elegida por quien implemente); recibir una orden la convierte en `Purchase` (reutiliza `registerPurchase`, idempotente).
   - Listo cuando: pruebas de transiciones válidas/inválidas y de que recibir dos veces no duplica stock.
 
 - [~] [DIFERIDA] **P6-17 Devoluciones y cambios a proveedores** · M · Dep: P6-16 · Req: RF-COM-04, A-9 (Should)
-  - Hacer: `SupplierReturn` (Dexie **siguiente versión libre**): descuenta stock del lote con `adjustment` ("Devolución a proveedor <id>") y, si la compra fue a crédito, reduce el saldo hasta el pendiente (nota de crédito).
+  - Hacer: `SupplierReturn` (siguiente versión del almacenamiento elegida por quien implemente): descuenta stock del lote con `adjustment` ("Devolución a proveedor <id>") y, si la compra fue a crédito, reduce el saldo hasta el pendiente (nota de crédito).
   - Listo cuando: pruebas: stock y saldo coherentes; no se devuelve más de lo que hay en el lote.
 
 - [~] [DIFERIDA] **P6-18 Constancia digital de la venta** · S · Dep: P3-04 · Req: RF-POS-06 (Could)
