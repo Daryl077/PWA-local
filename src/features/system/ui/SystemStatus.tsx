@@ -14,7 +14,7 @@ export default function SystemStatus() {
         setError('No se pudo obtener el estado del almacenamiento')
       }
     }
-    init()
+    void init()
   }, [])
 
   const formatBytes = (bytes: number) => {
@@ -22,7 +22,7 @@ export default function SystemStatus() {
     const k = 1024
     const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB']
     const i = Math.floor(Math.log(bytes) / Math.log(k))
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+    return Number.parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
   }
 
   if (error) return <div className="p-4 text-red-600">{error}</div>

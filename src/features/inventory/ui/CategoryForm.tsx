@@ -29,8 +29,8 @@ function hasName(name: string): boolean {
 }
 
 function isExpiryValid(expiry: string): boolean {
-  const num = parseInt(expiry)
-  return !isNaN(num) && num >= 0 && num <= 9999
+  const num = Number.parseInt(expiry, 10)
+  return !Number.isNaN(num) && num >= 0 && num <= 9999
 }
 
 function isFormReady(name: string, expiry: string): boolean {
@@ -55,7 +55,10 @@ async function submitForm(
   setError(null)
 
   const trimmedName = name.trim()
-  const parsed = categoryInputSchema.safeParse({ name: trimmedName, expiryAlertDays: parseInt(expiry) })
+  const parsed = categoryInputSchema.safeParse({
+    name: trimmedName,
+    expiryAlertDays: Number.parseInt(expiry, 10),
+  })
 
   if (!parsed.success) {
     setError(parsed.error.issues[0]?.message ?? 'Datos inválidos')

@@ -38,7 +38,7 @@ function useOpenSessionLoader(
 
   useEffect(() => {
     if (!userId || !canOpen) return
-    ;(async () => {
+    void (async () => {
       setLoading(true)
       const openSession = await service.getOpenSession(userId)
       setSession(openSession)

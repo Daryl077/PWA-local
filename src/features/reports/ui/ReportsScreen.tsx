@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import type { AppError, Cents, IsoDate } from '../../../contracts/common'
 import type { WasteReason } from '../../../contracts/entities'
@@ -332,6 +332,25 @@ function TabButton(props: {
   )
 }
 
+function DateField(props: { label: string; value: IsoDate; onChange: (value: string) => void }) {
+  const id = useId()
+
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="block text-sm font-medium text-stone-800">
+        {props.label}
+      </label>
+      <input
+        id={id}
+        className={field}
+        type="date"
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+      />
+    </div>
+  )
+}
+
 function DailyView(props: {
   date: IsoDate
   onChangeDate: (value: string) => void
@@ -345,13 +364,7 @@ function DailyView(props: {
     <section className="rounded-2xl bg-white p-5 shadow-sm space-y-5">
       <h2 className="text-lg font-semibold text-stone-900">Resumen diario por turno</h2>
       <div className="space-y-3">
-        <label className="block text-sm font-medium text-stone-800">Fecha</label>
-        <input
-          className={field}
-          type="date"
-          value={props.date}
-          onChange={(event) => props.onChangeDate(event.target.value)}
-        />
+        <DateField label="Fecha" value={props.date} onChange={props.onChangeDate} />
         <button className={buttonPrimary} onClick={props.onConsult}>
           Consultar
         </button>
@@ -438,24 +451,8 @@ function ProfitsView(props: {
         El costo es el del lote del que salió cada unidad (costo real).
       </p>
       <div className="space-y-3">
-        <div className="space-y-1">
-          <label className="block text-sm font-medium text-stone-800">Desde</label>
-          <input
-            className={field}
-            type="date"
-            value={props.from}
-            onChange={(event) => props.onChangeFrom(event.target.value)}
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="block text-sm font-medium text-stone-800">Hasta</label>
-          <input
-            className={field}
-            type="date"
-            value={props.to}
-            onChange={(event) => props.onChangeTo(event.target.value)}
-          />
-        </div>
+        <DateField label="Desde" value={props.from} onChange={props.onChangeFrom} />
+        <DateField label="Hasta" value={props.to} onChange={props.onChangeTo} />
         <button className={buttonPrimary} onClick={props.onConsult}>
           Consultar
         </button>
@@ -519,33 +516,9 @@ function WasteView(props: {
     <section className="rounded-2xl bg-white p-5 shadow-sm space-y-5">
       <h2 className="text-lg font-semibold text-stone-900">Mermas y lotes por vencer</h2>
       <div className="space-y-3">
-        <div className="space-y-1">
-          <label className="block text-sm font-medium text-stone-800">Desde</label>
-          <input
-            className={field}
-            type="date"
-            value={props.from}
-            onChange={(event) => props.onChangeFrom(event.target.value)}
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="block text-sm font-medium text-stone-800">Hasta</label>
-          <input
-            className={field}
-            type="date"
-            value={props.to}
-            onChange={(event) => props.onChangeTo(event.target.value)}
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="block text-sm font-medium text-stone-800">Hoy</label>
-          <input
-            className={field}
-            type="date"
-            value={props.today}
-            onChange={(event) => props.onChangeToday(event.target.value)}
-          />
-        </div>
+        <DateField label="Desde" value={props.from} onChange={props.onChangeFrom} />
+        <DateField label="Hasta" value={props.to} onChange={props.onChangeTo} />
+        <DateField label="Hoy" value={props.today} onChange={props.onChangeToday} />
         <button className={buttonPrimary} onClick={props.onConsult}>
           Consultar
         </button>
