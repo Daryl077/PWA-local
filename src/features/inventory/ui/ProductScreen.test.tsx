@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Action, AuthService } from '../../../contracts/services'
@@ -20,6 +20,31 @@ function createAuth(actions: Action[]): AuthService {
 }
 
 describe('ProductScreen', () => {
+  it('permite al Dueño crear y desactivar una presentación con precio escrito en Bs (RF-INV-08)', async () => {
+    const storage = new MemoryStorage()
+    await storage.categories.put({ id: 'cat-1', name: 'Cervezas', expiryAlertDays: 20 })
+    await storage.products.put({ id: 'prod-1', name: 'Cerveza', categoryId: 'cat-1', priceCents: 1400, costCents: 800, minStock: 0, isFavorite: false, active: true })
+    const inventory = new InventoryServiceImpl(storage, createAuth(['manage_products']))
+    render(<ProductScreen inventoryService={inventory} auth={createAuth(['manage_products'])} />)
+
+    fireEvent.change(await screen.findByLabelText('Nombre', { selector: 'input' }), { target: { value: 'Caja x12' } })
+    fireEvent.change(screen.getByLabelText('Unidades por presentación'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Precio (Bs)'), { target: { value: '150,50' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar presentación' }))
+
+    expect(await screen.findByText(/Caja x12 · 12 unidades · Bs 150,50/)).toBeInTheDocument()
+    const created = (await storage.repositories.presentations.list())[0]
+    expect(created).toMatchObject({ productId: 'prod-1', priceCents: 15_050, active: true })
+    const manager = screen.getByRole('region', { name: 'Presentaciones de Cerveza' })
+    fireEvent.click(within(manager).getByRole('button', { name: 'Editar' }))
+    fireEvent.change(within(manager).getByLabelText('Precio (Bs)'), { target: { value: '155' } })
+    fireEvent.click(within(manager).getByRole('button', { name: 'Guardar presentación' }))
+    expect(await screen.findByText(/Caja x12 · 12 unidades · Bs 155,00/)).toBeInTheDocument()
+    fireEvent.click(within(manager).getByRole('button', { name: 'Desactivar' }))
+    expect(await screen.findByText(/Caja x12 · 12 unidades · Bs 155,00 · Desactivada/)).toBeInTheDocument()
+    await expect(storage.repositories.presentations.get(created!.id)).resolves.toMatchObject({ active: false })
+  })
+
   it('permite al Dueño crear un producto con validación del dominio', async () => {
     const storage = new MemoryStorage()
     await storage.categories.put({ id: 'cat-1', name: 'Cervezas', expiryAlertDays: 20 })

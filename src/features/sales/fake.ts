@@ -6,6 +6,7 @@ import { resolvePayment } from './domain/sales-service'
 export type SalesFakeOptions = {
   initialSales?: Sale[]
   pricesByProductId?: Record<Id, Cents>
+  presentationsById?: Record<Id, { productId: Id; unitsPerPresentation: number; priceCents: Cents }>
   cashSessionId?: Id
   hasOpenCashSession?: boolean
   now?: () => IsoDateTime
@@ -15,6 +16,7 @@ export type SalesFakeOptions = {
 export function createSalesFake(options: SalesFakeOptions = {}): SalesService {
   const sales: Sale[] = [...(options.initialSales ?? [])]
   const prices = options.pricesByProductId ?? {}
+  const presentations = options.presentationsById ?? {}
   const cashSessionId = options.cashSessionId ?? 'fake-cash-session'
   const hasOpenCashSession = options.hasOpenCashSession ?? true
   const now = options.now ?? (() => new Date().toISOString())
@@ -27,15 +29,32 @@ export function createSalesFake(options: SalesFakeOptions = {}): SalesService {
       if (!hasOpenCashSession) return { ok: false, error: noOpenCashSessionError() }
       if (input.lines.length === 0) return { ok: false, error: emptySaleError() }
 
-      const lines: SaleLine[] = input.lines.map((line) => ({
-        type: 'product',
-        productId: line.productId,
-        lotId: `fake-lot-${line.productId}`,
-        quantity: line.quantity,
-        unitPriceCents: prices[line.productId] ?? 0,
-        unitCostCents: 0,
-        stockMovementIds: [`fake-movement-${++movementSequence}`],
-      }))
+      const lines: SaleLine[] = []
+      for (const line of input.lines) {
+        if (line.type === 'presentation') {
+          const presentation = presentations[line.presentationId]
+          if (!presentation) return { ok: false, error: presentationUnavailableError() }
+          lines.push({
+            type: 'presentation',
+            presentationId: line.presentationId,
+            productId: presentation.productId,
+            quantity: line.quantity,
+            unitsPerPresentation: presentation.unitsPerPresentation,
+            unitPriceCents: presentation.priceCents,
+            stockMovementIds: [`fake-movement-${++movementSequence}`],
+          })
+        } else {
+          lines.push({
+            type: 'product',
+            productId: line.productId,
+            lotId: `fake-lot-${line.productId}`,
+            quantity: line.quantity,
+            unitPriceCents: prices[line.productId] ?? 0,
+            unitCostCents: 0,
+            stockMovementIds: [`fake-movement-${++movementSequence}`],
+          })
+        }
+      }
       const totalCents = lines.reduce((total, line) => total + line.quantity * line.unitPriceCents, 0)
       const payment = resolvePayment(input.payment, totalCents)
       if (!payment.ok) return payment
@@ -79,5 +98,14 @@ function emptySaleError() {
     what: 'No se pudo registrar la venta.',
     why: 'La venta no tiene productos.',
     how: 'Agrega al menos un producto antes de cobrar.',
+  }
+}
+
+function presentationUnavailableError() {
+  return {
+    code: 'PRESENTATION_UNAVAILABLE',
+    what: 'No se pudo vender la presentación.',
+    why: 'La presentación no está configurada en los datos de prueba.',
+    how: 'Agrega la presentación a presentationsById y vuelve a intentar.',
   }
 }

@@ -305,6 +305,18 @@ export class InventoryServiceImpl extends LotInventoryServiceImpl implements Inv
     return this.catalog.listProducts()
   }
 
+  listPresentations(productId?: Id) {
+    return this.catalog.listPresentations(productId)
+  }
+
+  createPresentation(input: Parameters<InventoryService['createPresentation']>[0]) {
+    return this.catalog.createPresentation(input)
+  }
+
+  updatePresentation(input: Parameters<InventoryService['updatePresentation']>[0]) {
+    return this.catalog.updatePresentation(input)
+  }
+
   async listLots(productId?: Id): Promise<LotView[]> {
     const lots = await this.repositoriesStorage.repositories.lots.list()
     const canViewCosts = this.auth.can('view_costs')

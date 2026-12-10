@@ -6,6 +6,7 @@ import type {
   Category,
   Lot,
   Product,
+  ProductPresentation,
   Purchase,
   PurchasePaymentTerm,
   Role,
@@ -85,6 +86,15 @@ export interface InventoryService {
   deleteCategory(id: Id): Promise<Result<void>>
 
   listProducts(): Promise<ProductView[]>
+  listPresentations(productId?: Id): Promise<ProductPresentation[]>
+  createPresentation(input: Omit<ProductPresentation, 'id' | 'active'>): Promise<Result<ProductPresentation>>
+  updatePresentation(input: {
+    id: Id
+    name?: string
+    unitsPerPresentation?: number
+    priceCents?: Cents
+    active?: boolean
+  }): Promise<Result<ProductPresentation>>
   listLots(productId?: Id): Promise<LotView[]>
   listMovements(filter?: {
     productId?: Id
@@ -167,11 +177,15 @@ export type NewPayment =
   | { type: 'cash'; receivedCents: Cents }
   | { type: 'qr'; receiptConfirmed: true }
 
+export type NewSaleLine =
+  | { type?: 'product'; productId: Id; quantity: number }
+  | { type: 'presentation'; presentationId: Id; quantity: number }
+
 export type NewSale = {
   /** Clave de idempotencia. Si la venta ya existe, registerSale no la duplica. */
   id: Id
   sellerId: Id
-  lines: Array<{ productId: Id; quantity: number }>
+  lines: NewSaleLine[]
   payment: NewPayment
 }
 

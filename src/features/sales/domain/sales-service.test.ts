@@ -152,6 +152,111 @@ describe('SalesServiceImpl: contrato', () => {
 })
 
 describe('registerSale: PEPS y vencimientos', () => {
+  it('vende una caja x12 descontando 8 y 4 unidades de dos lotes (RF-INV-08, R-12)', async () => {
+    const { storage, inventory, sales } = await createContext()
+    const lotA = await receiveLot(inventory, 8, '2026-12-10', 1000)
+    const lotB = await receiveLot(inventory, 20, '2026-12-20', 1000)
+    await storage.repositories.presentations.put({
+      id: 'presentation-case-12', productId: PRODUCT.id, name: 'Caja x12',
+      unitsPerPresentation: 12, priceCents: 15_000, active: true,
+    })
+
+    const result = await sales.registerSale({
+      id: 'sale-case-12', sellerId: SELLER,
+      lines: [{ type: 'presentation', presentationId: 'presentation-case-12', quantity: 1 }],
+      payment: { type: 'cash', receivedCents: 15_000 },
+    }, TODAY)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.totalCents).toBe(15_000)
+    expect(result.value.lines).toMatchObject([{
+      type: 'presentation', presentationId: 'presentation-case-12', productId: PRODUCT.id,
+      quantity: 1, unitsPerPresentation: 12, unitPriceCents: 15_000,
+    }])
+    expect(await inventory.getStock(PRODUCT.id, TODAY)).toBe(16)
+    expect(saleMovements(storage).map(({ lotId, quantity }) => ({ lotId, quantity }))).toEqual([
+      { lotId: lotA, quantity: 8 }, { lotId: lotB, quantity: 4 },
+    ])
+  })
+
+  it('vende dos cajas descontando 24 unidades por PEPS (RF-INV-08, R-12)', async () => {
+    const { storage, inventory, sales } = await createContext()
+    const lotA = await receiveLot(inventory, 8, '2026-12-10', 1000)
+    const lotB = await receiveLot(inventory, 20, '2026-12-20', 1000)
+    await storage.repositories.presentations.put({
+      id: 'presentation-case-12', productId: PRODUCT.id, name: 'Caja x12',
+      unitsPerPresentation: 12, priceCents: 15_000, active: true,
+    })
+
+    const result = await sales.registerSale({
+      id: 'sale-two-cases', sellerId: SELLER,
+      lines: [{ type: 'presentation', presentationId: 'presentation-case-12', quantity: 2 }],
+      payment: { type: 'cash', receivedCents: 30_000 },
+    }, TODAY)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.totalCents).toBe(30_000)
+    expect(await inventory.getStock(PRODUCT.id, TODAY)).toBe(4)
+    expect(saleMovements(storage).map(({ lotId, quantity }) => ({ lotId, quantity }))).toEqual([
+      { lotId: lotA, quantity: 8 }, { lotId: lotB, quantity: 16 },
+    ])
+  })
+
+  it('rechaza una caja sin stock suficiente e indica las unidades faltantes (RF-INV-08, R-12)', async () => {
+    const { storage, inventory, sales } = await createContext()
+    await receiveLot(inventory, 8, '2026-12-10', 1000)
+    await storage.repositories.presentations.put({
+      id: 'presentation-case-12', productId: PRODUCT.id, name: 'Caja x12',
+      unitsPerPresentation: 12, priceCents: 15_000, active: true,
+    })
+
+    const result = await sales.registerSale({
+      id: 'sale-short-case', sellerId: SELLER,
+      lines: [{ type: 'presentation', presentationId: 'presentation-case-12', quantity: 1 }],
+      payment: { type: 'cash', receivedCents: 15_000 },
+    }, TODAY)
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe('INSUFFICIENT_STOCK')
+    expect(`${result.error.what} ${result.error.why} ${result.error.how}`).toContain('Faltan 4 unidades')
+    expect(storage.sales.items).toHaveLength(0)
+    expect(saleMovements(storage)).toHaveLength(0)
+  })
+
+  it('no vende presentaciones desactivadas y conserva la línea de una venta anterior (RF-INV-08)', async () => {
+    const { storage, inventory, sales } = await createContext()
+    await receiveLot(inventory, 24, '2026-12-10', 1000)
+    await storage.repositories.presentations.put({
+      id: 'presentation-case-12', productId: PRODUCT.id, name: 'Caja x12',
+      unitsPerPresentation: 12, priceCents: 15_000, active: true,
+    })
+    const priorSale = await sales.registerSale({
+      id: 'sale-before-deactivation', sellerId: SELLER,
+      lines: [{ type: 'presentation', presentationId: 'presentation-case-12', quantity: 1 }],
+      payment: { type: 'cash', receivedCents: 15_000 },
+    }, TODAY)
+    expect(priorSale.ok).toBe(true)
+
+    await storage.repositories.presentations.put({
+      id: 'presentation-case-12', productId: PRODUCT.id, name: 'Caja x12',
+      unitsPerPresentation: 12, priceCents: 15_000, active: false,
+    })
+    const blockedSale = await sales.registerSale({
+      id: 'sale-after-deactivation', sellerId: SELLER,
+      lines: [{ type: 'presentation', presentationId: 'presentation-case-12', quantity: 1 }],
+      payment: { type: 'cash', receivedCents: 15_000 },
+    }, TODAY)
+
+    expect(blockedSale).toMatchObject({ ok: false, error: { code: 'PRESENTATION_UNAVAILABLE' } })
+    expect(storage.sales.items[0]?.lines).toMatchObject([{
+      type: 'presentation', presentationId: 'presentation-case-12', unitPriceCents: 15_000,
+    }])
+    expect(storage.sales.items).toHaveLength(1)
+  })
+
   it('vende 3 unidades tomando primero el lote B que vence antes (R-01)', async () => {
     const { storage, inventory, sales } = await createContext()
     const lotA = await receiveLot(inventory, 5, '2026-12-10', 800)

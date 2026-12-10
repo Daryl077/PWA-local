@@ -133,6 +133,9 @@ interface InventoryService {
   deleteCategory(id: Id): Promise<Result<void>>;
 
   listProducts(): Promise<ProductView[]>;
+  listPresentations(productId?: Id): Promise<ProductPresentation[]>;
+  createPresentation(input: Omit<ProductPresentation, 'id' | 'active'>): Promise<Result<ProductPresentation>>;
+  updatePresentation(input: { id: Id; name?: string; unitsPerPresentation?: number; priceCents?: Cents; active?: boolean }): Promise<Result<ProductPresentation>>;
   listLots(productId?: Id): Promise<LotView[]>;
   listMovements(filter?: { productId?: Id; from?: IsoDateTime; to?: IsoDateTime }): Promise<StockMovement[]>;
   createProduct(input: {
@@ -177,7 +180,8 @@ type NewPayment =
 type NewSale = {
   id: Id; // Clave de idempotencia. Si ya existe, registerSale no la duplica y devuelve la existente.
   sellerId: Id;
-  lines: Array<{ productId: Id; quantity: number }>;
+  // `type: 'product'` se puede omitir para conservar los llamadores actuales.
+  lines: Array<{ type?: 'product'; productId: Id; quantity: number } | { type: 'presentation'; presentationId: Id; quantity: number }>;
   payment: NewPayment;
 };
 

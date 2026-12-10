@@ -352,6 +352,45 @@ describe('ReportsServiceImpl: resumen diario por turno y vendedor (RF-RPT-01, R-
 })
 
 describe('ReportsServiceImpl: ganancias y márgenes por producto (RF-RPT-02, R-07)', () => {
+  it('calcula la ganancia de una presentación con el costo de cada lote consumido (RF-INV-08)', async () => {
+    const storage = makeStorageWithUser('owner')
+    await seed(storage)
+    await storage.repositories.lots.put({
+      id: 'lot-case-a', productId: PRODUCT_BEER.id, expiryDate: '2027-01-01',
+      unitCostCents: 800, receivedAt: '2026-11-01T10:00:00.000Z',
+    })
+    await storage.repositories.lots.put({
+      id: 'lot-case-b', productId: PRODUCT_BEER.id, expiryDate: '2027-02-01',
+      unitCostCents: 1400, receivedAt: '2026-11-02T10:00:00.000Z',
+    })
+    await storage.repositories.stockMovements.add({
+      id: 'movement-case-a', type: 'sale', productId: PRODUCT_BEER.id, lotId: 'lot-case-a',
+      quantity: 8, saleId: 'sale-presentation', userId: OWNER.id, occurredAt: '2026-12-10T10:00:00.000Z',
+    })
+    await storage.repositories.stockMovements.add({
+      id: 'movement-case-b', type: 'sale', productId: PRODUCT_BEER.id, lotId: 'lot-case-b',
+      quantity: 4, saleId: 'sale-presentation', userId: OWNER.id, occurredAt: '2026-12-10T10:00:00.000Z',
+    })
+    await storage.repositories.sales.add({
+      id: 'sale-presentation', cashSessionId: 'session-1', sellerId: OWNER.id,
+      createdAt: '2026-12-10T10:00:00.000Z', totalCents: 15_000,
+      payment: cashPayment(),
+      lines: [{ type: 'presentation', presentationId: 'case-x12', productId: PRODUCT_BEER.id,
+        quantity: 1, unitsPerPresentation: 12, unitPriceCents: 15_000,
+        stockMovementIds: ['movement-case-a', 'movement-case-b'] }],
+    })
+
+    const reports = new ReportsServiceImpl({ storage, auth: createAuth('owner') })
+    const result = await reports.getProductProfits('2026-12-01', '2026-12-31')
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value).toMatchObject([{
+      productId: PRODUCT_BEER.id, unitsSold: 12, revenueCents: 15_000,
+      costCents: 12_000, profitCents: 3_000, marginPercent: 20,
+    }])
+  })
+
   it('usa el costo real del lote vendido y calcula margen exacto en centavos', async () => {
     const storage = makeStorageWithUser('owner')
     await seed(storage)

@@ -1,5 +1,5 @@
 import type { AppError, Cents, Id, Result } from '../../../contracts/common'
-import type { Category, Product } from '../../../contracts/entities'
+import type { Category, Product, ProductPresentation } from '../../../contracts/entities'
 import type { AuthService, InventoryService, ProductView } from '../../../contracts/services'
 import type { Storage } from '../../../contracts/storage'
 import { canDeleteCategory, createCategory, updateCategory } from './category'
@@ -8,9 +8,12 @@ import {
   categoryInputSchema,
   partialCategoryInputSchema,
   partialProductInputSchema,
+  partialProductPresentationInputSchema,
   productInputSchema,
+  productPresentationInputSchema,
   type CategoryInput,
   type ProductInput,
+  type ProductPresentationInput,
 } from './schemas'
 
 type UpdateCategoryInput = {
@@ -44,6 +47,9 @@ export class InventoryServiceImpl implements Pick<
   | 'createProduct'
   | 'updateProduct'
   | 'deleteProduct'
+  | 'listPresentations'
+  | 'createPresentation'
+  | 'updatePresentation'
 > {
   constructor(
     private readonly storage: Storage,
@@ -148,6 +154,63 @@ export class InventoryServiceImpl implements Pick<
       ...product,
       costCents: canViewCosts ? product.costCents : null,
     }))
+  }
+
+  async listPresentations(productId?: Id): Promise<ProductPresentation[]> {
+    const presentations = await this.storage.repositories.presentations.list()
+    return presentations.filter((presentation) => productId === undefined || presentation.productId === productId)
+  }
+
+  async createPresentation(input: ProductPresentationInput): Promise<Result<ProductPresentation>> {
+    if (!this.auth.can('manage_products')) return { ok: false, error: presentationNotAuthorizedError() }
+
+    const parsed = productPresentationInputSchema.safeParse(input)
+    if (!parsed.success) return { ok: false, error: presentationValidationError(parsed.error.issues[0]?.message) }
+
+    return await this.storage.transaction(async (repos): Promise<Result<ProductPresentation>> => {
+      const product = await repos.products.get(parsed.data.productId)
+      if (!product || !product.active) return { ok: false, error: presentationProductNotFoundError() }
+
+      const presentation: ProductPresentation = {
+        id: globalThis.crypto.randomUUID(),
+        ...parsed.data,
+        active: true,
+      }
+      await repos.presentations.put(presentation)
+      return { ok: true, value: presentation }
+    })
+  }
+
+  async updatePresentation(input: {
+    id: Id
+    name?: string
+    unitsPerPresentation?: number
+    priceCents?: Cents
+    active?: boolean
+  }): Promise<Result<ProductPresentation>> {
+    if (!this.auth.can('manage_products')) return { ok: false, error: presentationNotAuthorizedError() }
+
+    const parsed = partialProductPresentationInputSchema.safeParse({
+      name: input.name,
+      unitsPerPresentation: input.unitsPerPresentation,
+      priceCents: input.priceCents,
+      active: input.active,
+    })
+    if (!parsed.success) return { ok: false, error: presentationValidationError(parsed.error.issues[0]?.message) }
+
+    return await this.storage.transaction(async (repos): Promise<Result<ProductPresentation>> => {
+      const existing = await repos.presentations.get(input.id)
+      if (!existing) return { ok: false, error: presentationNotFoundError() }
+      const updated = { ...existing }
+      if (parsed.data.name !== undefined) updated.name = parsed.data.name
+      if (parsed.data.unitsPerPresentation !== undefined) {
+        updated.unitsPerPresentation = parsed.data.unitsPerPresentation
+      }
+      if (parsed.data.priceCents !== undefined) updated.priceCents = parsed.data.priceCents
+      if (parsed.data.active !== undefined) updated.active = parsed.data.active
+      await repos.presentations.put(updated)
+      return { ok: true, value: updated }
+    })
   }
 
   async createProduct(input: ProductInput): Promise<Result<Product>> {
@@ -343,5 +406,41 @@ function productNotFoundError(): AppError {
     what: 'No se encontró el producto.',
     why: 'El producto que intentas cambiar ya no existe en este dispositivo.',
     how: 'Actualiza la lista de productos y vuelve a intentar con uno que exista.',
+  }
+}
+
+function presentationValidationError(detail?: string): AppError {
+  return {
+    code: 'INVALID_PRESENTATION',
+    what: 'No se pudo guardar la presentación.',
+    why: detail ?? 'Los datos de la presentación no son válidos.',
+    how: 'Revisa el nombre, las unidades y el precio en bolivianos y vuelve a intentar.',
+  }
+}
+
+function presentationNotAuthorizedError(): AppError {
+  return {
+    code: 'NOT_AUTHORIZED',
+    what: 'No se pudo gestionar la presentación.',
+    why: 'Solo el Dueño puede crear, editar o desactivar presentaciones.',
+    how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
+  }
+}
+
+function presentationProductNotFoundError(): AppError {
+  return {
+    code: 'PRODUCT_NOT_FOUND',
+    what: 'No se pudo crear la presentación.',
+    why: 'El producto no existe o está inactivo.',
+    how: 'Actualiza el inventario y elige un producto activo.',
+  }
+}
+
+function presentationNotFoundError(): AppError {
+  return {
+    code: 'PRESENTATION_NOT_FOUND',
+    what: 'No se encontró la presentación.',
+    why: 'La presentación que intentas cambiar ya no existe en este dispositivo.',
+    how: 'Actualiza la lista y vuelve a intentarlo.',
   }
 }

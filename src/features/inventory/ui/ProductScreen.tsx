@@ -7,13 +7,27 @@ import type { ProductInput } from '../domain/schemas'
 import { ProductForm } from './ProductForm'
 import { ProductList } from './ProductList'
 import { ConfirmationDialog } from '../../../shared/confirmation-dialog'
+import { ProductPresentations } from './ProductPresentations'
 
 export type ProductScreenService = Pick<
   InventoryService,
   'listCategories' | 'listProducts' | 'createProduct' | 'updateProduct' | 'deleteProduct'
+  | 'listPresentations' | 'createPresentation' | 'updatePresentation'
 >
 
 type Props = { inventoryService: ProductScreenService; auth: Pick<AuthService, 'can'> }
+
+function ProductPresentationList({ products, enabled, inventoryService }: {
+  products: readonly ProductView[]
+  enabled: boolean
+  inventoryService: ProductScreenService
+}) {
+  if (!enabled) return null
+  return <div className="space-y-3">
+    {products.map((product) => <ProductPresentations key={product.id} productId={product.id}
+      productName={product.name} inventoryService={inventoryService} />)}
+  </div>
+}
 
 export function ProductScreen({ inventoryService, auth }: Props) {
   const [products, setProducts] = useState<ProductView[]>([])
@@ -102,6 +116,8 @@ export function ProductScreen({ inventoryService, auth }: Props) {
           setEditingProduct({ ...product, costCents: product.costCents })
           setIsFormOpen(true)
         }} onDelete={(product) => setDeletingProduct(product)} /> : null}
+      {!isLoading ? <ProductPresentationList products={products} enabled={canManage}
+        inventoryService={inventoryService} /> : null}
       {isFormOpen ? <ProductForm categories={categories} initialProduct={editingProduct} onSubmit={saveProduct} onCancel={() => { setEditingProduct(null); setIsFormOpen(false) }} /> : null}
       {deletingProduct ? (
         <ConfirmationDialog
