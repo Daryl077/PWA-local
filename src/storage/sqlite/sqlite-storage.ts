@@ -1,6 +1,6 @@
 import type { SqlDriver, SqlExecutor, SqlRow, SqlValue } from './driver'
 import type {
-  CashExpense, CashSession, Category, Combo, Lot, Product, ProductImage,
+  CashExpense, CashSession, Category, Combo, ComboSaleComponent, Lot, Product, ProductImage,
   ProductPresentation, Purchase, Sale, SaleLine, Setting, StockMovement,
   Supplier, SupplierPayment, UserRecord,
 } from '../../contracts/entities'
@@ -17,6 +17,10 @@ function number(row: SqlRow, key: string): number { return Number(row[key] ?? 0)
 function optionalText(row: SqlRow, key: string): string | undefined {
   const value = row[key]
   return value === null || value === undefined ? undefined : String(value)
+}
+function optionalNumber(row: SqlRow, key: string): number | undefined {
+  const value = row[key]
+  return value === null || value === undefined ? undefined : Number(value)
 }
 function bool(row: SqlRow, key: string): boolean { return Number(row[key]) === 1 }
 function placeholders(count: number): string { return Array.from({ length: count }, () => '?').join(', ') }
@@ -139,9 +143,9 @@ async function insertSaleLine(executor: SqlExecutor, saleId: Id, lineIndex: numb
   await insertSaleMovements(executor, saleId, lineIndex, line.stockMovementIds)
 }
 
-async function insertSaleComponents(executor: SqlExecutor, saleId: Id, lineIndex: number, components: Combo['components']): Promise<void> {
+async function insertSaleComponents(executor: SqlExecutor, saleId: Id, lineIndex: number, components: ComboSaleComponent[]): Promise<void> {
   for (const [componentIndex, component] of components.entries()) {
-    await executor.execute('INSERT INTO sale_line_components (sale_id, line_index, component_index, product_id, quantity) VALUES (?, ?, ?, ?, ?)', [saleId, lineIndex, componentIndex, component.productId, component.quantity])
+    await executor.execute('INSERT INTO sale_line_components (sale_id, line_index, component_index, product_id, quantity, normal_unit_price_cents) VALUES (?, ?, ?, ?, ?, ?)', [saleId, lineIndex, componentIndex, component.productId, component.quantity, component.normalUnitPriceCents ?? null])
   }
 }
 
@@ -356,7 +360,14 @@ export class SqliteStorage implements Storage {
   private createSalesRepository(executor: SqlExecutor, atomic: <T>(work: (tx: SqlExecutor) => Promise<T>) => Promise<T>): AppendOnlyRepository<Sale> {
     const rowToLine = (row: SqlRow, components: SqlRow[], movements: SqlRow[]): SaleLine => {
       const lineIndex = number(row, 'line_index')
-      const lineComponents = components.filter((component) => number(component, 'line_index') === lineIndex).map((component) => ({ productId: text(component, 'product_id'), quantity: number(component, 'quantity') }))
+      const lineComponents = components.filter((component) => number(component, 'line_index') === lineIndex).map((component) => {
+        const normalUnitPriceCents = optionalNumber(component, 'normal_unit_price_cents')
+        return {
+          productId: text(component, 'product_id'),
+          quantity: number(component, 'quantity'),
+          ...(normalUnitPriceCents === undefined ? {} : { normalUnitPriceCents }),
+        }
+      })
       const stockMovementIds = movements.filter((movement) => number(movement, 'line_index') === lineIndex).map((movement) => text(movement, 'movement_id'))
       const type = text(row, 'type')
       if (type === 'product') return { type, productId: text(row, 'product_id'), lotId: text(row, 'lot_id'), quantity: number(row, 'quantity'), unitPriceCents: number(row, 'unit_price_cents'), unitCostCents: number(row, 'unit_cost_cents'), stockMovementIds }
@@ -369,7 +380,7 @@ export class SqliteStorage implements Storage {
       const inSql = placeholders(ids.length)
       const [lines, components, movements] = await Promise.all([
         tx.query(`SELECT ${saleLineColumns} FROM sale_lines WHERE sale_id IN (${inSql}) ORDER BY sale_id, line_index`, ids),
-        tx.query(`SELECT sale_id, line_index, component_index, product_id, quantity FROM sale_line_components WHERE sale_id IN (${inSql}) ORDER BY sale_id, line_index, component_index`, ids),
+        tx.query(`SELECT sale_id, line_index, component_index, product_id, quantity, normal_unit_price_cents FROM sale_line_components WHERE sale_id IN (${inSql}) ORDER BY sale_id, line_index, component_index`, ids),
         tx.query(`SELECT sale_id, line_index, movement_id FROM sale_line_movements WHERE sale_id IN (${inSql}) ORDER BY sale_id, line_index, movement_id`, ids),
       ])
       const keyOf = (row: SqlRow) => `${text(row, 'sale_id')}:${number(row, 'line_index')}`

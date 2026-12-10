@@ -40,7 +40,7 @@ describe('esquema y migraciones SQLite', () => {
     await driver.close()
   })
 
-  it('migra una base nueva a v1 con todas las tablas y claves foráneas activas', async () => {
+  it('migra una base nueva a v3 con todas las tablas y claves foráneas activas', async () => {
     await applyMigrations(driver)
 
     const version = await driver.query<{ user_version: number }>('PRAGMA user_version')
@@ -48,8 +48,9 @@ describe('esquema y migraciones SQLite', () => {
     const tables = await driver.query<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
     )
+    const componentColumns = await driver.query<{ name: string }>("PRAGMA table_info('sale_line_components')")
 
-    expect(version[0]?.user_version).toBe(2)
+    expect(version[0]?.user_version).toBe(3)
     expect(foreignKeys[0]?.foreign_keys).toBe(1)
     const tableNames = tables.map(({ name }) => name)
     expect(tableNames).toHaveLength(20)
@@ -63,6 +64,34 @@ describe('esquema y migraciones SQLite', () => {
         'purchase_lines', 'supplier_payments',
       ]),
     )
+    expect(componentColumns.map(({ name }) => name)).toContain('normal_unit_price_cents')
+  })
+
+  it('conserva el precio normal de los componentes de combo en las líneas de venta', async () => {
+    await applyMigrations(driver)
+    await seedProductAndSession()
+    await driver.execute("INSERT INTO combos (id, name, price_cents, active) VALUES ('combo-1', 'Combo', 9000, 1)")
+    const storage = new SqliteStorage(driver)
+    const sale = {
+      id: 'sale-combo-price',
+      cashSessionId: 'session-1',
+      sellerId: 'seller-1',
+      lines: [{
+        type: 'combo' as const,
+        comboId: 'combo-1',
+        quantity: 1,
+        unitPriceCents: 9000,
+        components: [{ productId: 'product-1', quantity: 1, normalUnitPriceCents: 15000 }],
+        stockMovementIds: [],
+      }],
+      totalCents: 9000,
+      payment: { type: 'qr' as const, receiptConfirmed: true as const },
+      createdAt: '2026-12-10T10:00:00.000Z',
+    }
+
+    await storage.repositories.sales.add(sale)
+
+    await expect(storage.repositories.sales.list()).resolves.toEqual([sale])
   })
 
   it('no vuelve a ejecutar una migración ya aplicada', async () => {
@@ -264,11 +293,11 @@ describe('esquema y migraciones SQLite', () => {
     await expect(driver.execute("DELETE FROM sale_line_movements WHERE sale_id = 'immutable-sale'")).rejects.toThrow()
   })
 
-  it('aplica una migración v2 de prueba y conserva filas de v1', async () => {
+  it('aplica una migración posterior y conserva filas existentes', async () => {
     await applyMigrations(driver)
     await driver.execute("INSERT INTO categories (id, name, expiry_alert_days) VALUES ('cat-1', 'Bebidas', 7)")
     const testV2: Migration = {
-      version: 3,
+      version: 4,
       sql: "ALTER TABLE categories ADD COLUMN migration_note TEXT NOT NULL DEFAULT 'v3';",
     }
 
@@ -278,7 +307,7 @@ describe('esquema y migraciones SQLite', () => {
     const category = await driver.query<{ id: string; migration_note: string }>(
       'SELECT id, migration_note FROM categories WHERE id = ?', ['cat-1'],
     )
-    expect(version[0]?.user_version).toBe(3)
+    expect(version[0]?.user_version).toBe(4)
     expect(category).toEqual([{ id: 'cat-1', migration_note: 'v3' }])
   })
 

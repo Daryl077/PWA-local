@@ -7,6 +7,12 @@ export type Migration = { version: number; sql: string }
 export const migrations: readonly Migration[] = [
   { version: 1, sql: schemaV1 },
   { version: 2, sql: immutableTriggerSql },
+  {
+    version: 3,
+    sql: `ALTER TABLE sale_line_components
+      ADD COLUMN normal_unit_price_cents INTEGER
+      CHECK (normal_unit_price_cents IS NULL OR (typeof(normal_unit_price_cents) = 'integer' AND normal_unit_price_cents >= 0));`,
+  },
 ]
 
 export async function applyMigrations(
