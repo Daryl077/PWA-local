@@ -529,6 +529,9 @@ describe('registerSale: idempotencia y transacción', () => {
 describe('registerSale: transacción concurrente en SQLite (RNF-PLA-04)', () => {
   async function createSqliteContext(quantity: number) {
     const storage: SqliteStorage = await createTestSqliteStorage()
+    await storage.repositories.users.put({
+      id: SELLER, name: 'Vendedor', role: 'seller', active: true, passwordHash: 'hash',
+    })
     await storage.repositories.categories.put(CATEGORY)
     await storage.repositories.products.put(PRODUCT)
     await storage.repositories.lots.put({
@@ -613,11 +616,15 @@ describe('registerSale: transacción concurrente en SQLite (RNF-PLA-04)', () => 
 
   it('no persiste la venta si falla el guardado de un movimiento de stock', async () => {
     const { storage, inventory, sales } = await createSqliteContext(5)
-    const originalAdd = storage.repositories.stockMovements.add.bind(storage.repositories.stockMovements)
-    storage.repositories.stockMovements.add = async (movement) => {
-      if (movement.type === 'sale') throw new Error('Fallo simulado al guardar movimiento')
-      await originalAdd(movement)
-    }
+    const originalTransaction = storage.transaction.bind(storage)
+    storage.transaction = async (work) => originalTransaction(async (repositories) => {
+      const originalAdd = repositories.stockMovements.add.bind(repositories.stockMovements)
+      repositories.stockMovements.add = async (movement) => {
+        if (movement.type === 'sale') throw new Error('Fallo simulado al guardar movimiento')
+        await originalAdd(movement)
+      }
+      return work(repositories)
+    })
 
     try {
       const result = await sales.registerSale({

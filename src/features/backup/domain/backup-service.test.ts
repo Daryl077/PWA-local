@@ -428,34 +428,36 @@ async function addSale(id: string, quantity: number): Promise<void> {
       openingFloatCents: 0,
     })
   }
-  await storage.repositories.sales.add({
-    id,
-    cashSessionId: 'cash-1',
-    sellerId: 'owner-1',
-    lines: [
-      {
-        type: 'product',
-        productId: 'prod-1',
-        lotId: 'lot-1',
-        quantity,
-        unitPriceCents: 1000,
-        unitCostCents: 600,
-        stockMovementIds: [`mov-${id}`],
-      },
-    ],
-    totalCents: quantity * 1000,
-    payment: { type: 'cash', receivedCents: quantity * 1000, changeCents: 0 },
-    createdAt: '2026-12-01T12:01:00Z',
-  })
-  await storage.repositories.stockMovements.add({
-    id: `mov-${id}`,
-    productId: 'prod-1',
-    lotId: 'lot-1',
-    occurredAt: '2026-12-01T12:01:00Z',
-    userId: 'owner-1',
-    type: 'sale',
-    quantity,
-    saleId: id,
+  await storage.transaction(async (repos) => {
+    await repos.sales.add({
+      id,
+      cashSessionId: 'cash-1',
+      sellerId: 'owner-1',
+      lines: [
+        {
+          type: 'product',
+          productId: 'prod-1',
+          lotId: 'lot-1',
+          quantity,
+          unitPriceCents: 1000,
+          unitCostCents: 600,
+          stockMovementIds: [`mov-${id}`],
+        },
+      ],
+      totalCents: quantity * 1000,
+      payment: { type: 'cash', receivedCents: quantity * 1000, changeCents: 0 },
+      createdAt: '2026-12-01T12:01:00Z',
+    })
+    await repos.stockMovements.add({
+      id: `mov-${id}`,
+      productId: 'prod-1',
+      lotId: 'lot-1',
+      occurredAt: '2026-12-01T12:01:00Z',
+      userId: 'owner-1',
+      type: 'sale',
+      quantity,
+      saleId: id,
+    })
   })
 }
 

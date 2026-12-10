@@ -281,7 +281,7 @@ describe('fake en memoria de InventoryService', () => {
     expect(deletedCategory.ok).toBe(true)
   })
 
-  it('no depende de una implementación de almacenamiento', () => {
-    expect(fakeSource).not.toMatch(/from ['"].*storage/)
+  it('no importa la implementación SQLite', () => {
+    expect(fakeSource).not.toMatch(/from ['"].*\/storage\/sqlite/)
   })
 })

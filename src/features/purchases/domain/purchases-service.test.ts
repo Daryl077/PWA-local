@@ -45,6 +45,9 @@ describe('PurchasesServiceImpl (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
   beforeEach(async () => {
     storage = new MemoryStorage()
     storageImpl = await createTestSqliteStorage()
+    await storageImpl.repositories.users.put({
+      id: 'owner-user-id', name: 'Dueño', role: 'owner', active: true, passwordHash: 'hash',
+    })
     ownerAuth = createTestAuth('owner')
     sellerAuth = createTestAuth('seller')
     inventory = new InventoryServiceImpl(storage, ownerAuth, {
