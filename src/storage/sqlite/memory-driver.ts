@@ -1,11 +1,12 @@
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm'
 import type { SqlDriver, SqlExecutor, SqlRow, SqlValue } from './driver'
+import { OperationQueue } from './operation-queue'
 
 type SQLiteModule = Awaited<ReturnType<typeof sqlite3InitModule>>
 type SQLiteDatabase = InstanceType<SQLiteModule['oo1']['DB']>
 
 export class MemoryDriver implements SqlDriver {
-  private queue: Promise<void> = Promise.resolve()
+  private readonly queue = new OperationQueue()
   private closed = false
 
   private constructor(private readonly database: SQLiteDatabase) {}
@@ -20,35 +21,45 @@ export class MemoryDriver implements SqlDriver {
   }
 
   execute(sql: string, parameters?: readonly SqlValue[]): Promise<void> {
-    return this.enqueue(async () => {
+    return this.queue.run(async () => {
       this.executeNow(sql, parameters)
     })
   }
 
   query<T extends SqlRow = SqlRow>(sql: string, parameters?: readonly SqlValue[]): Promise<T[]> {
-    return this.enqueue(async () => this.queryNow<T>(sql, parameters))
+    return this.queue.run(async () => this.queryNow<T>(sql, parameters))
   }
 
   transaction<T>(work: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
-    return this.enqueue(async () => {
-      this.executeNow('BEGIN IMMEDIATE')
+    return this.queue.run(async () => {
+      let transactionOpen = false
       try {
+        this.executeNow('BEGIN IMMEDIATE')
+        transactionOpen = true
+        this.executeNow('PRAGMA defer_foreign_keys = ON')
         const result = await work({
           execute: async (sql, parameters) => this.executeNow(sql, parameters),
           query: async <TResult extends SqlRow = SqlRow>(sql: string, parameters?: readonly SqlValue[]) =>
             this.queryNow<TResult>(sql, parameters),
         })
         this.executeNow('COMMIT')
+        transactionOpen = false
         return result
       } catch (error) {
-        this.executeNow('ROLLBACK')
+        if (transactionOpen) {
+          try {
+            this.executeNow('ROLLBACK')
+          } catch {
+            // Conserva el error original, incluso si SQLite también rechaza el rollback.
+          }
+        }
         throw error
       }
     })
   }
 
   close(): Promise<void> {
-    return this.enqueue(async () => {
+    return this.queue.run(async () => {
       if (this.closed) return
       this.closed = true
       this.database.close()
@@ -78,9 +89,4 @@ export class MemoryDriver implements SqlDriver {
     if (this.closed) throw new Error('El driver SQLite ya está cerrado.')
   }
 
-  private enqueue<T>(action: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(action)
-    this.queue = result.then(() => undefined, () => undefined)
-    return result
-  }
 }

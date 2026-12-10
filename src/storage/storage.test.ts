@@ -3,6 +3,17 @@ import Dexie from 'dexie'
 import { afterEach, describe, expect, it, beforeEach } from 'vitest'
 import type { StorageSnapshot } from '../contracts/storage'
 import { StorageImpl } from './storage'
+import { runStorageContractTests } from './storage-contract-tests'
+
+runStorageContractTests('Dexie', async () => {
+  const storage = new StorageImpl()
+  await storage.db.delete()
+  await storage.db.open()
+  return storage
+}, async (storage) => {
+  const implementation = storage as StorageImpl
+  implementation.db.close()
+})
 
 describe('StorageImpl (Integration)', () => {
   let storage: StorageImpl

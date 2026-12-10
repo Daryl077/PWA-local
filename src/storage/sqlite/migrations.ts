@@ -1,9 +1,13 @@
 import schemaV1 from './schema-v1.sql?raw'
 import type { SqlDriver, SqlExecutor } from './driver'
+import { immutableTriggerSql } from './immutable-triggers'
 
 export type Migration = { version: number; sql: string }
 
-export const migrations: readonly Migration[] = [{ version: 1, sql: schemaV1 }]
+export const migrations: readonly Migration[] = [
+  { version: 1, sql: schemaV1 },
+  { version: 2, sql: immutableTriggerSql },
+]
 
 export async function applyMigrations(
   driver: SqlDriver,
