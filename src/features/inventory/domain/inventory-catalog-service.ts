@@ -1,17 +1,20 @@
 import type { AppError, Cents, Id, Result } from '../../../contracts/common'
-import type { Category, Product, ProductPresentation } from '../../../contracts/entities'
+import type { Category, Combo, ComboComponent, Product, ProductPresentation } from '../../../contracts/entities'
 import type { AuthService, InventoryService, ProductView } from '../../../contracts/services'
-import type { Storage } from '../../../contracts/storage'
+import type { Repositories, Storage } from '../../../contracts/storage'
 import { canDeleteCategory, createCategory, updateCategory } from './category'
 import { canDeleteProduct, createProduct, updateProduct } from './product'
 import {
   categoryInputSchema,
   partialCategoryInputSchema,
+  partialComboInputSchema,
   partialProductInputSchema,
   partialProductPresentationInputSchema,
   productInputSchema,
+  comboInputSchema,
   productPresentationInputSchema,
   type CategoryInput,
+  type ComboInput,
   type ProductInput,
   type ProductPresentationInput,
 } from './schemas'
@@ -50,6 +53,9 @@ export class InventoryServiceImpl implements Pick<
   | 'listPresentations'
   | 'createPresentation'
   | 'updatePresentation'
+  | 'listCombos'
+  | 'createCombo'
+  | 'updateCombo'
 > {
   constructor(
     private readonly storage: Storage,
@@ -209,6 +215,63 @@ export class InventoryServiceImpl implements Pick<
       if (parsed.data.priceCents !== undefined) updated.priceCents = parsed.data.priceCents
       if (parsed.data.active !== undefined) updated.active = parsed.data.active
       await repos.presentations.put(updated)
+      return { ok: true, value: updated }
+    })
+  }
+
+  async listCombos(): Promise<Combo[]> {
+    return await this.storage.repositories.combos.list()
+  }
+
+  async createCombo(input: ComboInput): Promise<Result<Combo>> {
+    if (!this.auth.can('manage_products')) return { ok: false, error: comboNotAuthorizedError() }
+
+    const parsed = comboInputSchema.safeParse(input)
+    if (!parsed.success) return { ok: false, error: comboValidationError(parsed.error.issues[0]?.message) }
+
+    return await this.storage.transaction(async (repos): Promise<Result<Combo>> => {
+      const componentError = await validateComboProducts(parsed.data.components, parsed.data.priceCents, repos)
+      if (componentError) return { ok: false, error: componentError }
+      const combo: Combo = { id: globalThis.crypto.randomUUID(), ...parsed.data, active: true }
+      await repos.combos.put(combo)
+      return { ok: true, value: combo }
+    })
+  }
+
+  async updateCombo(input: {
+    id: Id
+    name?: string
+    priceCents?: Cents
+    components?: Combo['components']
+    active?: boolean
+  }): Promise<Result<Combo>> {
+    if (!this.auth.can('manage_products')) return { ok: false, error: comboNotAuthorizedError() }
+
+    const parsed = partialComboInputSchema.safeParse({
+      name: input.name,
+      priceCents: input.priceCents,
+      components: input.components,
+      active: input.active,
+    })
+    if (!parsed.success) return { ok: false, error: comboValidationError(parsed.error.issues[0]?.message) }
+
+    return await this.storage.transaction(async (repos): Promise<Result<Combo>> => {
+      const existing = await repos.combos.get(input.id)
+      if (!existing) return { ok: false, error: comboNotFoundError() }
+      if (parsed.data.components) {
+        const componentError = await validateComboProducts(
+          parsed.data.components,
+          parsed.data.priceCents ?? existing.priceCents,
+          repos,
+        )
+        if (componentError) return { ok: false, error: componentError }
+      }
+      const updated = { ...existing }
+      if (parsed.data.name !== undefined) updated.name = parsed.data.name
+      if (parsed.data.priceCents !== undefined) updated.priceCents = parsed.data.priceCents
+      if (parsed.data.components !== undefined) updated.components = parsed.data.components
+      if (parsed.data.active !== undefined) updated.active = parsed.data.active
+      await repos.combos.put(updated)
       return { ok: true, value: updated }
     })
   }
@@ -409,6 +472,23 @@ function productNotFoundError(): AppError {
   }
 }
 
+async function validateComboProducts(
+  components: ComboComponent[],
+  comboPriceCents: Cents,
+  repositories: Repositories,
+): Promise<AppError | null> {
+  let normalPriceCents = 0
+  for (const component of components) {
+    const product = await repositories.products.get(component.productId)
+    if (!product) return comboProductNotFoundError(component.productId)
+    if (!product.active) return comboProductInactiveError(product.name)
+    normalPriceCents += component.quantity * product.priceCents
+    if (!Number.isSafeInteger(normalPriceCents)) return comboPriceWeightError()
+  }
+  if (comboPriceCents > 0 && normalPriceCents === 0) return comboPriceWeightError()
+  return null
+}
+
 function presentationValidationError(detail?: string): AppError {
   return {
     code: 'INVALID_PRESENTATION',
@@ -442,5 +522,59 @@ function presentationNotFoundError(): AppError {
     what: 'No se encontró la presentación.',
     why: 'La presentación que intentas cambiar ya no existe en este dispositivo.',
     how: 'Actualiza la lista y vuelve a intentarlo.',
+  }
+}
+
+function comboValidationError(detail?: string): AppError {
+  return {
+    code: 'INVALID_COMBO',
+    what: 'No se pudo guardar el combo.',
+    why: detail ?? 'Los datos del combo no son válidos.',
+    how: 'Revisa el nombre, los componentes, las cantidades y el precio en Bs.',
+  }
+}
+
+function comboNotAuthorizedError(): AppError {
+  return {
+    code: 'NOT_AUTHORIZED',
+    what: 'No se pudo gestionar el combo.',
+    why: 'Solo el Dueño puede crear, editar o desactivar combos.',
+    how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
+  }
+}
+
+function comboNotFoundError(): AppError {
+  return {
+    code: 'COMBO_NOT_FOUND',
+    what: 'No se encontró el combo.',
+    why: 'El combo que intentas cambiar ya no existe en este dispositivo.',
+    how: 'Actualiza la lista de combos y vuelve a intentarlo.',
+  }
+}
+
+function comboProductNotFoundError(productId: Id): AppError {
+  return {
+    code: 'COMBO_PRODUCT_NOT_FOUND',
+    what: 'No se pudo guardar el combo.',
+    why: `El producto ${productId} no existe en el inventario.`,
+    how: 'Actualiza la lista de productos y elige uno que exista.',
+  }
+}
+
+function comboProductInactiveError(productName: string): AppError {
+  return {
+    code: 'COMBO_PRODUCT_INACTIVE',
+    what: 'No se pudo guardar el combo.',
+    why: `El producto ${productName} está inactivo.`,
+    how: 'Activa el producto o elige otro para el combo.',
+  }
+}
+
+function comboPriceWeightError(): AppError {
+  return {
+    code: 'COMBO_INVALID_NORMAL_PRICE',
+    what: 'No se pudo guardar el combo.',
+    why: 'El total de precios normales de sus componentes debe ser mayor que cero y seguro para calcular el reparto.',
+    how: 'Ajusta los precios normales de los productos y vuelve a guardar el combo.',
   }
 }

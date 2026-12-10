@@ -87,6 +87,52 @@ describe('InventoryServiceImpl unificado', () => {
     await expect(storage.repositories.presentations.list()).resolves.toEqual([])
   })
 
+  it('el Dueño crea, edita y desactiva combos conservando sus componentes', async () => {
+    const storage = new MemoryStorage()
+    await storage.products.put(product)
+    const service = new InventoryServiceImpl(storage, createAuth())
+    const components = [{ productId: product.id, quantity: 2 }]
+
+    const created = await service.createCombo({ name: 'Dos cervezas', priceCents: 2500, components })
+    expect(created).toMatchObject({ ok: true, value: { active: true, components } })
+    if (!created.ok) return
+    const updated = await service.updateCombo({ id: created.value.id, priceCents: 2400 })
+    expect(updated).toMatchObject({ ok: true, value: { priceCents: 2400, components } })
+    const deactivated = await service.updateCombo({ id: created.value.id, active: false })
+    expect(deactivated).toMatchObject({ ok: true, value: { active: false, components } })
+    await expect(storage.repositories.combos.get(created.value.id)).resolves.toMatchObject({ active: false, components })
+  })
+
+  it('calcula combos disponibles con el mínimo de stock por cantidad requerida', async () => {
+    const storage = new MemoryStorage()
+    await storage.products.put(product)
+    const service = new InventoryServiceImpl(storage, createAuth())
+    await service.receiveLot({ productId: product.id, quantity: 5, expiryDate: '2027-01-01', unitCostCents: 800, userId: 'owner-1' })
+    const created = await service.createCombo({
+      name: 'Dos cervezas', priceCents: 2500, components: [{ productId: product.id, quantity: 2 }],
+    })
+    expect(created.ok).toBe(true)
+    if (!created.ok) return
+
+    await expect(service.getComboAvailability(created.value.id, '2026-12-01')).resolves.toMatchObject({
+      ok: true, value: { availableQuantity: 2 },
+    })
+  })
+
+  it('rechaza la gestión de combos al Vendedor en el caso de uso', async () => {
+    const storage = new MemoryStorage()
+    await storage.products.put(product)
+    const sellerService = new InventoryServiceImpl(storage, createAuth(false, false, 'seller'))
+    const created = await sellerService.createCombo({
+      name: 'Combo', priceCents: 2500, components: [{ productId: product.id, quantity: 2 }],
+    })
+    expect(created).toMatchObject({ ok: false, error: { code: 'NOT_AUTHORIZED' } })
+    await storage.combos.put({ id: 'combo-existing', name: 'Combo', priceCents: 2500, active: true, components: [{ productId: product.id, quantity: 2 }] })
+    const updated = await sellerService.updateCombo({ id: 'combo-existing', active: false })
+    expect(updated).toMatchObject({ ok: false, error: { code: 'NOT_AUTHORIZED' } })
+    await expect(storage.combos.get('combo-existing')).resolves.toMatchObject({ active: true })
+  })
+
   it('devuelve productos sin costo numérico cuando no hay permiso view_costs', async () => {
     const storage = new MemoryStorage()
     await storage.products.put(product)

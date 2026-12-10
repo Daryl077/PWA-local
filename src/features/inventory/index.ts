@@ -10,6 +10,7 @@ export {
 } from './domain/inventory-service'
 export { receiveLotIntoTx } from './domain/inventory-service'
 export { CategoryScreen } from './ui/CategoryScreen'
+export { ComboScreen } from './ui/ComboScreen'
 export { ExpirationAlerts } from './ui/ExpirationAlerts'
 export { InventoryScreen } from './ui/InventoryScreen'
 export { LotScreen, type LotScreenProps } from './ui/LotScreen'

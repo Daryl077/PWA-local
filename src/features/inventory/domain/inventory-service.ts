@@ -1,6 +1,7 @@
 import type { AppError, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
-import type { Category, Lot, Role, StockMovement, WasteReason } from '../../../contracts/entities'
+import type { Category, Combo, Lot, Role, StockMovement, WasteReason } from '../../../contracts/entities'
 import type {
+  ComboAvailability,
   AuthService,
   ExpiringLot,
   InventoryService,
@@ -351,6 +352,43 @@ export class InventoryServiceImpl extends LotInventoryServiceImpl implements Inv
     return this.catalog.updateProduct(input)
   }
 
+  listCombos(): Promise<Combo[]> {
+    return this.catalog.listCombos()
+  }
+
+  createCombo(input: Parameters<InventoryService['createCombo']>[0]) {
+    return this.catalog.createCombo(input)
+  }
+
+  updateCombo(input: Parameters<InventoryService['updateCombo']>[0]) {
+    return this.catalog.updateCombo(input)
+  }
+
+  async getComboAvailability(comboId: Id, today: IsoDate): Promise<Result<ComboAvailability>> {
+    const combo = await this.repositoriesStorage.repositories.combos.get(comboId)
+    if (!combo) return { ok: false, error: comboNotFoundError(comboId) }
+    if (!combo.active || combo.components.length === 0) {
+      return { ok: true, value: { comboId, availableQuantity: 0 } }
+    }
+
+    const [products, lots, movements] = await Promise.all([
+      this.repositoriesStorage.repositories.products.list(),
+      this.repositoriesStorage.repositories.lots.list(),
+      this.repositoriesStorage.repositories.stockMovements.list(),
+    ])
+    const productsById = new Map(products.map((product) => [product.id, product]))
+    let availableQuantity = Number.MAX_SAFE_INTEGER
+
+    for (const component of combo.components) {
+      const product = productsById.get(component.productId)
+      if (!product?.active) return { ok: true, value: { comboId, availableQuantity: 0 } }
+      const productStock = getAvailableStock(lots, movements, component.productId, today)
+      availableQuantity = Math.min(availableQuantity, Math.floor(productStock / component.quantity))
+    }
+
+    return { ok: true, value: { comboId, availableQuantity } }
+  }
+
   deleteProduct(id: Id) {
     return this.catalog.deleteProduct(id)
   }
@@ -454,6 +492,15 @@ function lotAlreadyExpiredError(expiryDate: IsoDate, today: string): AppError {
     what: 'No se puede recibir un lote ya vencido.',
     why: `El lote vence el ${expiryDate} y hoy es ${today}.`,
     how: 'Si estás seguro de que quieres ingresarlo igual, confírmalo explícitamente.',
+  }
+}
+
+function comboNotFoundError(comboId: Id): AppError {
+  return {
+    code: 'COMBO_NOT_FOUND',
+    what: 'No se encontró el combo.',
+    why: `El combo ${comboId} no existe en este dispositivo.`,
+    how: 'Actualiza la lista de combos y vuelve a intentarlo.',
   }
 }
 

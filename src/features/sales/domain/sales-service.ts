@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import type { AppError, Cents, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
-import type { Payment, Product, ProductPresentation, Sale, SaleLine, StockMovement } from '../../../contracts/entities'
+import type { ComboComponent, ComboSaleLine, Payment, Product, ProductPresentation, Sale, SaleLine, StockMovement } from '../../../contracts/entities'
 import type {
   AuthService,
   CashService,
@@ -54,6 +54,12 @@ const presentationSaleLineSchema = z.object({
   quantity: z.number().int().positive().max(MAX_LINE_QUANTITY),
 })
 
+const comboSaleLineSchema = z.object({
+  type: z.literal('combo'),
+  comboId: nonEmptyId,
+  quantity: z.number().int().positive().max(MAX_LINE_QUANTITY),
+})
+
 const paymentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('cash'),
@@ -71,7 +77,7 @@ const paymentSchema = z.discriminatedUnion('type', [
 const newSaleSchema = z.object({
   id: nonEmptyId,
   sellerId: nonEmptyId,
-  lines: z.array(z.union([saleLineSchema, presentationSaleLineSchema])).min(1, 'Agrega al menos un producto a la venta.'),
+  lines: z.array(z.union([saleLineSchema, presentationSaleLineSchema, comboSaleLineSchema])).min(1, 'Agrega al menos un producto a la venta.'),
   payment: paymentSchema,
 })
 
@@ -204,6 +210,10 @@ export class SalesServiceImpl implements SalesService {
     repositories: Repositories,
     occurredAt: IsoDateTime,
   ): Promise<Result<{ lines: SaleLine[]; movements: StockMovement[]; totalCents: Cents }>> {
+    if (requested.type === 'combo') {
+      return this.prepareComboSaleLine(sale, requested, today, repositories, occurredAt)
+    }
+
     const target = await resolveSaleTarget(requested, repositories)
     if (!target.ok) return target
 
@@ -218,12 +228,82 @@ export class SalesServiceImpl implements SalesService {
     if (!allocation.ok) return { ok: false, error: saleAllocationError(allocation.error, requested, units) }
     return buildPreparedSaleLine(sale, requested, target.value, allocation.value, occurredAt, this.newId)
   }
+
+  private async prepareComboSaleLine(
+    sale: NewSale,
+    requested: Extract<NewSale['lines'][number], { type: 'combo' }>,
+    today: IsoDate,
+    repositories: Repositories,
+    occurredAt: IsoDateTime,
+  ): Promise<Result<{ lines: SaleLine[]; movements: StockMovement[]; totalCents: Cents }>> {
+    const combo = await repositories.combos.get(requested.comboId)
+    if (!combo || !combo.active) return { ok: false, error: comboUnavailableError() }
+
+    const snapshots: ComboSaleLine['components'] = []
+    const movements: StockMovement[] = []
+    let normalPriceTotalCents = 0
+    for (const component of combo.components) {
+      const prepared = await this.prepareComboComponent(component, requested.quantity, today, repositories, sale, occurredAt)
+      if (!prepared.ok) return prepared
+      snapshots.push(prepared.value.snapshot)
+      normalPriceTotalCents += prepared.value.normalPriceCents
+      if (!Number.isSafeInteger(normalPriceTotalCents)) {
+        return { ok: false, error: invalidSaleError('La suma de precios normales del combo supera el límite permitido.') }
+      }
+      movements.push(...prepared.value.movements)
+    }
+
+    if (combo.priceCents > 0 && normalPriceTotalCents === 0) {
+      return { ok: false, error: comboNormalPriceError() }
+    }
+
+    const line: ComboSaleLine = {
+      type: 'combo',
+      comboId: combo.id,
+      quantity: requested.quantity,
+      unitPriceCents: combo.priceCents,
+      components: snapshots,
+      stockMovementIds: movements.map((movement) => movement.id),
+    }
+    return {
+      ok: true,
+      value: { lines: [line], movements, totalCents: requested.quantity * combo.priceCents },
+    }
+  }
+
+  private async prepareComboComponent(
+    component: ComboComponent,
+    comboQuantity: number,
+    today: IsoDate,
+    repositories: Repositories,
+    sale: NewSale,
+    occurredAt: IsoDateTime,
+  ): Promise<Result<{ snapshot: ComboSaleLine['components'][number]; movements: StockMovement[]; normalPriceCents: Cents }>> {
+    const product = await repositories.products.get(component.productId)
+    if (!product) return { ok: false, error: comboProductNotFoundError(component.productId) }
+    if (!product.active) return { ok: false, error: comboProductInactiveError(product.name) }
+    const units = component.quantity * comboQuantity
+    if (!Number.isSafeInteger(units)) {
+      return { ok: false, error: invalidSaleError('La cantidad de un componente del combo supera el límite permitido.') }
+    }
+    const allocation = await this.inventory.allocateForSaleFromTx(repositories, product.id, units, today)
+    if (!allocation.ok) return { ok: false, error: comboStockError(allocation.error, product.name, units) }
+    return { ok: true, value: {
+      snapshot: { productId: component.productId, quantity: component.quantity, normalUnitPriceCents: product.priceCents },
+      movements: allocation.value.map((assigned) => ({
+        id: this.newId(), type: 'sale', productId: product.id, lotId: assigned.lotId,
+        quantity: assigned.quantity, saleId: sale.id, occurredAt, userId: sale.sellerId,
+      })),
+      normalPriceCents: component.quantity * product.priceCents,
+    } }
+  }
 }
 
 type SaleTarget = { product: Product; presentation: ProductPresentation | null }
+type StandardSaleInputLine = Exclude<NewSale['lines'][number], { type: 'combo' }>
 
 async function resolveSaleTarget(
-  requested: NewSale['lines'][number],
+  requested: StandardSaleInputLine,
   repositories: Repositories,
 ): Promise<Result<SaleTarget>> {
   let presentation: ProductPresentation | null = null
@@ -244,7 +324,7 @@ async function resolveSaleTarget(
 
 function saleAllocationError(
   error: AppError,
-  requested: NewSale['lines'][number],
+  requested: StandardSaleInputLine,
   requestedUnits: number,
 ): AppError {
   if (requested.type !== 'presentation' || error.code !== 'INSUFFICIENT_STOCK') return error
@@ -253,9 +333,58 @@ function saleAllocationError(
   return presentationInsufficientStockError(Math.max(0, requestedUnits - available))
 }
 
+function comboStockError(error: AppError, productName: string, requestedUnits: number): AppError {
+  if (error.code !== 'INSUFFICIENT_STOCK') return error
+  const availableMatch = error.why.match(/Quedan (\d+) unidades/)
+  const available = Number(availableMatch?.[1] ?? 0)
+  const missingUnits = Math.max(0, requestedUnits - available)
+  return {
+    code: 'INSUFFICIENT_STOCK',
+    what: 'No hay stock suficiente para vender el combo.',
+    why: `Falta ${missingUnits} ${missingUnits === 1 ? 'unidad' : 'unidades'} del producto ${productName}: necesitas ${requestedUnits} y quedan ${available}.`,
+    how: 'Reduce la cantidad del combo o pide al Dueño que ingrese o ajuste ese producto.',
+  }
+}
+
+function comboUnavailableError(): AppError {
+  return {
+    code: 'COMBO_UNAVAILABLE',
+    what: 'No se pudo vender el combo.',
+    why: 'El combo no existe o está desactivado.',
+    how: 'Actualiza la lista y elige un combo activo.',
+  }
+}
+
+function comboProductNotFoundError(productId: Id): AppError {
+  return {
+    code: 'COMBO_PRODUCT_NOT_FOUND',
+    what: 'No se pudo vender el combo.',
+    why: `El producto ${productId} de este combo ya no existe.`,
+    how: 'Pide al Dueño que revise el combo y actualice sus componentes.',
+  }
+}
+
+function comboProductInactiveError(productName: string): AppError {
+  return {
+    code: 'COMBO_COMPONENT_INACTIVE',
+    what: 'No se pudo vender el combo.',
+    why: `El producto ${productName} está inactivo.`,
+    how: 'Pide al Dueño que active el producto o edite el combo.',
+  }
+}
+
+function comboNormalPriceError(): AppError {
+  return {
+    code: 'COMBO_INVALID_NORMAL_PRICE',
+    what: 'No se pudo vender el combo.',
+    why: 'Sus productos no tienen un precio normal mayor que cero para repartir el ingreso.',
+    how: 'Pide al Dueño que actualice los precios normales y vuelva a vender el combo.',
+  }
+}
+
 function buildPreparedSaleLine(
   sale: NewSale,
-  requested: NewSale['lines'][number],
+  requested: StandardSaleInputLine,
   target: SaleTarget,
   allocation: LotAllocation[],
   occurredAt: IsoDateTime,
@@ -308,7 +437,11 @@ function buildPreparedSaleLine(
 function mergeSaleLines(lines: NewSale['lines']): Result<NewSale['lines']> {
   const quantities = new Map<string, NewSale['lines'][number]>()
   for (const line of lines) {
-    const key = line.type === 'presentation' ? `presentation:${line.presentationId}` : `product:${line.productId}`
+    const key = line.type === 'presentation'
+      ? `presentation:${line.presentationId}`
+      : line.type === 'combo'
+        ? `combo:${line.comboId}`
+        : `product:${line.productId}`
     const existing = quantities.get(key)
     const quantity = (existing?.quantity ?? 0) + line.quantity
     if (quantity > MAX_LINE_QUANTITY) {

@@ -13,6 +13,7 @@ describe('API pública del módulo de inventario (INV-003)', () => {
   it('expone los servicios, pantallas y tipos esenciales del inventario', () => {
     expect(Object.keys(publicApi).sort()).toEqual([
       'CategoryScreen',
+      'ComboScreen',
       'ExpirationAlerts',
       'InventoryScreen',
       'InventoryServiceImpl',
@@ -53,6 +54,7 @@ describe('API pública del módulo de inventario (INV-003)', () => {
       './domain/inventory-service',
       './fake',
       './ui/CategoryScreen',
+      './ui/ComboScreen',
       './ui/ExpirationAlerts',
       './ui/InventoryScreen',
       './ui/LotScreen',

@@ -45,6 +45,7 @@ describe('ExpirationAlerts e InventoryScreen', () => {
 
     expect(screen.getByRole('tab', { name: 'Productos' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Lotes' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Combos' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Categorías' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Vencimientos' })).not.toBeInTheDocument()
     expect(await screen.findByText('Todavía no hay productos.')).toBeInTheDocument()
@@ -55,6 +56,7 @@ describe('ExpirationAlerts e InventoryScreen', () => {
 
     expect(screen.getByRole('tab', { name: 'Productos' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Lotes' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Combos' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Categorías' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Vencimientos' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Vencimientos' }))

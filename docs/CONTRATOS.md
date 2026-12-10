@@ -45,6 +45,7 @@ type StockMovement =
 
 type ProductPresentation = { id: Id; productId: Id; name: string; unitsPerPresentation: number; priceCents: Cents; active: boolean };
 type ComboComponent = { productId: Id; quantity: number };
+type ComboSaleComponent = ComboComponent & { normalUnitPriceCents?: Cents };
 type Combo = { id: Id; name: string; priceCents: Cents; active: boolean; components: ComboComponent[] };
 type ProductImage = { id: Id; productId: Id; mimeType: 'image/jpeg'; dataBase64: string; createdAt: IsoDateTime };
 
@@ -53,7 +54,7 @@ type Payment =
   | { type: 'qr'; receiptConfirmed: true };
 type ProductSaleLine = { type: 'product'; productId: Id; lotId: Id; quantity: number; unitPriceCents: Cents; unitCostCents: Cents; stockMovementIds: Id[] };
 type PresentationSaleLine = { type: 'presentation'; presentationId: Id; productId: Id; quantity: number; unitsPerPresentation: number; unitPriceCents: Cents; stockMovementIds: Id[] };
-type ComboSaleLine = { type: 'combo'; comboId: Id; quantity: number; unitPriceCents: Cents; components: ComboComponent[]; stockMovementIds: Id[] };
+type ComboSaleLine = { type: 'combo'; comboId: Id; quantity: number; unitPriceCents: Cents; components: ComboSaleComponent[]; stockMovementIds: Id[] };
 type SaleLine = ProductSaleLine | PresentationSaleLine | ComboSaleLine;
 type Sale = {
   id: Id; cashSessionId: Id; sellerId: Id;
@@ -119,6 +120,7 @@ type ExpiringLot = {
   lotId: Id; productId: Id; productName: string;
   expiryDate: IsoDate; daysLeft: number; unitCostCents: Cents | null;
 };
+type ComboAvailability = { comboId: Id; availableQuantity: number };
 
 interface InventoryService {
   getStock(productId: Id, today: IsoDate): Promise<number>;
@@ -136,6 +138,10 @@ interface InventoryService {
   listPresentations(productId?: Id): Promise<ProductPresentation[]>;
   createPresentation(input: Omit<ProductPresentation, 'id' | 'active'>): Promise<Result<ProductPresentation>>;
   updatePresentation(input: { id: Id; name?: string; unitsPerPresentation?: number; priceCents?: Cents; active?: boolean }): Promise<Result<ProductPresentation>>;
+  listCombos(): Promise<Combo[]>;
+  createCombo(input: Omit<Combo, 'id' | 'active'>): Promise<Result<Combo>>;
+  updateCombo(input: { id: Id; name?: string; priceCents?: Cents; components?: ComboComponent[]; active?: boolean }): Promise<Result<Combo>>;
+  getComboAvailability(comboId: Id, today: IsoDate): Promise<Result<ComboAvailability>>;
   listLots(productId?: Id): Promise<LotView[]>;
   listMovements(filter?: { productId?: Id; from?: IsoDateTime; to?: IsoDateTime }): Promise<StockMovement[]>;
   createProduct(input: {
@@ -181,7 +187,7 @@ type NewSale = {
   id: Id; // Clave de idempotencia. Si ya existe, registerSale no la duplica y devuelve la existente.
   sellerId: Id;
   // `type: 'product'` se puede omitir para conservar los llamadores actuales.
-  lines: Array<{ type?: 'product'; productId: Id; quantity: number } | { type: 'presentation'; presentationId: Id; quantity: number }>;
+  lines: Array<{ type?: 'product'; productId: Id; quantity: number } | { type: 'presentation'; presentationId: Id; quantity: number } | { type: 'combo'; comboId: Id; quantity: number }>;
   payment: NewPayment;
 };
 

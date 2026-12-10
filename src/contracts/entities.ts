@@ -42,6 +42,9 @@ export type ProductPresentation = {
 
 export type ComboComponent = { productId: Id; quantity: number }
 
+/** Datos normales de precio guardados con una venta para mantener su reparto histórico. */
+export type ComboSaleComponent = ComboComponent & { normalUnitPriceCents?: Cents }
+
 export type Combo = {
   id: Id
   name: string
@@ -112,7 +115,7 @@ export type ComboSaleLine = {
   comboId: Id
   quantity: number
   unitPriceCents: Cents
-  components: Array<{ productId: Id; quantity: number }>
+  components: ComboSaleComponent[]
   stockMovementIds: Id[]
 }
 

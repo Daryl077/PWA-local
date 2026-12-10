@@ -352,6 +352,90 @@ describe('ReportsServiceImpl: resumen diario por turno y vendedor (RF-RPT-01, R-
 })
 
 describe('ReportsServiceImpl: ganancias y márgenes por producto (RF-RPT-02, R-07)', () => {
+  it('reparte el ingreso del combo y calcula costos de los lotes de cada componente (RF-POS-07, R-13)', async () => {
+    const storage = makeStorageWithUser('owner')
+    const ron = { ...PRODUCT_BEER, id: 'prod-ron', name: 'Ron', priceCents: 8000 }
+    const cola = { ...PRODUCT_BEER, id: 'prod-cola', name: 'Coca-Cola 2 L', priceCents: 1500 }
+    const ice = { ...PRODUCT_BEER, id: 'prod-ice', name: 'Hielo', priceCents: 500 }
+    for (const product of [ron, cola, ice]) await storage.repositories.products.put(product)
+    const componentData = [
+      { product: ron, unitCostCents: 6000, movementId: 'move-ron', lotId: 'lot-ron' },
+      { product: cola, unitCostCents: 1100, movementId: 'move-cola', lotId: 'lot-cola' },
+      { product: ice, unitCostCents: 250, movementId: 'move-ice', lotId: 'lot-ice' },
+    ]
+    for (const item of componentData) {
+      await storage.repositories.lots.put({
+        id: item.lotId, productId: item.product.id, expiryDate: '2027-01-01',
+        unitCostCents: item.unitCostCents, receivedAt: '2026-11-01T10:00:00.000Z',
+      })
+      await storage.repositories.stockMovements.add({
+        id: item.movementId, type: 'sale', productId: item.product.id, lotId: item.lotId,
+        quantity: 1, saleId: 'sale-combo-profit', userId: OWNER.id, occurredAt: '2026-12-10T10:00:00.000Z',
+      })
+    }
+    await storage.repositories.sales.add({
+      id: 'sale-combo-profit', cashSessionId: 'session-1', sellerId: OWNER.id,
+      createdAt: '2026-12-10T10:00:00.000Z', totalCents: 9000, payment: cashPayment(),
+      lines: [{
+        type: 'combo', comboId: 'combo-fiesta', quantity: 1, unitPriceCents: 9000,
+        components: [
+          { productId: ron.id, quantity: 1, normalUnitPriceCents: 8000 },
+          { productId: cola.id, quantity: 1, normalUnitPriceCents: 1500 },
+          { productId: ice.id, quantity: 1, normalUnitPriceCents: 500 },
+        ],
+        stockMovementIds: componentData.map(({ movementId }) => movementId),
+      }],
+    })
+
+    const reports = new ReportsServiceImpl({ storage, auth: createAuth('owner') })
+    const result = await reports.getProductProfits('2026-12-01', '2026-12-31')
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.map(({ productId, revenueCents, costCents, profitCents }) => ({ productId, revenueCents, costCents, profitCents }))).toEqual(expect.arrayContaining([
+      { productId: ron.id, revenueCents: 7200, costCents: 6000, profitCents: 1200 },
+      { productId: ice.id, revenueCents: 450, costCents: 250, profitCents: 200 },
+      { productId: cola.id, revenueCents: 1350, costCents: 1100, profitCents: 250 },
+    ]))
+    expect(result.value.reduce((sum, item) => sum + item.profitCents, 0)).toBe(1650)
+  })
+
+  it('asigna el centavo sobrante al primer componente cuando empatan los residuos (R-13)', async () => {
+    const storage = makeStorageWithUser('owner')
+    const products = [
+      { ...PRODUCT_BEER, id: 'prod-first', name: 'Primero', priceCents: 100 },
+      { ...PRODUCT_BEER, id: 'prod-second', name: 'Segundo', priceCents: 100 },
+      { ...PRODUCT_BEER, id: 'prod-third', name: 'Tercero', priceCents: 100 },
+    ]
+    for (const product of products) await storage.repositories.products.put(product)
+    const movements: StockMovement[] = []
+    for (const [index, product] of products.entries()) {
+      const lotId = `lot-${index}`
+      const movementId = `move-${index}`
+      await storage.repositories.lots.put({ id: lotId, productId: product.id, expiryDate: '2027-01-01', unitCostCents: 0, receivedAt: '2026-11-01T10:00:00.000Z' })
+      movements.push({ id: movementId, type: 'sale', productId: product.id, lotId, quantity: 1, saleId: 'sale-cent', userId: OWNER.id, occurredAt: '2026-12-10T10:00:00.000Z' })
+      await storage.repositories.stockMovements.add(movements[index]!)
+    }
+    await storage.repositories.sales.add({
+      id: 'sale-cent', cashSessionId: 'session-1', sellerId: OWNER.id,
+      createdAt: '2026-12-10T10:00:00.000Z', totalCents: 1, payment: cashPayment(),
+      lines: [{
+        type: 'combo', comboId: 'combo-cent', quantity: 1, unitPriceCents: 1,
+        components: products.map((product) => ({ productId: product.id, quantity: 1, normalUnitPriceCents: 100 })),
+        stockMovementIds: movements.map(({ id }) => id),
+      }],
+    })
+
+    const reports = new ReportsServiceImpl({ storage, auth: createAuth('owner') })
+    const result = await reports.getProductProfits('2026-12-01', '2026-12-31')
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.find((item) => item.productId === products[0]!.id)?.revenueCents).toBe(1)
+    expect(result.value.find((item) => item.productId === products[1]!.id)?.revenueCents).toBe(0)
+    expect(result.value.find((item) => item.productId === products[2]!.id)?.revenueCents).toBe(0)
+  })
+
   it('calcula la ganancia de una presentación con el costo de cada lote consumido (RF-INV-08)', async () => {
     const storage = makeStorageWithUser('owner')
     await seed(storage)

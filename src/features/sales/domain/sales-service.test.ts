@@ -5,7 +5,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { CashSession, Product, Sale, StockMovement, UserInfo } from '../../../contracts/entities'
 import type { AuthService, SalesService } from '../../../contracts/services'
 import { CashServiceImpl } from '../../cash'
-import { LotInventoryServiceImpl } from '../../inventory'
+import { InventoryServiceImpl } from '../../inventory'
 import { SalesServiceImpl, type SalesServiceCash } from './sales-service'
 import { MemoryStorage } from '../testing/memory-storage'
 import { StorageImpl } from '../../../storage/storage'
@@ -71,7 +71,7 @@ function createCashFake(session: CashSession | null): SalesServiceCash {
 
 type TestContext = {
   storage: MemoryStorage
-  inventory: LotInventoryServiceImpl
+  inventory: InventoryServiceImpl
   sales: SalesService
 }
 
@@ -84,7 +84,7 @@ async function createContext(
 
   let sequence = 0
   const newId = () => `id-${++sequence}`
-  const inventory = new LotInventoryServiceImpl(storage, createPermissiveAuth(), {
+  const inventory = new InventoryServiceImpl(storage, createPermissiveAuth(), {
     now: () => NOW,
     newId,
   })
@@ -100,13 +100,23 @@ async function createContext(
 }
 
 async function receiveLot(
-  inventory: LotInventoryServiceImpl,
+  inventory: InventoryServiceImpl,
+  quantity: number,
+  expiryDate: string,
+  unitCostCents: number,
+): Promise<string> {
+  return receiveProductLot(inventory, PRODUCT.id, quantity, expiryDate, unitCostCents)
+}
+
+async function receiveProductLot(
+  inventory: InventoryServiceImpl,
+  productId: string,
   quantity: number,
   expiryDate: string,
   unitCostCents: number,
 ): Promise<string> {
   const result = await inventory.receiveLot({
-    productId: PRODUCT.id,
+    productId,
     quantity,
     expiryDate,
     unitCostCents,
@@ -375,6 +385,146 @@ describe('registerSale: PEPS y vencimientos', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error.code).toBe('INSUFFICIENT_STOCK')
+    expect(storage.sales.items).toHaveLength(0)
+    expect(saleMovements(storage)).toHaveLength(0)
+  })
+})
+
+describe('registerSale: combos (RF-POS-07, R-13)', () => {
+  const ron = { ...PRODUCT, id: 'prod-ron', name: 'Ron', priceCents: 8000, costCents: 6000 }
+  const cola = { ...PRODUCT, id: 'prod-cola', name: 'Coca-Cola 2 L', priceCents: 1500, costCents: 1100 }
+  const ice = { ...PRODUCT, id: 'prod-ice', name: 'Hielo', priceCents: 500, costCents: 250 }
+  const combo = {
+    id: 'combo-fiesta', name: 'Combo fiesta', priceCents: 9000, active: true,
+    components: [
+      { productId: ron.id, quantity: 1 },
+      { productId: cola.id, quantity: 1 },
+      { productId: ice.id, quantity: 1 },
+    ],
+  }
+
+  async function seedComboContext() {
+    const context = await createContext()
+    for (const product of [ron, cola, ice]) await context.storage.products.put(product)
+    await context.storage.combos.put(combo)
+    await receiveProductLot(context.inventory, ron.id, 1, '2026-12-10', 6000)
+    await receiveProductLot(context.inventory, cola.id, 1, '2026-12-10', 1100)
+    await receiveProductLot(context.inventory, ice.id, 1, '2026-12-10', 250)
+    return context
+  }
+
+  it('vende el combo a Bs 90 y descuenta un lote de cada componente por PEPS', async () => {
+    const { storage, sales } = await seedComboContext()
+    await expect(new InventoryServiceImpl(storage, createPermissiveAuth()).getComboAvailability(combo.id, TODAY)).resolves.toMatchObject({
+      ok: true, value: { availableQuantity: 1 },
+    })
+    const result = await sales.registerSale({
+      id: 'sale-combo', sellerId: SELLER,
+      lines: [{ type: 'combo', comboId: combo.id, quantity: 1 }],
+      payment: { type: 'cash', receivedCents: 9000 },
+    }, TODAY)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.totalCents).toBe(9000)
+    expect(result.value.lines).toMatchObject([{
+      type: 'combo', comboId: combo.id, unitPriceCents: 9000,
+      components: [
+        { productId: ron.id, quantity: 1, normalUnitPriceCents: 8000 },
+        { productId: cola.id, quantity: 1, normalUnitPriceCents: 1500 },
+        { productId: ice.id, quantity: 1, normalUnitPriceCents: 500 },
+      ],
+    }])
+    expect(saleMovements(storage).map(({ productId, quantity }) => ({ productId, quantity }))).toEqual([
+      { productId: ron.id, quantity: 1 }, { productId: cola.id, quantity: 1 }, { productId: ice.id, quantity: 1 },
+    ])
+  })
+
+  it('vende dos unidades del mismo producto cuando el componente lo requiere', async () => {
+    const { storage, inventory, sales } = await createContext()
+    await storage.combos.put({
+      id: 'combo-two-beers', name: 'Dos cervezas', priceCents: 2500, active: true,
+      components: [{ productId: PRODUCT.id, quantity: 2 }],
+    })
+    await receiveLot(inventory, 4, '2026-12-10', 800)
+    await expect(inventory.getComboAvailability('combo-two-beers', TODAY)).resolves.toMatchObject({
+      ok: true, value: { availableQuantity: 2 },
+    })
+
+    const result = await sales.registerSale({
+      id: 'sale-two-beers', sellerId: SELLER,
+      lines: [{ type: 'combo', comboId: 'combo-two-beers', quantity: 1 }],
+      payment: { type: 'cash', receivedCents: 2500 },
+    }, TODAY)
+
+    expect(result.ok).toBe(true)
+    expect(saleMovements(storage).map((movement) => movement.quantity)).toEqual([2])
+    await expect(inventory.getStock(PRODUCT.id, TODAY)).resolves.toBe(2)
+  })
+
+  it('reparte un componente entre sus lotes PEPS y registra un movimiento por lote', async () => {
+    const { storage, inventory, sales } = await createContext()
+    const firstLot = await receiveLot(inventory, 2, '2026-12-05', 800)
+    const secondLot = await receiveLot(inventory, 3, '2026-12-10', 900)
+    await storage.combos.put({
+      id: 'combo-three-beers', name: 'Tres cervezas', priceCents: 4000, active: true,
+      components: [{ productId: PRODUCT.id, quantity: 3 }],
+    })
+
+    const result = await sales.registerSale({
+      id: 'sale-three-beers', sellerId: SELLER,
+      lines: [{ type: 'combo', comboId: 'combo-three-beers', quantity: 1 }],
+      payment: { type: 'cash', receivedCents: 4000 },
+    }, TODAY)
+
+    expect(result.ok).toBe(true)
+    expect(saleMovements(storage).map(({ lotId, quantity }) => ({ lotId, quantity }))).toEqual([
+      { lotId: firstLot, quantity: 2 }, { lotId: secondLot, quantity: 1 },
+    ])
+  })
+
+  it('rechaza sin stock e indica el producto faltante y las unidades', async () => {
+    const { storage, inventory, sales } = await createContext()
+    await storage.products.put(ron)
+    await storage.products.put(cola)
+    await storage.combos.put({
+      id: 'combo-short', name: 'Ron con cola', priceCents: 8500, active: true,
+      components: [{ productId: ron.id, quantity: 1 }, { productId: cola.id, quantity: 2 }],
+    })
+    await receiveProductLot(inventory, ron.id, 1, '2026-12-10', 6000)
+    await receiveProductLot(inventory, cola.id, 1, '2026-12-10', 1100)
+
+    const result = await sales.registerSale({
+      id: 'sale-short-combo', sellerId: SELLER,
+      lines: [{ type: 'combo', comboId: 'combo-short', quantity: 1 }],
+      payment: { type: 'cash', receivedCents: 8500 },
+    }, TODAY)
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'INSUFFICIENT_STOCK' } })
+    if (result.ok) return
+    expect(`${result.error.what} ${result.error.why} ${result.error.how}`).toContain('Coca-Cola 2 L')
+    expect(`${result.error.what} ${result.error.why} ${result.error.how}`).toContain('Falta 1 unidad')
+    expect(storage.sales.items).toHaveLength(0)
+    expect(saleMovements(storage)).toHaveLength(0)
+  })
+
+  it('rechaza un combo si uno de sus productos está inactivo', async () => {
+    const { storage, inventory, sales } = await createContext()
+    await storage.products.put(ron)
+    await storage.products.put({ ...cola, active: false })
+    await storage.combos.put({
+      id: 'combo-inactive-component', name: 'Ron con cola', priceCents: 8500, active: true,
+      components: [{ productId: ron.id, quantity: 1 }, { productId: cola.id, quantity: 1 }],
+    })
+    await receiveProductLot(inventory, ron.id, 1, '2026-12-10', 6000)
+
+    const result = await sales.registerSale({
+      id: 'sale-inactive-component', sellerId: SELLER,
+      lines: [{ type: 'combo', comboId: 'combo-inactive-component', quantity: 1 }],
+      payment: { type: 'cash', receivedCents: 8500 },
+    }, TODAY)
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'COMBO_COMPONENT_INACTIVE' } })
     expect(storage.sales.items).toHaveLength(0)
     expect(saleMovements(storage)).toHaveLength(0)
   })
@@ -661,7 +811,7 @@ describe('registerSale: transacción concurrente en Dexie (RNF-PLA-04)', () => {
 
     let sequence = 0
     const newId = () => `atomic-${++sequence}`
-    const inventory = new LotInventoryServiceImpl(storage, createPermissiveAuth(), { now: () => NOW, newId })
+    const inventory = new InventoryServiceImpl(storage, createPermissiveAuth(), { now: () => NOW, newId })
     const cash = new CashServiceImpl(storage, createPermissiveAuth())
     const sales = new SalesServiceImpl(storage, inventory, cash, createPermissiveAuth(), {
       now: () => NOW,
