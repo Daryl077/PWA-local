@@ -4,6 +4,12 @@ import { OperationQueue } from './operation-queue'
 
 type SQLiteModule = Awaited<ReturnType<typeof sqlite3InitModule>>
 type SQLiteDatabase = InstanceType<SQLiteModule['oo1']['DB']>
+let sqliteModule: Promise<SQLiteModule> | undefined
+
+function loadSQLiteModule(): Promise<SQLiteModule> {
+  sqliteModule ??= sqlite3InitModule()
+  return sqliteModule
+}
 
 export class MemoryDriver implements SqlDriver {
   private readonly queue = new OperationQueue()
@@ -12,7 +18,7 @@ export class MemoryDriver implements SqlDriver {
   private constructor(private readonly database: SQLiteDatabase) {}
 
   static async open(): Promise<MemoryDriver> {
-    const sqlite3 = await sqlite3InitModule()
+    const sqlite3 = await loadSQLiteModule()
     const database = new sqlite3.oo1.DB(':memory:')
     database.exec('PRAGMA foreign_keys = ON')
     const result = database.exec({ sql: 'PRAGMA foreign_keys', rowMode: 'object', returnValue: 'resultRows' })
