@@ -18,11 +18,11 @@ Quien integra (hace merge) actualiza este archivo y `MEMORY.md`. En una rama de 
   - Responsable: Persona 1. Depende de: T-002a.
   - Objetivo: Vitest y Testing Library con una prueba de ejemplo.
   - Criterios: `npm run test` pasa.
-- [x] **T-005 Almacenamiento local con Dexie**
+- [x] **T-005 Almacenamiento local**
   - Responsable: Persona 1. Depende de: T-002b.
-  - Objetivo: `src/contracts/storage.ts` con las interfaces `Repository`, `AppendOnlyRepository` y `Storage` de CONTRATOS.md, y su implementación con Dexie en `src/storage/`, con el esquema versión 1 mínimo (tabla `settings`).
+  - Objetivo: `src/contracts/storage.ts` con las interfaces `Repository`, `AppendOnlyRepository` y `Storage` de CONTRATOS.md. La implementación actual es SQLite WASM en `src/storage/sqlite/`, con migraciones versionadas y una base de datos del dispositivo.
   - Requisitos: RNF-PLA-05.
-  - Criterios: pruebas de lectura, escritura y transacción que se deshace si falla. Se autoriza `fake-indexeddb` solo para pruebas.
+  - Criterios: pruebas de lectura, escritura, migración y transacción que se deshace si falla; `MemoryDriver` se usa en pruebas.
 
 ## Fase 1: Seguridad y Roles Locales (Persona 1)
 - [x] **T-015a Tipos y Contratos del Dominio**
@@ -99,10 +99,10 @@ Quien integra (hace merge) actualiza este archivo y `MEMORY.md`. En una rama de 
 - [x] **INV-012 Servicio de inventario y almacenamiento de lotes** (`LotInventoryServiceImpl`)
 - [x] **INV-013 Pantalla de lotes e ingreso de mercadería** (`LotForm`, `LotList`, `LotScreen`)
 
-## Ola 0 — Saneamiento, Contratos y Dexie v2
-- [x] **T-016 Ola 0: Saneamiento, contratos finales, Dexie v2 y preparación de carriles**
+## Ola 0 — Saneamiento y contratos
+- [x] **T-016 Ola 0: Saneamiento, contratos finales y preparación de carriles**
   - Responsable: Integrador. Depende de: T-015b, INV-013.
-  - Objetivo: Ignorar `.kilo/` y `.worktrees/` en lint/vitest, cerrar `src/contracts/` y `docs/CONTRATOS.md` (incluyendo `listLots`, `listMovements`, `listExpenses`, `getSessionSummary`, `listSales`, `PurchasesService`, `ReportsService`), migrar Dexie a v2 (`suppliers`, `purchases`, `supplierPayments`), actualizar `AGENTS.md`, `MEMORY.md`, `docs/` y `specs/`, y preparar los 7 worktrees.
+  - Objetivo: Ignorar `.kilo/` y `.worktrees/` en lint/vitest, cerrar `src/contracts/` y `docs/CONTRATOS.md` (incluyendo `listLots`, `listMovements`, `listExpenses`, `getSessionSummary`, `listSales`, `PurchasesService`, `ReportsService`), y preparar los carriles. La persistencia inicial se reemplazó por SQLite en A1–A5; su estado actual se documenta en I1/I2.
   - Requisitos: RF-COM-01, RF-COM-03, RF-COM-07, RNF-PLA-05.
   - Criterios: `npm run lint`, `npm run typecheck`, `npm run test` y `npm run build` pasan; prueba de migración v1->v2 conserva datos.
 
@@ -146,7 +146,12 @@ Quien integra (hace merge) actualiza este archivo y `MEMORY.md`. En una rama de 
 ## Ola 2 — Integración final
 - [ ] **T-024 Ola 2: Integración final, eliminación de prototipos y navegación por rol**
   - Responsable: Integrador. Depende de: T-017, T-018, T-019, T-020, T-021, T-022, T-023.
-  - Objetivo: Hacer merge de los 7 carriles, eliminar `src/app/PrototypeScreen.tsx`, `src/app/demo-seed.ts` y `src/app/InventoryRoute.tsx`, cablear todos los servicios reales sobre `StorageImpl` en `src/main.tsx` / `src/app-root.tsx`, configurar navegación diferenciada Dueño vs Vendedor en `src/app/routes.tsx` y `src/app.tsx` (barra inferior 360 px con "Más" para admin + sidebar en `md:`), actualizar `src/app.test.tsx`, compactar `MEMORY.md` y verificar PWA offline en `npm run preview`.
+  - Objetivo: Integrar los carriles, eliminar prototipos, cablear los servicios reales sobre `SqliteStorage`, configurar navegación diferenciada Dueño/Vendedor, actualizar pruebas y documentación, y verificar la PWA offline en `npm run preview`.
   - Requisitos: RF-SEG-02, RF-SEG-04, RNF-PLA-01, RNF-PLA-02, RNF-PLA-05.
   - Criterios: Cero prototipos en código ni tests; `npm run lint`, `npm run typecheck`, `npm run test` y `npm run build` en verde; prueba offline manual en `npm run preview`.
-  - Pendiente: la prueba offline manual no pudo completarse; ver `docs/HANDOFF.md` (RNF-PLA-05).
+  - Integración y verificaciones automáticas completadas en A5/I1. Pendiente: la prueba offline manual en dispositivo real; ver `docs/RELEASE.md` y `docs/HANDOFF.md` (RNF-PLA-01 y RNF-PLA-05).
+
+## Migración SQLite e integración de funciones
+- [x] **A1–A5 Prueba, esquema, repositorios, respaldo y conexión SQLite** · RNF-PLA-05, RNF-PLA-06
+- [x] **I1 Integración SQLite con presentaciones, combos e imágenes** · RF-INV-08, RF-INV-09, RF-POS-07
+- [x] **I2 Documentación posterior a la integración** · documentación de almacenamiento y contratos

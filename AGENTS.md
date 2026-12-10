@@ -12,7 +12,7 @@ Aplicación web instalable (PWA) que funciona sin internet, para gestionar una l
 ## Stack y estructura
 - Un solo proyecto, sin backend ni monorepo. TypeScript estricto, Node.js 22 o superior, npm.
 - React 19, Vite, Tailwind CSS 4 (`@tailwindcss/vite`), enrutado nativo por hash (`src/app/routes.tsx`), Zod, vite-plugin-pwa.
-- Datos locales: Dexie (IndexedDB) sin backend.
+- Datos locales: SQLite WASM (opfs-sahpool) en un Web Worker, sin backend.
 - Pruebas: Vitest y Testing Library. Playwright se agrega más adelante.
 - Al crear el proyecto, fija las versiones exactas en `package.json` y anótalas en `MEMORY.md`.
 - Si el MCP context7 está disponible, consulta la documentación vigente de una librería antes de usar su API.
@@ -24,8 +24,8 @@ Aplicación web instalable (PWA) que funciona sin internet, para gestionar una l
 - `specs/`: especificaciones, modelos de datos y listas de tareas por bloque funcional.
 - `src/contracts/`: el código de `docs/CONTRATOS.md` (tipos, interfaces de servicios e interfaces de almacenamiento).
 - `src/app/`: composición de rutas (`routes.tsx`) y adaptadores del shell principal.
-- `src/features/<modulo>/`: un módulo por área (`auth`, `inventory`, `sales`, `cash`, `purchases`, `reports`, `backup`, `system`). Cada uno tiene `index.ts` (lo único que otros módulos pueden importar), `domain/` (reglas puras, sin React ni Dexie), `ui/` y `fake.ts` (versión en memoria del servicio, para las pruebas de otros módulos).
-- `src/storage/`: implementación con Dexie de las interfaces de `src/contracts/`. Es el único lugar que usa Dexie.
+- `src/features/<modulo>/`: un módulo por área (`auth`, `inventory`, `sales`, `cash`, `purchases`, `reports`, `backup`, `system`). Cada uno tiene `index.ts` (lo único que otros módulos pueden importar), `domain/` (reglas puras, sin React ni SQL), `ui/` y `fake.ts` (versión en memoria del servicio, para las pruebas de otros módulos).
+- `src/storage/`: implementa las interfaces con SQLite y es el único lugar que usa SQL o el driver.
 - `src/shared/`: componentes y utilidades comunes.
 - `scripts/`: utilidades de apoyo, por ejemplo `context-pack.mjs`.
 
@@ -62,11 +62,16 @@ Si un comando aún no existe, créalo en `package.json` y actualiza esta secció
 
 ## Reglas de dominio / trampas conocidas
 - Implementa primero los requisitos Must. Los Should y Could solo cuando se pidan.
-- Todo dato se lee y se escribe por las interfaces de `src/contracts/`. Dexie solo se usa dentro de `src/storage/`.
+- Todo dato se lee y se escribe por las interfaces de `src/contracts/`. SQL y el driver solo se usan dentro de `src/storage/`.
 - Los módulos hablan entre sí solo por los servicios de `src/contracts/`. En las pruebas de un módulo usa los `fake.ts` de los demás, no sus implementaciones reales.
 - El stock se guarda por lote con fecha de vencimiento. Cada cambio es un movimiento (ingreso, venta, merma, ajuste) que no se edita ni se borra. Una corrección es un movimiento nuevo.
+- El stock siempre se guarda en unidades. Una presentación (caja, paquete) descuenta cantidad por unidades por presentación, con PEPS entre lotes. Un combo solo se vende si todos sus componentes tienen stock, y su precio se reparte entre ellos en proporción a su precio normal (ver docs/REGLAS.md).
+- Las imágenes de producto son JPEG en base64 sin prefijo.
 - Una venta, sus movimientos de stock y su cobro se guardan en una sola transacción con `storage.transaction`. Si algo falla, no queda nada a medias. Registrar dos veces la misma venta (mismo `id`) no la duplica.
-- El esquema de Dexie tiene versiones. Cada cambio de tablas es una versión nueva con su migración. Nunca edites una versión ya publicada, porque se pierden o se corrompen los datos del dispositivo. Las versiones las agrega solo quien integra.
+- En una transacción usa los repositorios que recibe la transacción, nunca los globales.
+- El esquema SQLite se migra con PRAGMA user_version. Cada cambio de tablas es una migración nueva. Nunca edites una migración ya publicada.
+- Las migraciones las agrega solo quien integra.
+- El sistema no registra clientes ni ventas a crédito a clientes (decisión del proyecto). El crédito con proveedores sí existe. Los requisitos RF-RPT-03 y RF-POS-05 quedan fuera.
 - Roles: Dueño y Vendedor. Solo el Dueño crea, activa y desactiva vendedores. Los permisos se validan en los casos de uso y no solo ocultando botones.
 - Contraseñas o PIN se guardan con hash (Web Crypto, PBKDF2), nunca en texto plano. Costos, márgenes y ganancias solo se muestran al Dueño. Como los datos están en el dispositivo, esta protección tiene límites.
 - Cobro por QR: el vendedor confirma el comprobante a mano en pantalla. No se integra ninguna API bancaria.
@@ -79,6 +84,7 @@ Si un comando aún no existe, créalo en `package.json` y actualiza esta secció
 ## Forma de trabajar
 - Una tarea de `docs/TAREAS.md` por sesión. No hagas nada fuera de la tarea.
 - Escribe primero las pruebas a partir de los criterios de aceptación y comprueba que fallan. Luego implementa lo mínimo para que pasen.
+- Mientras trabajas, ejecuta solo las pruebas de tu módulo (`npx vitest run` seguido de la carpeta). La suite completa tarda unos 8 minutos: córrela una sola vez al terminar y no la interrumpas.
 - Planifica antes de tocar código cuando el cambio afecte más de 3 archivos, el esquema de datos, los permisos o el respaldo. Muestra el plan y espera confirmación.
 - Cambios pequeños: unos 5 archivos y 150 líneas nuevas por tarea. Si no caben, propón dividirla.
 - No optimices sin medir. Referencia: RNF-PLA-04, 500 ventas por hora con un cajero.
@@ -111,14 +117,14 @@ Pregunta antes de:
 - Agregar dependencias nuevas.
 - Crear archivos o carpetas fuera de la estructura descrita.
 - Cambiar `src/contracts/` o `docs/CONTRATOS.md`, porque afecta a la otra persona.
-- Cambiar el esquema de Dexie o el formato del archivo de respaldo.
+- Cambiar el esquema SQLite o el formato del archivo de respaldo.
 - Cambiar la prioridad de un requisito o agregar uno nuevo.
 - Dar al Vendedor un permiso que hoy es solo del Dueño.
 
 Nunca:
 - Editar `docs/Requerimientos.md` sin que la persona lo pida.
 - Importar archivos internos de otro módulo.
-- Modificar una versión ya publicada del esquema de Dexie.
+- Modificar una migración SQLite ya publicada.
 - Hacer push directo a `main`.
 - Usar float para dinero.
 - Desactivar lint o tests para que algo pase.
@@ -130,7 +136,8 @@ Nunca:
 - Escribe pruebas que comprueben lo que el sistema hace para el usuario (ejemplo: al vender 2 unidades, el stock baja en 2), no cómo está hecho por dentro.
 - Si tocaste ventas o stock, prueba el caso de dos lotes con PEPS de `docs/REGLAS.md` y comprueba que quedan los movimientos registrados.
 - Si tocaste permisos, prueba con un Vendedor y confirma que no ve costos ni márgenes.
-- Si tocaste el esquema, abre una base creada con la versión anterior y comprueba que la migración conserva los datos.
+- Si tocaste el esquema SQLite, abre una base creada con la versión anterior y comprueba que la migración conserva los datos.
+- Las pruebas que necesitan almacenamiento usan MemoryDriver con SqliteStorage (`src/storage/sqlite/testing.ts`).
 - Si tocaste la PWA, ejecuta `npm run build` y `npm run preview`, instala la app y pruébala sin conexión desde las herramientas del navegador.
 - Si tocaste el respaldo, exporta, importa en una base vacía y comprueba que los datos quedan iguales.
 
@@ -151,7 +158,7 @@ Nunca:
 - `ui-ux-pro-max`: solo para diseño e implementación de interfaces móviles.
 
 ### MCP
-- `context7`: usar para verificar documentación oficial de React, Vite, Dexie, vite-plugin-pwa, Workbox, Zod o Web Crypto cuando haya duda de API o versión.
+- `context7`: usar para verificar documentación oficial de React, Vite, sqlite-wasm, vite-plugin-pwa, Workbox, Zod o Web Crypto cuando haya duda de API o versión.
 
 ### Reglas
 - No usar una skill si contradice `AGENTS.md`, `docs/CONTRATOS.md` o la constitución.

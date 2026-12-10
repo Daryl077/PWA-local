@@ -36,7 +36,7 @@ Las líneas `Dep:` ya están ajustadas: ninguna tarea `[A]` ni `[B]` depende de 
 | --- | --- | --- |
 | 1 | dom 6 – lun 7 dic | P0-01, P0-02, P0-03, P1-01, P1-02 |
 | F0 | mar 9 dic | F0 contratos y retiro de clientes (autorización expresa) |
-| 5B | mar 9 – mar 10 dic | P6-23, P6-24 (presentaciones, imágenes y combos) |
+| 5B | mar 9 – mar 10 dic | ✅ P6-23, P6-24 (presentaciones, imágenes y combos) |
 | 2 | mar 8 dic | P1-03, P1-04, P1-05 |
 | 3 | mié 9 dic | P1-06, P1-08 (compuerta F1), P2-01, P2-02 |
 | 4 | jue 10 dic | P2-03, P2-06 (compuerta F2), P5-01, P5-03, P6-01 |
@@ -179,8 +179,8 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
 ### FASE 0 — Línea base
 
 - [x] [A] **F0 Contratos nuevos y retiro de clientes** · L · Dep: P1-08, P2-06 · Req: RF-INV-08, RF-INV-09, RF-POS-07
-  - Hacer: quitar clientes y crédito de venta; añadir contratos de presentación, combo, imagen JPEG y línea de venta discriminada; actualizar instantáneas y respaldo v3. Dexie conserva las tablas heredadas de clientes y agrega v4 solo para presentations, combos y productImages. El cambio a SQLite corresponde a otra rama.
-  - Listo cuando: migración v3→v4 y compatibilidad de respaldo probadas; lint, typecheck, test y build en verde.
+  - Hacer: quitar clientes y crédito de venta; añadir contratos de presentación, combo, imagen JPEG/base64 y línea de venta discriminada; actualizar instantáneas y respaldo v3. La integración I1 usa SQLite y no crea tablas de clientes.
+  - Listo cuando: contratos y validación de respaldo de los tipos nuevos probados; lint, typecheck, test y build en verde.
 
 
 - [x] [A] **P0-01 Línea base verificada** · S · Dep: —
@@ -436,11 +436,11 @@ Leyenda: **S** ≤5 archivos · **M** ~5–8 · **L** dividir en sub-pasos. `Dep
 
   - Motivo: fuera de alcance por decisión de no registrar clientes; el crédito a proveedores (RF-COM-07) se mantiene.
 
-- [ ] [A] **P6-23 Presentaciones, imágenes y combos: configuración** · M · Dep: F0 · Req: RF-INV-08, RF-INV-09, RF-POS-07
+- [x] [A] **P6-23 Presentaciones, imágenes y combos: configuración** · M · Dep: F0 · Req: RF-INV-08, RF-INV-09, RF-POS-07
   - Hacer: alta, edición y activación de presentaciones, imágenes JPEG y combos con referencias válidas a productos.
   - Listo cuando: validaciones rechazan unidades menores a 2, imágenes ajenas al formato JPEG y componentes inexistentes.
 
-- [ ] [A] **P6-24 Venta por presentación y combo** · L · Dep: F0, P6-23 · Req: RF-INV-08, RF-POS-07, R-12, R-13
+- [x] [A] **P6-24 Venta por presentación y combo** · L · Dep: F0, P6-23 · Req: RF-INV-08, RF-POS-07, R-12, R-13
   - Hacer: vender por presentación o combo, asignar PEPS por componente en una sola transacción y guardar precio vigente, reparto de precio y movimientos vinculados.
   - Listo cuando: caja x12 descuenta 8+4 entre lotes; el combo reparte Bs 90,00 como Bs 72,00/Bs 13,50/Bs 4,50 y falla sin cambios si falta stock de cualquier componente.
 

@@ -313,7 +313,7 @@ interface Storage {
   repositories: Repositories;
   // Todo o nada. Aquí se guarda una venta con sus movimientos
   transaction<T>(work: (repos: Repositories) => Promise<T>): Promise<T>;
-  // Lee todas las tablas en una sola transacción consistente.
+  // Lee todas las tablas dentro de una sola transacción BEGIN IMMEDIATE consistente.
   exportSnapshot(): Promise<StorageSnapshot>;
   // En una sola transacción vacía todas las tablas y carga la instantánea.
   // Es el único lugar permitido para vaciar tablas append-only.
@@ -323,6 +323,20 @@ interface Storage {
 
 `delete` elimina un registro por su `id`. Solo existe en `Repository<T>`, no en `AppendOnlyRepository<T>`: los repositorios append-only, como `stockMovements`, no permiten borrado. La integridad referencial (por ejemplo, no borrar una categoría que todavía tiene productos) es responsabilidad del servicio o caso de uso; `delete` no valida dependencias.
 
-`exportSnapshot` lee todas las tablas dentro de una sola transacción de lectura, para que el respaldo no mezcle datos de momentos distintos. `restoreSnapshot` borra todas las tablas y carga la instantánea dentro de una sola transacción de escritura: si algo falla, la base queda como estaba. Es el único lugar permitido para vaciar tablas append-only; los repositorios normales no ofrecen esa operación.
+`exportSnapshot` lee todas las tablas dentro de una sola transacción `BEGIN IMMEDIATE` de la cola, para que el respaldo no mezcle datos de momentos distintos. `restoreSnapshot` borra todas las tablas y carga la instantánea dentro de una sola transacción de escritura: si algo falla, la base queda como estaba. Es el único lugar permitido para vaciar tablas append-only; los repositorios normales no ofrecen esa operación.
 
-La versión 4 de Dexie agrega únicamente `presentations`, `combos` y `productImages`. Las tablas heredadas `customers` y `customerPayments` continúan declaradas para conservar datos antiguos, pero no forman parte de `Repositories`, `StorageSnapshot`, las transacciones ni el respaldo. El respaldo actual es v3; una imagen debe ser JPEG con `dataBase64` sin prefijo y contenido base64 válido.
+### Implementación SQLite
+
+La interfaz `Storage` no depende del motor. La implementación de la app es `SqliteStorage`, sobre SQLite WASM en un Web Worker con VFS `opfs-sahpool`; las pruebas usan `MemoryDriver` con una base `:memory:`. El driver y el SQL se mantienen dentro de `src/storage/`. Las transacciones serializan operaciones, usan `BEGIN IMMEDIATE` y entregan repositorios ligados a la transacción. Dentro de `Storage.transaction`, el servicio usa esos repositorios recibidos, nunca `storage.repositories` globales.
+
+El esquema se controla con `PRAGMA user_version`. Las migraciones publicadas son acumulativas y no se editan:
+
+| Versión | Cambio |
+| --- | --- |
+| v1 | Esquema relacional completo de las entidades de este contrato, incluidas presentaciones, combos, imágenes y tablas hijas de compras y ventas. No contiene tablas de clientes. |
+| v2 | Triggers de inmutabilidad para movimientos de stock, ventas y líneas, gastos de caja y pagos a proveedores. |
+| v3 | Columna `normal_unit_price_cents` en `sale_line_components`, expuesta por el contrato como `normalUnitPriceCents`, para conservar el precio normal de cada componente de combo al vender. En filas antiguas puede ser `NULL`. |
+
+`ProductPresentation` guarda nombre, producto, unidades por presentación (entero ≥ 2), precio en centavos y estado activo. `Combo` guarda un precio propio y componentes con producto y cantidad en unidades; una venta solo procede si todos tienen stock. Las líneas de venta son una unión discriminada (`product`, `presentation` o `combo`), conservan el precio vigente y enlazan los movimientos de stock generados. La venta por presentación o combo descuenta componentes por PEPS dentro de una sola transacción.
+
+`ProductImage` usa `mimeType: 'image/jpeg'` y `dataBase64` sin prefijo, validado como base64. El repositorio convierte el contenido a BLOB al guardarlo y vuelve a base64 al leerlo. Las presentaciones, combos e imágenes forman parte de `Repositories`, `StorageSnapshot`, la validación de respaldo y la restauración. No existen repositorios ni tablas de clientes; el crédito con proveedores (`RF-COM-07`) permanece.

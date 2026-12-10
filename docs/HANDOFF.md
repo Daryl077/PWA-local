@@ -1,42 +1,40 @@
 # HANDOFF — se sobrescribe en cada checkpoint
 
-- Actualizado: 2026-12-09 (America/La_Paz)
+- Actualizado: 2026-12-10 (America/La_Paz)
 - Rama: `plan/correccion-total`
-- Estado: F0 completo; suite completa y VC verdes. El siguiente paso es P6-23.
-- Commit previo a F0: `c47c017 fix: correcciones previas a F0`.
-- Commit F0: se registra en el commit que contiene este HANDOFF; trailer `Plan-Task: F0`.
-- No se hizo push.
+- Estado: integración I1 y documentación I2 terminadas. No se hizo push.
+- Este checkpoint incluye el commit `Plan-Task: I2`.
 
 ## Hecho
 
-- Quitados el módulo Clientes, el pago a crédito de ventas, el reporte de cuentas por cobrar y sus rutas, servicios, fakes y pruebas. El crédito con proveedores se mantiene.
-- Agregados contratos y validación de `ProductPresentation`, `Combo`, `ProductImage` JPEG/base64 y unión discriminada `SaleLine` con movimientos enlazados.
-- Dexie v4 agrega solo `presentations`, `combos` y `productImages`; v1–v3 no se editaron. Las tablas heredadas de clientes siguen declaradas y sus filas sobreviven la migración, pero no aparecen en repositorios, instantáneas ni respaldo.
-- Instantáneas y respaldo v3 incluyen las entidades nuevas. Se migran respaldos v1/v2 sin saldos de clientes; los respaldos v2 con datos de clientes o ventas a crédito se rechazan para evitar perder esos saldos.
-- `docs/Requerimientos.md`, `docs/REGLAS.md`, `docs/CONTRATOS.md` y la sección 0.5 del plan están actualizados. P6-08 a P6-10 quedan diferidas. P6-23 y P6-24 son las siguientes tareas [A].
+- F0 quitó clientes, el pago de venta a crédito y cuentas por cobrar. Se mantiene el crédito con proveedores (`RF-COM-07`).
+- A1–A5 reemplazaron Dexie por SQLite WASM en un Web Worker con `opfs-sahpool`; la app usa `SqliteStorage`. No hay migración de datos antiguos.
+- El esquema SQLite está en `user_version` 3: v1 esquema completo; v2 triggers de inmutabilidad; v3 columna `normal_unit_price_cents` para el precio normal de componentes de combo.
+- I1 integró ambas ramas. Se resolvió el único conflicto en `sales-service.ts`, conservando presentaciones/combos y usando en las transacciones los repositorios recibidos, incluida la sesión de caja.
+- Las pruebas de integración SQLite cubren PEPS de presentación entre dos lotes, combo, caja, ganancias y respaldo con imagen/presentación/combo/líneas de venta.
+- P6-23 y P6-24 quedan marcadas completas en `docs/PLAN-CORRECCION.md`.
 
 ## Verificación
 
-- `npm run lint`: verde.
-- `npm run typecheck`: verde.
-- `npm run test`: 532/532 en 52 archivos.
-- `npm run build`: verde; queda el aviso de chunk principal mayor a 500 kB.
-- `git diff --check`: verde.
+- `npm run lint`: verde; `npm run typecheck`: verde; `npm run build`: verde.
+- `npm run test`: 594/594, 60 archivos; 445,96 s.
+- El build conserva el aviso de chunk principal de 608,91 kB.
+- La prueba manual offline en teléfono no se ha hecho; RNF-PLA-01 y RNF-PLA-05 siguen 🟡.
 
 ## Para revisión humana
 
-- Contratos F0, líneas de venta y esquema de respaldo: este commit F0.
-- Dexie v3 heredado (clientes): `3180842`; Dexie v4 nuevo: este commit F0.
-- Ventas/caja transaccionales: `79220f4` (P3-04), `6811a2d` (P3-05).
-- Contratos y permisos revisados en P2: `6d3798e`, `b2602e6`, `53d2401`; cierre P2-06: `0d1d83c`.
-- Compuerta P1-08: `d2ff18b`.
+- Contratos y retiro de clientes: `b43a45c` (F0).
+- Driver, esquema y migraciones SQLite: `58f12c4` (A2).
+- Repositorios y transacciones SQLite: `c812551` (A3).
+- Conexión SQLite a la app/PWA: `b10451e` (A5).
+- Integración de ramas: `eb5bf05`, `96ab85d`; precio normal de combo/migración v3: `ab8e90f`, `a6b32ab`; integración de venta y respaldo: `b684d06` (I1).
+- Contratos y permisos P2: `a95683a`, `caf188d`, `62886dc`, `6d3798e`, `b2602e6`, `53d2401`, `8e8f53e`, `0d1d83c`.
 
-## Decisiones y riesgos a revisar
+## Riesgos y pendientes
 
-- El cálculo de ganancias actual solo procesa líneas de producto; P6-24 debe definir y probar el reparto de ingresos/costos de presentaciones y combos.
-- El importador conserva validación histórica v2 para detectar saldos de clientes y rechazarlos; no los descarta ni los restaura en el nuevo modelo.
-- La base de datos SQLite queda a cargo de otra rama.
+- Revisar con cuidado los contratos SQL/mapeos de líneas de combo y las transacciones ligadas a sus repositorios.
+- Hacer las pruebas manuales de Android/iPhone y simulacro de restauración indicados en `docs/RELEASE.md` antes de cerrar P7-06.
 
 ## Siguiente paso exacto
 
-- Empezar P6-23: gestión de presentaciones, imágenes JPEG y combos contra los contratos F0; prueba primero. No iniciar P6-24 hasta cerrar P6-23.
+- Completar la lista manual de Android/iPhone y el simulacro de restauración de `docs/RELEASE.md`; registrar resultados antes de cerrar P7-06 o cambiar RNF-PLA-01/RNF-PLA-05 a ✅.
