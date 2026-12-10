@@ -94,6 +94,31 @@ describe('esquema y migraciones SQLite', () => {
     await expect(storage.repositories.sales.list()).resolves.toEqual([sale])
   })
 
+  it('migra una base v2 conservando componentes de ventas existentes', async () => {
+    await applyMigrations(driver, migrations.slice(0, 2))
+    await seedProductAndSession()
+    await driver.execute("INSERT INTO combos (id, name, price_cents, active) VALUES ('combo-old', 'Combo anterior', 9000, 1)")
+    await driver.execute("INSERT INTO sales (id, cash_session_id, seller_id, total_cents, payment_type, receipt_confirmed, created_at) VALUES ('sale-old', 'session-1', 'seller-1', 9000, 'qr', 1, '2026-12-09T12:01:00.000Z')")
+    await driver.execute("INSERT INTO sale_lines (sale_id, line_index, type, combo_id, quantity, unit_price_cents) VALUES ('sale-old', 0, 'combo', 'combo-old', 1, 9000)")
+    await driver.execute("INSERT INTO sale_line_components (sale_id, line_index, component_index, product_id, quantity) VALUES ('sale-old', 0, 0, 'product-1', 1)")
+
+    await applyMigrations(driver)
+
+    const storage = new SqliteStorage(driver)
+    const component = await driver.query<{ quantity: number; normal_unit_price_cents: number | null }>(
+      "SELECT quantity, normal_unit_price_cents FROM sale_line_components WHERE sale_id = 'sale-old'",
+    )
+    const sales = await storage.repositories.sales.list()
+    const version = await driver.query<{ user_version: number }>('PRAGMA user_version')
+    expect(version[0]?.user_version).toBe(3)
+    expect(component).toEqual([{ quantity: 1, normal_unit_price_cents: null }])
+    expect(sales[0]?.lines[0]).toEqual({
+      type: 'combo', comboId: 'combo-old', quantity: 1, unitPriceCents: 9000, components: [
+        { productId: 'product-1', quantity: 1 },
+      ], stockMovementIds: [],
+    })
+  })
+
   it('no vuelve a ejecutar una migración ya aplicada', async () => {
     await applyMigrations(driver)
     await driver.execute("INSERT INTO categories (id, name, expiry_alert_days) VALUES ('cat-1', 'Bebidas', 7)")
