@@ -1,13 +1,13 @@
 // @vitest-environment node
-// Web Crypto (crypto.subtle) y fake-indexeddb no existen en jsdom.
-import 'fake-indexeddb/auto'
+// Web Crypto (crypto.subtle) no existe en jsdom.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Cents, Id } from '../../../contracts/common'
 import type { Sale, UserRecord } from '../../../contracts/entities'
 import type { Repositories } from '../../../contracts/storage'
 import { formatCents } from '../../../shared/money'
-import { StorageImpl } from '../../../storage/storage'
+import { createTestSqliteStorage } from '../../../storage/sqlite/testing'
+import type { SqliteStorage } from '../../../storage/sqlite/sqlite-storage'
 import { AuthServiceImpl, hashPassword } from '../../auth'
 import { LotInventoryServiceImpl } from '../../inventory'
 import { SalesServiceImpl } from '../../sales'
@@ -15,7 +15,7 @@ import { CashServiceImpl } from './cash-service'
 
 const PASSWORD = 'clave-segura'
 
-let storage: StorageImpl
+let storage: SqliteStorage
 let auth: AuthServiceImpl
 let cash: CashServiceImpl
 let sellerId: Id
@@ -36,22 +36,13 @@ async function loginSeller(name: string): Promise<void> {
 }
 
 beforeEach(async () => {
-  storage = new StorageImpl()
-  await storage.db.open()
-  await storage.db.users.clear()
-  await storage.db.cashSessions.clear()
-  await storage.db.cashExpenses.clear()
-  await storage.db.sales.clear()
-  await storage.db.categories.clear()
-  await storage.db.products.clear()
-  await storage.db.lots.clear()
-  await storage.db.stockMovements.clear()
+  storage = await createTestSqliteStorage()
   auth = new AuthServiceImpl(storage)
   cash = new CashServiceImpl(storage, auth)
 })
 
-afterEach(() => {
-  storage.db.close()
+afterEach(async () => {
+  await storage.close()
 })
 
 describe('CashService: apertura de turno (RF-CAJ-01)', () => {
@@ -249,6 +240,24 @@ describe('CashService: resumen de sesión (RF-CAJ-03, R-08)', () => {
       cashSessionId: sessionId,
       amountCents: 45_00,
       description: 'Gasto',
+    })
+
+    await storage.repositories.categories.put({ id: 'cash-summary-category', name: 'Bebidas', expiryAlertDays: 30 })
+    await storage.repositories.products.put({
+      id: 'p1', name: 'Bebida 1', categoryId: 'cash-summary-category', priceCents: 13_500,
+      costCents: 10_000, minStock: 0, isFavorite: false, active: true,
+    })
+    await storage.repositories.products.put({
+      id: 'p2', name: 'Bebida 2', categoryId: 'cash-summary-category', priceCents: 4_500,
+      costCents: 3_000, minStock: 0, isFavorite: false, active: true,
+    })
+    await storage.repositories.lots.put({
+      id: 'l1', productId: 'p1', expiryDate: '2027-01-01', unitCostCents: 10_000,
+      receivedAt: new Date().toISOString(),
+    })
+    await storage.repositories.lots.put({
+      id: 'l2', productId: 'p2', expiryDate: '2027-01-01', unitCostCents: 3_000,
+      receivedAt: new Date().toISOString(),
     })
 
     await storage.repositories.sales.add({

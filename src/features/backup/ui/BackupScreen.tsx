@@ -36,6 +36,7 @@ export function BackupScreen({
   const [backupPreview, setBackupPreview] = useState<BackupPreview | null>(null)
   const [currentCounts, setCurrentCounts] = useState({ products: 0, sales: 0, users: 0 })
   const [preBackupError, setPreBackupError] = useState<string | null>(null)
+  const [isProcessingBackup, setIsProcessingBackup] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -58,6 +59,7 @@ export function BackupScreen({
   const handleExport = useCallback(async () => {
     setStatus('idle')
     setMessage('')
+    setIsProcessingBackup(true)
     try {
       const blob = await backupService.exportBackup()
       const file = new File([blob], EXPORT_FILE_NAME, { type: 'application/json' })
@@ -68,6 +70,8 @@ export function BackupScreen({
     } catch {
       setStatus('error')
       setMessage('No se pudo exportar el respaldo. Inténtalo de nuevo.')
+    } finally {
+      setIsProcessingBackup(false)
     }
   }, [backupService])
 
@@ -75,6 +79,7 @@ export function BackupScreen({
     if (!importFile) return
     setStatus('idle')
     setMessage('')
+    setIsProcessingBackup(true)
     try {
       const preview = await previewBackupFile(importFile)
       if (!preview.ok) {
@@ -107,6 +112,8 @@ export function BackupScreen({
     } catch {
       setStatus('error')
       setMessage('No se pudieron consultar los datos actuales para preparar el reemplazo. Inténtalo de nuevo.')
+    } finally {
+      setIsProcessingBackup(false)
     }
   }
 
@@ -115,6 +122,7 @@ export function BackupScreen({
   const handleConfirmedImport = async () => {
     if (!importFile) return
     setDialog(null)
+    setIsProcessingBackup(true)
     try {
       const result = await backupService.importBackup(importFile)
       if (!result.ok) {
@@ -129,6 +137,8 @@ export function BackupScreen({
     } catch {
       setStatus('error')
       setMessage('No se pudo importar el respaldo. Inténtalo de nuevo.')
+    } finally {
+      setIsProcessingBackup(false)
     }
   }
 
@@ -163,7 +173,8 @@ export function BackupScreen({
         </p>
         <button
           onClick={handleExport}
-          className="mt-4 min-h-11 w-full rounded-lg bg-amber-600 px-5 font-medium text-white hover:bg-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
+          disabled={isProcessingBackup}
+          className="mt-4 min-h-11 w-full rounded-lg bg-amber-600 px-5 font-medium text-white hover:bg-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Exportar respaldo ahora
         </button>
@@ -179,6 +190,7 @@ export function BackupScreen({
           type="file"
           accept=".json"
           aria-label="Archivo de respaldo"
+          disabled={isProcessingBackup}
           onChange={(event) => {
             const file = event.target.files?.[0] ?? null
             setImportFile(file)
@@ -190,12 +202,18 @@ export function BackupScreen({
         />
         <button
           onClick={handleImport}
-          disabled={!importFile}
+          disabled={!importFile || isProcessingBackup}
           className="mt-3 min-h-11 w-full rounded-lg bg-amber-600 px-5 font-medium text-white hover:bg-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Importar respaldo
         </button>
       </section>
+
+      {isProcessingBackup ? (
+        <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Procesando el respaldo, no cierres la app
+        </p>
+      ) : null}
 
       {settings ? (
         <section className="rounded-xl border border-stone-200 bg-white p-5">
@@ -223,6 +241,7 @@ export function BackupScreen({
             ) : null}
             <button
               type="submit"
+              disabled={isProcessingBackup}
               className="min-h-11 rounded-lg bg-amber-600 px-4 font-medium text-white hover:bg-amber-700"
             >
               Guardar seguridad

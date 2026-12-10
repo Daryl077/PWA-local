@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 // jsdom no trae crypto.subtle; se usa el Web Crypto de Node para PBKDF2.
-import 'fake-indexeddb/auto'
 import { webcrypto } from 'node:crypto'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,27 +7,23 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { AppRoot } from './app-root'
 import type { Role } from './contracts/entities'
 import { AuthServiceImpl, hashPassword } from './features/auth'
-import { StorageImpl } from './storage/storage'
+import { createTestSqliteStorage } from './storage/sqlite/testing'
+import type { SqliteStorage } from './storage/sqlite/sqlite-storage'
 
 beforeAll(() => {
   vi.stubGlobal('crypto', webcrypto)
 })
 
-let storage: StorageImpl
+let storage: SqliteStorage
 
 beforeEach(async () => {
   window.location.hash = ''
-  storage = new StorageImpl()
-  await storage.db.open()
-  await storage.db.users.clear()
-  await storage.db.categories.clear()
-  await storage.db.products.clear()
-  await storage.db.settings.clear()
+  storage = await createTestSqliteStorage()
 })
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers()
-  storage.db.close()
+  await storage.close()
 })
 
 async function seedUser(name: string, role: Role, password: string) {

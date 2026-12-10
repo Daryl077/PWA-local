@@ -478,7 +478,7 @@ export class PurchasesServiceImpl implements PurchasesService {
 
       return { ok: true, value: purchase }
     } catch (error) {
-      // Dexie (o MemoryStorage) revirtió la transacción. Devolvemos el error
+      // SQLite (o MemoryStorage) revirtió la transacción. Devolvemos el error
       // de negocio que provocó el rollback.
       return { ok: false, error: error as AppError }
     }

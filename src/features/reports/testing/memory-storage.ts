@@ -1,4 +1,4 @@
-/** Almacenamiento en memoria para pruebas del módulo de reportes. No usa Dexie. */
+/** Almacenamiento en memoria para pruebas del módulo de reportes. */
 import type {
   AppendOnlyRepository,
   Repository,

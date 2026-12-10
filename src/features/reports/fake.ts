@@ -14,7 +14,7 @@ import { MemoryStorage } from './testing/memory-storage'
 /**
  * Versión en memoria de ReportsService, construida sobre la implementación
  * real (`ReportsServiceImpl`) y un `MemoryStorage` compartido. Sirve para
- * probar los contratos entre módulos sin depender de Dexie.
+ * probar los contratos entre módulos sin depender de almacenamiento persistente.
  *
  * El rol del usuario se elige al crear el fake: con `owner` se accede a los
  * reportes; con `seller` cualquier método devuelve error de permiso.

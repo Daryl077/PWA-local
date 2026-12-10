@@ -1,11 +1,11 @@
-import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import type { AppError } from '../../../contracts/common'
 import type { Category, Product } from '../../../contracts/entities'
 import type { Action, AuthService } from '../../../contracts/services'
-import { StorageImpl } from '../../../storage/storage'
+import { createTestSqliteStorage } from '../../../storage/sqlite/testing'
+import type { SqliteStorage } from '../../../storage/sqlite/sqlite-storage'
 import { InventoryServiceImpl } from '../domain/inventory-catalog-service'
 import { CategoryScreen, type CategoryInventoryService } from './CategoryScreen'
 
@@ -60,18 +60,17 @@ function makeProduct(categoryId: string): Product {
   }
 }
 
-let storage: StorageImpl
+let storage: SqliteStorage
 let ownerAuth: AuthService
 let sellerAuth: AuthService
 
 beforeEach(async () => {
-  storage = new StorageImpl()
-  await storage.db.open()
-  await storage.db.categories.clear()
-  await storage.db.products.clear()
+  storage = await createTestSqliteStorage()
   ownerAuth = createAuth(true)
   sellerAuth = createAuth(false)
 })
+
+afterEach(async () => storage.close())
 
 describe('CategoryScreen', () => {
   it('muestra las categorías que devuelve el servicio', async () => {

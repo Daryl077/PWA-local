@@ -30,6 +30,15 @@ describe('SystemStatus', () => {
     expect(screen.getByText(/10 MB/i)).toBeInTheDocument()
   })
 
+  it('muestra motor SQLite y versión de esquema', async () => {
+    stubStorage({ persisted: true, quota: 100 * 1024 * 1024 })
+    render(<SystemStatus schemaVersion={2} />)
+
+    expect(await screen.findByText('SQLite')).toBeInTheDocument()
+    expect(screen.getByText(/user_version/i)).toBeInTheDocument()
+    expect(screen.getByText('2')).toBeInTheDocument()
+  })
+
   it('muestra el estado cuando el almacenamiento NO es persistente', async () => {
     stubStorage({ persisted: false, quota: 100 * 1024 * 1024 })
 

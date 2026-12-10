@@ -1,10 +1,9 @@
 import { z } from 'zod'
 
 import type { AppError, Cents, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
-import type { Payment, Sale, SaleLine, StockMovement } from '../../../contracts/entities'
+import type { CashSession, Payment, Sale, SaleLine, StockMovement } from '../../../contracts/entities'
 import type {
   AuthService,
-  CashService,
   LotAllocation,
   NewSale,
   SalesService,
@@ -27,7 +26,12 @@ export type SalesServiceInventory = {
     today: IsoDate,
   ): Promise<Result<LotAllocation[]>>
 }
-export type SalesServiceCash = Pick<CashService, 'getOpenSession'>
+export type SalesServiceCash = {
+  getOpenSession(
+    sellerId: Id,
+    repositories?: Pick<Repositories, 'cashSessions'>,
+  ): Promise<CashSession | null>
+}
 const MAX_LINE_QUANTITY = 10_000
 
 class SaleTransactionFailure extends Error {
@@ -129,7 +133,7 @@ export class SalesServiceImpl implements SalesService {
         const duplicate = (await repositories.sales.list()).find((existing) => existing.id === sale.id)
         if (duplicate) return { ok: true, value: duplicate }
 
-        const session = await this.cash.getOpenSession(sale.sellerId)
+        const session = await this.cash.getOpenSession(sale.sellerId, repositories)
         if (!session) throw new SaleTransactionFailure(noOpenCashSessionError())
 
         const prepared = await this.prepareLines(sale, today, repositories)

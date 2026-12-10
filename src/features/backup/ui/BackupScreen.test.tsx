@@ -120,6 +120,24 @@ describe('BackupScreen', () => {
     expect(await screen.findByText(/Respaldo exportado/i)).toBeInTheDocument()
   })
 
+  it('deshabilita los botones y avisa mientras exporta', async () => {
+    const backup = createBackupFake()
+    let finishExport!: (blob: Blob) => void
+    vi.spyOn(backup, 'exportBackup').mockImplementation(() => new Promise((resolve) => {
+      finishExport = resolve
+    }))
+    Object.defineProperty(navigator, 'share', { configurable: true, value: vi.fn(async () => {}) })
+    render(<BackupScreen backupService={backup} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Exportar respaldo ahora/i }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Procesando el respaldo, no cierres la app')
+    expect(screen.getByRole('button', { name: /Exportar respaldo ahora/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Importar respaldo/i })).toBeDisabled()
+    finishExport(new Blob(['{}'], { type: 'application/json' }))
+    expect(await screen.findByText(/Respaldo exportado/i)).toBeInTheDocument()
+  })
+
   it('importa un respaldo válido tras confirmar y muestra éxito', async () => {
     const backup = createBackupFake()
     const exportSpy = vi.spyOn(backup, 'exportBackup')

@@ -1,5 +1,8 @@
 import type { AuthService } from '../contracts/services'
 import type { Storage } from '../contracts/storage'
+import { applyMigrations, readUserVersion } from '../storage/sqlite/migrations'
+import { SqliteStorage } from '../storage/sqlite/sqlite-storage'
+import { WorkerDriver } from '../storage/sqlite/worker-driver'
 import { BackupServiceImpl } from '../features/backup'
 import { CashServiceImpl } from '../features/cash'
 import { InventoryServiceImpl } from '../features/inventory'
@@ -28,5 +31,17 @@ export function createAppServices(storage: Storage, auth: AuthService): AppServi
     reports: new ReportsServiceImpl({ storage, auth }),
     purchases: new PurchasesServiceImpl(storage, auth, inventory),
     getToday: () => todayInLaPaz(),
+  }
+}
+
+export async function openAppStorage(): Promise<{ storage: SqliteStorage; schemaVersion: number }> {
+  const driver = await WorkerDriver.open()
+  try {
+    await applyMigrations(driver)
+    const schemaVersion = await readUserVersion(driver)
+    return { storage: new SqliteStorage(driver), schemaVersion }
+  } catch (error) {
+    await driver.close()
+    throw error
   }
 }

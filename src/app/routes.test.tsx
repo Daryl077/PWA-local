@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import 'fake-indexeddb/auto'
 import { render, screen, waitFor } from '@testing-library/react'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import type { Role, UserInfo } from '../contracts/entities'
 import type { Action, AuthService } from '../contracts/services'
 import { can as roleCan } from '../features/auth'
-import { StorageImpl } from '../storage/storage'
+import { createTestSqliteStorage } from '../storage/sqlite/testing'
+import type { SqliteStorage } from '../storage/sqlite/sqlite-storage'
 import { BackupRoute } from './BackupRoute'
 import { defaultRoutes } from './routes'
 import { createAppServices } from './services'
@@ -60,15 +60,14 @@ const expectedRoutes = [
   },
 ] as const
 
-let storage: StorageImpl
+let storage: SqliteStorage
 
 beforeAll(async () => {
-  storage = new StorageImpl()
-  await storage.db.open()
+  storage = await createTestSqliteStorage()
 })
 
-afterAll(() => {
-  storage.db.close()
+afterAll(async () => {
+  await storage.close()
 })
 
 function createAuth(user: UserInfo): AuthService {

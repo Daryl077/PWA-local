@@ -38,8 +38,11 @@ export class CashServiceImpl implements CashService {
     this.newId = options.newId ?? (() => globalThis.crypto.randomUUID())
   }
 
-  async getOpenSession(sellerId: Id): Promise<CashSession | null> {
-    const sessions = await this.storage.repositories.cashSessions.list()
+  async getOpenSession(
+    sellerId: Id,
+    repositories: Pick<Repositories, 'cashSessions'> = this.storage.repositories,
+  ): Promise<CashSession | null> {
+    const sessions = await repositories.cashSessions.list()
     return (sessions.find((s) => s.sellerId === sellerId && !s.closedAt) ?? null)
   }
 

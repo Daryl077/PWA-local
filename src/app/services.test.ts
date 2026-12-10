@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 // jsdom no trae crypto.subtle; se usa el Web Crypto de Node para PBKDF2.
-import 'fake-indexeddb/auto'
 import { webcrypto } from 'node:crypto'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -12,7 +11,8 @@ import { InventoryServiceImpl } from '../features/inventory'
 import { PurchasesServiceImpl } from '../features/purchases'
 import { ReportsServiceImpl } from '../features/reports'
 import { SalesServiceImpl } from '../features/sales'
-import { StorageImpl } from '../storage/storage'
+import { createTestSqliteStorage } from '../storage/sqlite/testing'
+import type { SqliteStorage } from '../storage/sqlite/sqlite-storage'
 import { createAppServices } from './services'
 
 const TODAY = '2026-12-06'
@@ -22,33 +22,17 @@ beforeAll(() => {
   vi.stubGlobal('crypto', webcrypto)
 })
 
-let storage: StorageImpl
+let storage: SqliteStorage
 let auth: AuthServiceImpl
 
 beforeEach(async () => {
-  storage = new StorageImpl()
-  await storage.db.open()
-
-  await Promise.all([
-    storage.db.users.clear(),
-    storage.db.categories.clear(),
-    storage.db.products.clear(),
-    storage.db.lots.clear(),
-    storage.db.stockMovements.clear(),
-    storage.db.sales.clear(),
-    storage.db.cashSessions.clear(),
-    storage.db.cashExpenses.clear(),
-    storage.db.settings.clear(),
-    storage.db.suppliers.clear(),
-    storage.db.purchases.clear(),
-    storage.db.supplierPayments.clear(),
-  ])
+  storage = await createTestSqliteStorage()
 
   auth = new AuthServiceImpl(storage)
 })
 
-afterEach(() => {
-  storage.db.close()
+afterEach(async () => {
+  await storage.close()
 })
 
 async function loginAsSeller(): Promise<void> {

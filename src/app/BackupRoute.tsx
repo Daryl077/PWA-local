@@ -1,13 +1,23 @@
+import { useEffect, useState } from 'react'
+
 import { RoleGuard, RouteGuard } from '../features/auth'
 import { BackupScreen } from '../features/backup'
-import { SystemStatus } from '../features/system'
+import { getStorageEstimate, SystemStatus } from '../features/system'
 import type { RouteContext } from './types'
 
 /**
  * Pantalla de respaldo del Dueño (RNF-PLA-06).
  * La guardia de rol evita que un Vendedor llegue al módulo aunque conozca el hash.
  */
-export function BackupRoute({ user, can, services, onLogout, onAutoLockMinutesChange }: RouteContext) {
+export function BackupRoute({ user, can, services, onLogout, onAutoLockMinutesChange, schemaVersion }: RouteContext) {
+  const [isStoragePersisted, setIsStoragePersisted] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    void getStorageEstimate()
+      .then(({ isPersisted }) => setIsStoragePersisted(isPersisted))
+      .catch(() => setIsStoragePersisted(null))
+  }, [])
+
   return (
     <RouteGuard user={user}>
       <RoleGuard can={can} action="make_backup">
@@ -32,7 +42,10 @@ export function BackupRoute({ user, can, services, onLogout, onAutoLockMinutesCh
             </p>
           )}
 
-          <SystemStatus />
+          {isStoragePersisted === false ? (
+            <p className="text-sm text-stone-600">Instala la app en tu pantalla de inicio para proteger mejor tus datos.</p>
+          ) : null}
+          <SystemStatus schemaVersion={schemaVersion} />
         </section>
       </RoleGuard>
     </RouteGuard>

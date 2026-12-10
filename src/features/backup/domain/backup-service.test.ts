@@ -1,10 +1,11 @@
-import 'fake-indexeddb/auto'
 import { webcrypto } from 'node:crypto'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { UserRecord } from '../../../contracts/entities'
+import type { StorageSnapshot } from '../../../contracts/storage'
 import { AuthServiceImpl, hashPassword } from '../../auth'
-import { StorageImpl } from '../../../storage/storage'
+import { createTestSqliteStorage } from '../../../storage/sqlite/testing'
+import type { SqliteStorage } from '../../../storage/sqlite/sqlite-storage'
 import { BackupServiceImpl } from './backup-service'
 
 const OWNER_PASSWORD = 'clave-owner'
@@ -20,7 +21,7 @@ function ownerRecord(passwordHash: string): UserRecord {
   }
 }
 
-let storage: StorageImpl
+let storage: SqliteStorage
 let auth: AuthServiceImpl
 let backup: BackupServiceImpl
 let ownerHash: string
@@ -30,9 +31,7 @@ beforeAll(() => {
 })
 
 beforeEach(async () => {
-  storage = new StorageImpl()
-  await storage.db.open()
-  await clearAllTables(storage)
+  storage = await createTestSqliteStorage()
 
   ownerHash = await hashPassword(OWNER_PASSWORD)
   await storage.repositories.users.put(ownerRecord(ownerHash))
@@ -66,26 +65,17 @@ beforeEach(async () => {
   backup = new BackupServiceImpl(storage, auth)
 })
 
-afterEach(() => {
-  storage.db.close()
+afterEach(async () => {
+  await storage.close()
 })
 
-async function clearAllTables(storage: StorageImpl): Promise<void> {
-  await storage.db.users.clear()
-  await storage.db.categories.clear()
-  await storage.db.products.clear()
-  await storage.db.lots.clear()
-  await storage.db.stockMovements.clear()
-  await storage.db.sales.clear()
-  await storage.db.cashSessions.clear()
-  await storage.db.cashExpenses.clear()
-  await storage.db.settings.clear()
-  await storage.db.suppliers.clear()
-  await storage.db.purchases.clear()
-  await storage.db.supplierPayments.clear()
-  await storage.db.presentations.clear()
-  await storage.db.combos.clear()
-  await storage.db.productImages.clear()
+async function clearAllTables(storage: SqliteStorage): Promise<void> {
+  const emptySnapshot: StorageSnapshot = {
+    users: [], categories: [], products: [], lots: [], stockMovements: [], sales: [],
+    cashSessions: [], cashExpenses: [], settings: [], suppliers: [], purchases: [],
+    supplierPayments: [], presentations: [], combos: [], productImages: [],
+  }
+  await storage.restoreSnapshot(emptySnapshot)
 }
 
 async function toBackupFile(blob: Blob): Promise<File> {
@@ -438,39 +428,41 @@ async function addSale(id: string, quantity: number): Promise<void> {
       openingFloatCents: 0,
     })
   }
-  await storage.repositories.sales.add({
-    id,
-    cashSessionId: 'cash-1',
-    sellerId: 'owner-1',
-    lines: [
-      {
-        type: 'product',
-        productId: 'prod-1',
-        lotId: 'lot-1',
-        quantity,
-        unitPriceCents: 1000,
-        unitCostCents: 600,
-        stockMovementIds: [`mov-${id}`],
-      },
-    ],
-    totalCents: quantity * 1000,
-    payment: { type: 'cash', receivedCents: quantity * 1000, changeCents: 0 },
-    createdAt: '2026-12-01T12:01:00Z',
-  })
-  await storage.repositories.stockMovements.add({
-    id: `mov-${id}`,
-    productId: 'prod-1',
-    lotId: 'lot-1',
-    occurredAt: '2026-12-01T12:01:00Z',
-    userId: 'owner-1',
-    type: 'sale',
-    quantity,
-    saleId: id,
+  await storage.transaction(async (repos) => {
+    await repos.sales.add({
+      id,
+      cashSessionId: 'cash-1',
+      sellerId: 'owner-1',
+      lines: [
+        {
+          type: 'product',
+          productId: 'prod-1',
+          lotId: 'lot-1',
+          quantity,
+          unitPriceCents: 1000,
+          unitCostCents: 600,
+          stockMovementIds: [`mov-${id}`],
+        },
+      ],
+      totalCents: quantity * 1000,
+      payment: { type: 'cash', receivedCents: quantity * 1000, changeCents: 0 },
+      createdAt: '2026-12-01T12:01:00Z',
+    })
+    await repos.stockMovements.add({
+      id: `mov-${id}`,
+      productId: 'prod-1',
+      lotId: 'lot-1',
+      occurredAt: '2026-12-01T12:01:00Z',
+      userId: 'owner-1',
+      type: 'sale',
+      quantity,
+      saleId: id,
+    })
   })
 }
 
 function stockByLot(
-  movements: Awaited<ReturnType<StorageImpl['repositories']['stockMovements']['list']>>,
+  movements: Awaited<ReturnType<SqliteStorage['repositories']['stockMovements']['list']>>,
 ): Record<string, number> {
   const stock: Record<string, number> = {}
   for (const movement of movements) {

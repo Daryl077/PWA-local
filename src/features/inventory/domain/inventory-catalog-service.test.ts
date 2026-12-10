@@ -1,10 +1,10 @@
-import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { AppError, Result } from '../../../contracts/common'
 import type { Product, StockMovement, UserInfo } from '../../../contracts/entities'
 import type { Action, AuthService } from '../../../contracts/services'
-import { StorageImpl } from '../../../storage/storage'
+import { createTestSqliteStorage } from '../../../storage/sqlite/testing'
+import type { SqliteStorage } from '../../../storage/sqlite/sqlite-storage'
 import { InventoryServiceImpl } from './inventory-catalog-service'
 import type { ProductInput } from './schemas'
 
@@ -63,24 +63,26 @@ function makeReceiptMovement(productId: string): StockMovement {
   return {
     id: crypto.randomUUID(),
     productId,
-    lotId: crypto.randomUUID(),
+    lotId: `inventory-test-lot-${productId}`,
     occurredAt: '2026-11-09T12:00:00.000Z',
-    userId: crypto.randomUUID(),
+    userId: 'inventory-test-user',
     type: 'receipt',
     quantity: 10,
   }
 }
 
-let storage: StorageImpl
+let storage: SqliteStorage
 let service: InventoryServiceImpl
 
 beforeEach(async () => {
-  storage = new StorageImpl()
-  await storage.db.open()
-  await storage.db.categories.clear()
-  await storage.db.products.clear()
+  storage = await createTestSqliteStorage()
+  await storage.repositories.users.put({
+    id: 'inventory-test-user', name: 'Dueño', role: 'owner', active: true, passwordHash: 'hash',
+  })
   service = new InventoryServiceImpl(storage, createAuth(true))
 })
+
+afterEach(async () => storage.close())
 
 describe('listCategories', () => {
   it('devuelve las categorías guardadas', async () => {
@@ -480,6 +482,13 @@ describe('deleteProduct', () => {
     await storage.repositories.categories.put(category)
     const product = makeProduct(category.id)
     await storage.repositories.products.put(product)
+    await storage.repositories.lots.put({
+      id: `inventory-test-lot-${product.id}`,
+      productId: product.id,
+      expiryDate: '2027-01-01',
+      unitCostCents: product.costCents,
+      receivedAt: '2026-11-09T12:00:00.000Z',
+    })
     const movement = makeReceiptMovement(product.id)
     await storage.repositories.stockMovements.add(movement)
     service = new InventoryServiceImpl(storage, createAuth(true, 'manage_products'))

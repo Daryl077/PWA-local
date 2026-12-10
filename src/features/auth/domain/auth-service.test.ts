@@ -1,17 +1,17 @@
 // @vitest-environment node
-// Web Crypto (crypto.subtle) y fake-indexeddb no existen en jsdom.
-import 'fake-indexeddb/auto'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+// Web Crypto (crypto.subtle) no existe en jsdom.
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import type { UserRecord } from '../../../contracts/entities'
-import { StorageImpl } from '../../../storage/storage'
+import { createTestSqliteStorage } from '../../../storage/sqlite/testing'
+import type { SqliteStorage } from '../../../storage/sqlite/sqlite-storage'
 import { AuthServiceImpl } from './auth-service'
 import { hashPassword, verifyPassword } from './password'
 
 const PASSWORD = 'clave-segura'
 
 let passwordHash: string
-let storage: StorageImpl
+let storage: SqliteStorage
 let auth: AuthServiceImpl
 let owner: UserRecord
 
@@ -20,9 +20,7 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
-  storage = new StorageImpl()
-  await storage.db.open()
-  await storage.db.users.clear()
+  storage = await createTestSqliteStorage()
 
   owner = {
     id: globalThis.crypto.randomUUID(),
@@ -34,6 +32,8 @@ beforeEach(async () => {
   await storage.repositories.users.put(owner)
   auth = new AuthServiceImpl(storage)
 })
+
+afterEach(async () => storage.close())
 
 function makeSeller(active: boolean): UserRecord {
   return {
