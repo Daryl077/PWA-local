@@ -5,19 +5,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#d97706" />
-    <title>Prueba SQLite WASM</title>
+    <title>Migraciones SQLite WASM</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 48rem; padding: 0 1rem; }
+      main { border: 1px solid #d6d3d1; border-radius: 0.75rem; padding: 1.25rem; }
+      p { overflow-wrap: anywhere; }
+    </style>
   </head>
   <body>
     <main>
-      <h1>Prueba de SQLite WASM</h1>
-      <p id="status" role="status">Abriendo base persistente…</p>
-      <p id="counter">Ejecuciones guardadas: —</p>
-      <button id="run" type="button" disabled>Ejecutar todo</button>
-      <table>
-        <thead><tr><th>Prueba</th><th>Resultado</th><th>Tiempo</th></tr></thead>
-        <tbody id="results"></tbody>
-      </table>
-      <p>Recarga esta página: el contador debe conservarse.</p>
+      <h1>Migraciones SQLite WASM</h1>
+      <p id="status" role="status">Abriendo worker y ejecutando migraciones…</p>
+      <p id="version">PRAGMA user_version: —</p>
+      <p id="result">Esperando resultado…</p>
+      <p id="elapsed">Tiempo: —</p>
+      <p>Recarga esta página: debe mostrar la misma versión y confirmar que no repitió migraciones.</p>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>
