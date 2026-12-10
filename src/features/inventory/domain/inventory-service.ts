@@ -1,5 +1,5 @@
 import type { AppError, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
-import type { Category, Combo, Lot, Role, StockMovement, WasteReason } from '../../../contracts/entities'
+import type { Category, Combo, Lot, ProductImage, Role, StockMovement, WasteReason } from '../../../contracts/entities'
 import type {
   ComboAvailability,
   AuthService,
@@ -20,6 +20,7 @@ import {
   createWasteMovement,
   positiveQuantitySchema,
 } from './stock-movement'
+import { productImageDataSchema } from './product-image'
 
 const DEFAULT_EXPIRY_ALERT_DAYS = 30
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000
@@ -65,7 +66,7 @@ export async function allocateForSaleInTx(
  * movimientos con `AppendOnlyRepository`.
  */
 export class LotInventoryServiceImpl implements LotInventoryService {
-  private readonly now: () => IsoDateTime
+  protected readonly now: () => IsoDateTime
   private readonly newId: () => Id
 
   constructor(
@@ -389,6 +390,40 @@ export class InventoryServiceImpl extends LotInventoryServiceImpl implements Inv
     return { ok: true, value: { comboId, availableQuantity } }
   }
 
+  async getProductImage(productId: Id): Promise<ProductImage | null> {
+    return await this.repositoriesStorage.repositories.productImages.get(productId) ?? null
+  }
+
+  async saveProductImage(input: { productId: Id; dataBase64: string }): Promise<Result<ProductImage>> {
+    if (!this.auth.can('manage_products')) return { ok: false, error: imageNotAuthorizedError() }
+    const parsedImage = productImageDataSchema.safeParse(input.dataBase64)
+    if (!parsedImage.success) return { ok: false, error: invalidProductImageError() }
+
+    return await this.repositoriesStorage.transaction(async (repositories): Promise<Result<ProductImage>> => {
+      const product = await repositories.products.get(input.productId)
+      if (!product) return { ok: false, error: productNotFoundError(input.productId) }
+      const image: ProductImage = {
+        id: product.id,
+        productId: product.id,
+        mimeType: 'image/jpeg',
+        dataBase64: parsedImage.data,
+        createdAt: this.now(),
+      }
+      await repositories.productImages.put(image)
+      return { ok: true, value: image }
+    })
+  }
+
+  async removeProductImage(productId: Id): Promise<Result<void>> {
+    if (!this.auth.can('manage_products')) return { ok: false, error: imageNotAuthorizedError() }
+    return await this.repositoriesStorage.transaction(async (repositories): Promise<Result<void>> => {
+      const product = await repositories.products.get(productId)
+      if (!product) return { ok: false, error: productNotFoundError(productId) }
+      await repositories.productImages.delete(product.id)
+      return { ok: true, value: undefined }
+    })
+  }
+
   deleteProduct(id: Id) {
     return this.catalog.deleteProduct(id)
   }
@@ -501,6 +536,24 @@ function comboNotFoundError(comboId: Id): AppError {
     what: 'No se encontró el combo.',
     why: `El combo ${comboId} no existe en este dispositivo.`,
     how: 'Actualiza la lista de combos y vuelve a intentarlo.',
+  }
+}
+
+function imageNotAuthorizedError(): AppError {
+  return {
+    code: 'NOT_AUTHORIZED',
+    what: 'No se pudo cambiar la imagen del producto.',
+    why: 'Solo el Dueño puede guardar o quitar imágenes.',
+    how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
+  }
+}
+
+function invalidProductImageError(): AppError {
+  return {
+    code: 'INVALID_PRODUCT_IMAGE',
+    what: 'No se pudo guardar la imagen.',
+    why: 'La imagen no es un JPEG válido en base64 o supera los 60 KB.',
+    how: 'Elige una imagen y espera a que termine de reducirse antes de guardar.',
   }
 }
 

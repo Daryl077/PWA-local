@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Action, AuthService } from '../../../contracts/services'
@@ -60,6 +60,41 @@ describe('ProductScreen', () => {
     expect(await screen.findByText('Cerveza rubia')).toBeInTheDocument()
     expect(await screen.findByText('Costo: Bs 8,00')).toBeInTheDocument()
     await expect(storage.products.list()).resolves.toHaveLength(1)
+  })
+
+  it('procesa y guarda una imagen elegida desde archivo y muestra su vista previa (RF-INV-09)', async () => {
+    const storage = new MemoryStorage()
+    await storage.categories.put({ id: 'cat-1', name: 'Cervezas', expiryAlertDays: 20 })
+    const imageProcessor = vi.fn(async () => ({ ok: true as const, value: { mimeType: 'image/jpeg' as const, dataBase64: 'QUJD' } }))
+    render(<ProductScreen
+      inventoryService={new InventoryServiceImpl(storage, createAuth(['manage_products', 'view_costs']))}
+      auth={createAuth(['manage_products', 'view_costs'])}
+      imageProcessor={imageProcessor}
+    />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo producto' }))
+    const fileInput = screen.getByLabelText('Elegir imagen')
+    expect(fileInput).toHaveAttribute('accept', 'image/*')
+    expect(fileInput).not.toHaveAttribute('capture')
+    fireEvent.change(fileInput, { target: { files: [new File(['foto'], 'producto.png', { type: 'image/png' })] } })
+    expect(await screen.findByRole('img', { name: 'Vista previa del producto' })).toHaveAttribute('src', 'data:image/jpeg;base64,QUJD')
+
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ron' } })
+    fireEvent.change(screen.getByLabelText('Precio (centavos de Bs)'), { target: { value: '8000' } })
+    fireEvent.change(screen.getByLabelText('Costo (centavos de Bs)'), { target: { value: '6000' } })
+    fireEvent.change(screen.getByLabelText('Stock mínimo'), { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+
+    await waitFor(async () => expect(await storage.productImages.get((await storage.products.list())[0]!.id)).toMatchObject({
+      mimeType: 'image/jpeg', dataBase64: 'QUJD',
+    }))
+    expect(imageProcessor).toHaveBeenCalledOnce()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }))
+    expect(await screen.findByRole('img', { name: 'Vista previa del producto' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar imagen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+    await waitFor(async () => expect(await storage.productImages.get((await storage.products.list())[0]!.id)).toBeUndefined())
   })
 
   it('no muestra costos ni acciones de catálogo al Vendedor', async () => {

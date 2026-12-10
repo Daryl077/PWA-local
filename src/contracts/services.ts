@@ -8,6 +8,7 @@ import type {
   ComboComponent,
   Lot,
   Product,
+  ProductImage,
   ProductPresentation,
   Purchase,
   PurchasePaymentTerm,
@@ -109,6 +110,12 @@ export interface InventoryService {
     active?: boolean
   }): Promise<Result<Combo>>
   getComboAvailability(comboId: Id, today: IsoDate): Promise<Result<ComboAvailability>>
+  /** Vendedor y Dueño pueden leer la imagen de un producto. */
+  getProductImage(productId: Id): Promise<ProductImage | null>
+  /** Solo el Dueño guarda una imagen JPEG optimizada para el catálogo. */
+  saveProductImage(input: { productId: Id; dataBase64: string }): Promise<Result<ProductImage>>
+  /** Solo el Dueño quita la imagen de un producto. */
+  removeProductImage(productId: Id): Promise<Result<void>>
   listLots(productId?: Id): Promise<LotView[]>
   listMovements(filter?: {
     productId?: Id

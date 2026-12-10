@@ -9,14 +9,14 @@ import type {
   ProductView,
   SalesService,
 } from '../../../contracts/services'
-import type { Combo, ProductPresentation } from '../../../contracts/entities'
+import type { Combo, ProductImage, ProductPresentation } from '../../../contracts/entities'
 import { todayInLaPaz } from '../../../shared/dates'
 import { formatCents, parseBsToCents } from '../domain/money'
 
 /** Servicios mínimos que necesita la pantalla para vender (RF-POS-01). */
 export type SalesScreenInventory = Pick<
   InventoryService,
-  'listProducts' | 'getStock' | 'listPresentations' | 'listCombos' | 'getComboAvailability'
+  'listProducts' | 'getStock' | 'listPresentations' | 'listCombos' | 'getComboAvailability' | 'getProductImage'
 >
 export type SalesScreenCash = Pick<CashService, 'getOpenSession'>
 
@@ -235,6 +235,7 @@ export function SalesScreen({
 
       <div data-testid="sales-layout" className="grid gap-5 md:grid-cols-[minmax(0,1fr)_22rem] lg:grid-cols-[minmax(0,1fr)_26rem]">
         <ProductCatalog
+          inventoryService={inventoryService}
           connected={connected}
           loadError={catalog.loadError}
           products={catalog.products}
@@ -275,6 +276,7 @@ export function SalesScreen({
 }
 
 type ProductCatalogProps = {
+  inventoryService: SalesScreenInventory | undefined
   connected: boolean
   loadError: AppError | null
   products: ProductView[] | null
@@ -294,6 +296,7 @@ type ProductCatalogProps = {
 }
 
 function ProductCatalog({
+  inventoryService,
   connected,
   loadError,
   products,
@@ -344,6 +347,7 @@ function ProductCatalog({
       </div>
 
       <CatalogItems
+        inventoryService={inventoryService}
         tab={tab}
         notice={notice}
         favorites={favorites}
@@ -364,10 +368,11 @@ function ProductCatalog({
 }
 
 function CatalogItems({
-  tab, notice, favorites, others, visibleCombos, products, stockByProductId,
+  inventoryService, tab, notice, favorites, others, visibleCombos, products, stockByProductId,
   presentations, comboAvailabilityById, selectedProductId, onAddProduct,
   onAddPresentation, onAddCombo, onSelectProduct,
 }: {
+  inventoryService: SalesScreenInventory | undefined
   tab: 'products' | 'combos'
   notice: CatalogNoticeData | null
   favorites: ProductView[]
@@ -386,6 +391,7 @@ function CatalogItems({
   return <section id="sales-catalog-panel" role="tabpanel" aria-labelledby={`sales-tab-${tab}`}>
     {notice ? <CatalogNotice notice={notice} /> : null}
     {tab === 'products' ? <ProductGroups
+      inventoryService={inventoryService}
       favorites={favorites}
       others={others}
       stockByProductId={stockByProductId}
@@ -404,7 +410,8 @@ function CatalogItems({
   </section>
 }
 
-function ProductGroups({ favorites, others, ...props }: {
+function ProductGroups({ inventoryService, favorites, others, ...props }: {
+  inventoryService: SalesScreenInventory | undefined
   favorites: ProductView[]
   others: ProductView[]
   stockByProductId: Record<Id, number>
@@ -415,8 +422,8 @@ function ProductGroups({ favorites, others, ...props }: {
   onSelectProduct: (productId: Id | null) => void
 }) {
   return <>
-    {favorites.length > 0 ? <ProductGroup title="Favoritos" products={favorites} {...props} /> : null}
-    {others.length > 0 ? <ProductGroup title="Más productos" products={others} {...props} /> : null}
+    {favorites.length > 0 ? <ProductGroup title="Favoritos" products={favorites} inventoryService={inventoryService} {...props} /> : null}
+    {others.length > 0 ? <ProductGroup title="Más productos" products={others} inventoryService={inventoryService} {...props} /> : null}
   </>
 }
 
@@ -438,6 +445,7 @@ function CatalogNotice({ notice }: { notice: CatalogNoticeData }) {
 type ProductGroupProps = {
   title: string
   products: ProductView[]
+  inventoryService: SalesScreenInventory | undefined
   stockByProductId: Record<Id, number>
   presentations: ProductPresentation[]
   selectedProductId: Id | null
@@ -446,7 +454,7 @@ type ProductGroupProps = {
   onSelectProduct: (productId: Id | null) => void
 }
 
-function ProductGroup({ title, products, stockByProductId, presentations, selectedProductId, onAddProduct, onAddPresentation, onSelectProduct }: ProductGroupProps) {
+function ProductGroup({ title, products, inventoryService, stockByProductId, presentations, selectedProductId, onAddProduct, onAddPresentation, onSelectProduct }: ProductGroupProps) {
   return (
     <div className="mt-5">
       <h3 className="text-sm font-bold uppercase tracking-wide text-stone-500">{title}</h3>
@@ -455,6 +463,7 @@ function ProductGroup({ title, products, stockByProductId, presentations, select
           <li key={product.id}>
             <ProductCard
               product={product}
+              inventoryService={inventoryService}
               stock={stockByProductId[product.id] ?? 0}
               presentations={presentations.filter((item) => item.productId === product.id)}
               selected={selectedProductId === product.id}
@@ -471,6 +480,7 @@ function ProductGroup({ title, products, stockByProductId, presentations, select
 
 type ProductCardProps = {
   product: ProductView
+  inventoryService: SalesScreenInventory | undefined
   stock: number
   presentations: ProductPresentation[]
   selected: boolean
@@ -479,7 +489,7 @@ type ProductCardProps = {
   onAddPresentation: (presentation: ProductPresentation | null) => void
 }
 
-function ProductCard({ product, stock, presentations, selected, onSelect, onAddProduct, onAddPresentation }: ProductCardProps) {
+function ProductCard({ product, inventoryService, stock, presentations, selected, onSelect, onAddProduct, onAddPresentation }: ProductCardProps) {
   const hasPresentations = presentations.length > 0
   return (
     <article className="overflow-hidden rounded-xl border border-stone-200 bg-white">
@@ -490,7 +500,7 @@ function ProductCard({ product, stock, presentations, selected, onSelect, onAddP
         type="button"
         onClick={hasPresentations ? onSelect : onAddProduct}
       >
-        <span aria-hidden="true" className="flex aspect-[4/3] items-center justify-center bg-stone-100 text-sm text-stone-400">Imagen</span>
+        <ProductCardImage inventoryService={inventoryService} productId={product.id} productName={product.name} />
         <span className="block min-h-20 p-3">
           <span className="block font-semibold">{product.name}</span>
           <span className="mt-1 block text-sm font-bold text-amber-800">{formatCents(product.priceCents)}</span>
@@ -505,6 +515,52 @@ function ProductCard({ product, stock, presentations, selected, onSelect, onAddP
       </div> : null}
     </article>
   )
+}
+
+function ProductCardImage({ inventoryService, productId, productName }: {
+  inventoryService: SalesScreenInventory | undefined
+  productId: Id
+  productName: string
+}) {
+  const imageContainer = useRef<HTMLDivElement>(null)
+  const [image, setImage] = useState<ProductImage | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [isVisible, setIsVisible] = useState(() => typeof IntersectionObserver === 'undefined')
+
+  useEffect(() => {
+    if (isVisible || !imageContainer.current) return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setIsVisible(true)
+        observer.disconnect()
+      }
+    }, { rootMargin: '160px' })
+    observer.observe(imageContainer.current)
+    return () => observer.disconnect()
+  }, [isVisible])
+
+  useEffect(() => {
+    if (!inventoryService || !isVisible) return
+    let active = true
+    void inventoryService.getProductImage(productId).then((productImage) => {
+      if (active) setImage(productImage)
+    }).catch(() => {
+      if (active) setFailed(true)
+    })
+    return () => { active = false }
+  }, [inventoryService, isVisible, productId])
+
+  return <div ref={imageContainer} className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-stone-100">
+    {image && !failed ? <img
+      alt={productName}
+      className="h-full w-full object-cover"
+      loading="lazy"
+      src={`data:image/jpeg;base64,${image.dataBase64}`}
+      onError={() => setFailed(true)}
+    /> : <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-white text-2xl font-semibold text-stone-500">
+      {productName.trim().charAt(0).toLocaleUpperCase('es') || '•'}
+    </span>}
+  </div>
 }
 
 function ComboGroup({ combos, products, stockByProductId, availabilityById, onAdd }: {

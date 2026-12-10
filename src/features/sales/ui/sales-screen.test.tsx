@@ -2,13 +2,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { IsoDate, Result } from '../../../contracts/common'
-import type { CashSession, Combo, Product, ProductPresentation, Sale } from '../../../contracts/entities'
+import type { CashSession, Combo, Product, ProductImage, ProductPresentation, Sale } from '../../../contracts/entities'
 import type { ComboAvailability, NewSale, SalesService } from '../../../contracts/services'
 import { createSalesFake } from '../fake'
 import { SalesScreen } from './sales-screen'
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 const OPEN_SESSION: CashSession = {
@@ -67,10 +68,17 @@ function renderScreen(options: {
   combos?: Combo[]
   stock?: Record<string, number>
   saleError?: boolean
+  imageBase64?: string | null
+  products?: Product[]
 } = {}) {
   const presentations = options.presentations ?? []
   const combos = options.combos ?? []
   const stock: Record<string, number> = { cerveza: 20, vino: 10, ...options.stock }
+  const products = options.products ?? PRODUCTS
+  const getProductImage = vi.fn(async (productId: string) => options.imageBase64 && productId === 'cerveza' ? {
+    id: productId, productId, mimeType: 'image/jpeg' as const, dataBase64: options.imageBase64,
+    createdAt: '2026-12-01T12:00:00.000Z',
+  } satisfies ProductImage : null)
   const sales = createSalesFake({
     pricesByProductId: { cerveza: 700, vino: 2500 },
     presentationsById: Object.fromEntries(presentations.map((item) => [item.id, item])),
@@ -106,7 +114,8 @@ function renderScreen(options: {
   const { unmount, container } = render(
     <SalesScreen
       inventoryService={{
-        listProducts: async () => PRODUCTS,
+        listProducts: async () => products,
+        getProductImage,
         getStock: async (productId) => stock[productId] ?? 0,
         listPresentations: async (productId) => presentations.filter((item) => item.active && (!productId || item.productId === productId)),
         listCombos: async () => combos,
@@ -127,7 +136,7 @@ function renderScreen(options: {
     />,
   )
 
-  return { registerSale, stock, unmount, container }
+  return { registerSale, stock, unmount, container, getProductImage }
 }
 
 async function addProduct(name: string, times = 1) {
@@ -159,6 +168,49 @@ describe('SalesScreen', () => {
 
     expect(screen.queryByText('Cerveza Paceña')).not.toBeInTheDocument()
     expect(screen.getByText('Vino Tinto')).toBeInTheDocument()
+  })
+
+  it('muestra la imagen del producto cuando existe y el reemplazo neutro cuando falta (RF-INV-09)', async () => {
+    const withImage = renderScreen({ imageBase64: 'QUJD' })
+    expect(await screen.findByRole('img', { name: 'Cerveza Paceña' })).toHaveAttribute(
+      'src', 'data:image/jpeg;base64,QUJD',
+    )
+    withImage.unmount()
+
+    renderScreen()
+    await screen.findByText('Cerveza Paceña')
+    expect(screen.queryByRole('img', { name: 'Cerveza Paceña' })).not.toBeInTheDocument()
+    expect(screen.getByText('C')).toBeInTheDocument()
+  })
+
+  it('carga las imágenes solo al acercarse a la pantalla con un catálogo de 200 productos', async () => {
+    const observers: Array<{ callback: IntersectionObserverCallback; target?: Element }> = []
+    class MockIntersectionObserver {
+      constructor(readonly callback: IntersectionObserverCallback) { observers.push({ callback }) }
+      observe(target: Element) { observers.at(-1)!.target = target }
+      disconnect() {}
+      unobserve() {}
+      takeRecords() { return [] }
+      readonly root = null
+      readonly rootMargin = '160px'
+      readonly thresholds = [0]
+    }
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
+    const products = Array.from({ length: 200 }, (_, index): Product => ({
+      id: `product-${index}`, name: `Producto ${index}`, categoryId: 'category-1', priceCents: 100,
+      costCents: 50, minStock: 0, isFavorite: false, active: true,
+    }))
+    const start = performance.now()
+    const { getProductImage } = renderScreen({ products, imageBase64: 'QUJD' })
+    const renderMilliseconds = performance.now() - start
+
+    expect(await screen.findByText('Producto 199')).toBeInTheDocument()
+    expect(renderMilliseconds).toBeLessThan(1000)
+    expect(getProductImage).not.toHaveBeenCalled()
+    const firstObserver = observers[0]
+    expect(firstObserver?.target).toBeDefined()
+    firstObserver?.callback([{ isIntersecting: true, target: firstObserver.target } as IntersectionObserverEntry], {} as IntersectionObserver)
+    await waitFor(() => expect(getProductImage).toHaveBeenCalledTimes(1))
   })
 
   it('vende una caja de 12 unidades y refleja la baja de stock (RF-INV-08)', async () => {
@@ -307,6 +359,7 @@ describe('SalesScreen', () => {
       <SalesScreen
         inventoryService={{
           listProducts: async () => PRODUCTS,
+          getProductImage: async () => null,
           getStock: async () => 20,
           listPresentations: async () => [],
           listCombos: async () => [],

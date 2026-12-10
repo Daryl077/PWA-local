@@ -1,7 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type ChangeEvent, type FormEvent } from 'react'
 
-import type { Category, Product } from '../../../contracts/entities'
+import type { Category, Product, ProductImage } from '../../../contracts/entities'
+import { reduceProductImage } from '../domain/product-image'
 import { productInputSchema, type ProductInput } from '../domain/schemas'
+
+export type ProductFormImageChange =
+  | { type: 'keep' }
+  | { type: 'remove' }
+  | { type: 'replace'; dataBase64: string }
 
 type FormValues = {
   name: string
@@ -16,7 +22,9 @@ type FormValues = {
 type Props = {
   categories: readonly Category[]
   initialProduct?: Product | null
-  onSubmit: (input: ProductInput) => Promise<void>
+  initialImage?: ProductImage | null
+  imageProcessor?: (file: File) => ReturnType<typeof reduceProductImage>
+  onSubmit: (input: ProductInput, imageChange: ProductFormImageChange) => Promise<void>
   onCancel: () => void
 }
 
@@ -70,12 +78,15 @@ function ProductFields({ values, categories, editing, onChange }: {
   </>
 }
 
-function ProductFormView({ values, categories, editing, error, saving, onChange, onCancel, onSubmit }: {
+function ProductFormView({ values, categories, editing, error, saving, imageBase64, onImageChange, onRemoveImage, onChange, onCancel, onSubmit }: {
   values: FormValues
   categories: readonly Category[]
   editing: boolean
   error: string | null
   saving: boolean
+  imageBase64: string | null
+  onImageChange: (event: ChangeEvent<HTMLInputElement>) => void
+  onRemoveImage: () => void
   onChange: (key: keyof FormValues, value: string | boolean) => void
   onCancel: () => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
@@ -84,6 +95,14 @@ function ProductFormView({ values, categories, editing, error, saving, onChange,
     <h2 className="text-lg font-semibold text-stone-900">{editing ? 'Editar producto' : 'Nuevo producto'}</h2>
     <form className="mt-4 space-y-4" onSubmit={onSubmit} noValidate>
       <ProductFields values={values} categories={categories} editing={editing} onChange={onChange} />
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-stone-800">Imagen del producto</legend>
+        <label className="block text-sm text-stone-700">Elegir imagen
+          <input className={`${fieldClasses} file:mr-3 file:min-h-10 file:border-0 file:bg-stone-100 file:px-3`} type="file" accept="image/*" onChange={onImageChange} disabled={saving} />
+        </label>
+        {imageBase64 ? <img className="aspect-[4/3] w-40 rounded-lg object-cover" alt="Vista previa del producto" src={`data:image/jpeg;base64,${imageBase64}`} /> : <p className="text-sm text-stone-500">Todavía no hay imagen.</p>}
+        {imageBase64 ? <button type="button" className="min-h-11 rounded-lg border border-stone-300 px-4 font-medium" onClick={onRemoveImage} disabled={saving}>Quitar imagen</button> : null}
+      </fieldset>
       {error ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p> : null}
       <div className="flex gap-3">
         <button type="button" className="min-h-11 flex-1 rounded-lg border border-stone-300 px-4 font-medium" onClick={onCancel} disabled={saving}>Cancelar</button>
@@ -93,14 +112,43 @@ function ProductFormView({ values, categories, editing, error, saving, onChange,
   </section>
 }
 
-export function ProductForm({ categories, initialProduct, onSubmit, onCancel }: Props) {
+export function ProductForm({ categories, initialProduct, initialImage, imageProcessor = reduceProductImage, onSubmit, onCancel }: Props) {
   const [values, setValues] = useState(() => createInitialValues(initialProduct, categories))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [imageBase64, setImageBase64] = useState<string | null>(initialImage?.dataBase64 ?? null)
+  const [imageChange, setImageChange] = useState<ProductFormImageChange>({ type: 'keep' })
+  const [processingImage, setProcessingImage] = useState(false)
   const editing = initialProduct !== null && initialProduct !== undefined
 
   function changeValue(key: keyof FormValues, value: string | boolean) {
     setValues((current) => ({ ...current, [key]: value }))
+  }
+
+  async function handleImageChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (!file) return
+    setError(null)
+    setProcessingImage(true)
+    try {
+      const result = await imageProcessor(file)
+      if (!result.ok) {
+        setError(`${result.error.what} ${result.error.why} ${result.error.how}`)
+        return
+      }
+      setImageBase64(result.value.dataBase64)
+      setImageChange({ type: 'replace', dataBase64: result.value.dataBase64 })
+    } catch {
+      setError('No se pudo procesar la imagen. El navegador no pudo reducir o leer la foto. Elige otra imagen y vuelve a intentarlo.')
+    } finally {
+      setProcessingImage(false)
+    }
+  }
+
+  function removeImage() {
+    setImageBase64(null)
+    setImageChange({ type: 'remove' })
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -118,7 +166,7 @@ export function ProductForm({ categories, initialProduct, onSubmit, onCancel }: 
     setError(null)
     setSaving(true)
     try {
-      await onSubmit(parsed.data)
+      await onSubmit(parsed.data, imageChange)
     } catch {
       // El mensaje del servicio se muestra en la pantalla.
     } finally {
@@ -127,5 +175,6 @@ export function ProductForm({ categories, initialProduct, onSubmit, onCancel }: 
   }
 
   return <ProductFormView values={values} categories={categories} editing={editing} error={error}
-    saving={saving} onChange={changeValue} onCancel={onCancel} onSubmit={(event) => { void handleSubmit(event) }} />
+    saving={saving || processingImage} imageBase64={imageBase64} onImageChange={(event) => { void handleImageChange(event) }}
+    onRemoveImage={removeImage} onChange={changeValue} onCancel={onCancel} onSubmit={(event) => { void handleSubmit(event) }} />
 }

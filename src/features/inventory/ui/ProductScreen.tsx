@@ -1,21 +1,28 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import type { AppError, Result } from '../../../contracts/common'
-import type { Category, Product } from '../../../contracts/entities'
+import type { Category, Product, ProductImage } from '../../../contracts/entities'
 import type { AuthService, InventoryService, ProductView } from '../../../contracts/services'
 import type { ProductInput } from '../domain/schemas'
+import { reduceProductImage } from '../domain/product-image'
 import { ProductForm } from './ProductForm'
 import { ProductList } from './ProductList'
 import { ConfirmationDialog } from '../../../shared/confirmation-dialog'
 import { ProductPresentations } from './ProductPresentations'
+import type { ProductFormImageChange } from './ProductForm'
 
 export type ProductScreenService = Pick<
   InventoryService,
   'listCategories' | 'listProducts' | 'createProduct' | 'updateProduct' | 'deleteProduct'
+  | 'getProductImage' | 'saveProductImage' | 'removeProductImage'
   | 'listPresentations' | 'createPresentation' | 'updatePresentation'
 >
 
-type Props = { inventoryService: ProductScreenService; auth: Pick<AuthService, 'can'> }
+type Props = {
+  inventoryService: ProductScreenService
+  auth: Pick<AuthService, 'can'>
+  imageProcessor?: typeof reduceProductImage
+}
 
 function ProductPresentationList({ products, enabled, inventoryService }: {
   products: readonly ProductView[]
@@ -29,12 +36,13 @@ function ProductPresentationList({ products, enabled, inventoryService }: {
   </div>
 }
 
-export function ProductScreen({ inventoryService, auth }: Props) {
+export function ProductScreen({ inventoryService, auth, imageProcessor }: Props) {
   const [products, setProducts] = useState<ProductView[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<AppError | null>(null)
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
+  const [editingImage, setEditingImage] = useState<ProductImage | null>(null)
   const [deletingProduct, setDeletingProduct] = useState<ProductView | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const canManage = auth.can('manage_products')
@@ -77,7 +85,7 @@ export function ProductScreen({ inventoryService, auth }: Props) {
     return () => { active = false }
   }, [inventoryService])
 
-  async function saveProduct(input: ProductInput) {
+  async function saveProduct(input: ProductInput, imageChange: ProductFormImageChange) {
     const result = editingProduct
       ? await inventoryService.updateProduct({ ...input, id: editingProduct.id })
       : await inventoryService.createProduct(input)
@@ -85,9 +93,40 @@ export function ProductScreen({ inventoryService, auth }: Props) {
       setError(result.error)
       throw new Error(result.error.why)
     }
+
+    if (imageChange.type !== 'keep') {
+      const imageResult = imageChange.type === 'replace'
+        ? await inventoryService.saveProductImage({ productId: result.value.id, dataBase64: imageChange.dataBase64 })
+        : await inventoryService.removeProductImage(result.value.id)
+      if (!imageResult.ok) {
+        setError(imageResult.error)
+        setEditingProduct(result.value)
+        await reload()
+        throw new Error(imageResult.error.why)
+      }
+    }
+
     setIsFormOpen(false)
     setEditingProduct(null)
+    setEditingImage(null)
     await reload()
+  }
+
+  async function editProduct(product: ProductView) {
+    if (product.costCents === null) return
+    setEditingProduct({ ...product, costCents: product.costCents })
+    try {
+      setEditingImage(await inventoryService.getProductImage(product.id))
+    } catch {
+      setEditingImage(null)
+      setError({
+        code: 'PRODUCT_IMAGE_LOAD_FAILED',
+        what: 'No se pudo cargar la imagen del producto.',
+        why: 'El dispositivo no respondió al consultar la foto.',
+        how: 'Puedes guardar los datos del producto y volver a intentarlo más tarde.',
+      })
+    }
+    setIsFormOpen(true)
   }
 
   async function deleteProduct(product: ProductView) {
@@ -111,14 +150,12 @@ export function ProductScreen({ inventoryService, auth }: Props) {
       {isLoading ? <p role="status" className="text-stone-600">Cargando productos…</p> : null}
       {!isLoading && products.length === 0 ? <p className="text-stone-600">Todavía no hay productos.</p> : null}
       {!isLoading ? <ProductList products={products} showCosts={showCosts} canManage={canManage}
-        onEdit={(product) => {
-          if (product.costCents === null) return
-          setEditingProduct({ ...product, costCents: product.costCents })
-          setIsFormOpen(true)
-        }} onDelete={(product) => setDeletingProduct(product)} /> : null}
+        onEdit={(product) => { void editProduct(product) }} onDelete={(product) => setDeletingProduct(product)} /> : null}
       {!isLoading ? <ProductPresentationList products={products} enabled={canManage}
         inventoryService={inventoryService} /> : null}
-      {isFormOpen ? <ProductForm categories={categories} initialProduct={editingProduct} onSubmit={saveProduct} onCancel={() => { setEditingProduct(null); setIsFormOpen(false) }} /> : null}
+      {isFormOpen ? <ProductForm categories={categories} initialProduct={editingProduct} initialImage={editingImage}
+        imageProcessor={imageProcessor} onSubmit={saveProduct}
+        onCancel={() => { setEditingProduct(null); setEditingImage(null); setIsFormOpen(false) }} /> : null}
       {deletingProduct ? (
         <ConfirmationDialog
           title="Eliminar producto"
