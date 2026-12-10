@@ -21,6 +21,7 @@ import {
 type Props = {
   storage: Storage
   auth: AuthServiceImpl
+  schemaVersion?: number
   services?: AppServices
 }
 
@@ -32,7 +33,7 @@ const DEFAULT_AUTO_LOCK_MINUTES = 5
  * vive en el servicio y se pierde al recargar, como corresponde a un
  * dispositivo compartido en el local.
  */
-export function AppRoot({ storage, auth, services }: Props) {
+export function AppRoot({ storage, auth, schemaVersion, services }: Props) {
   const [user, setUser] = useState<UserInfo | null>(null)
   const [isLocked, setIsLocked] = useState(false)
   const [loginMessage, setLoginMessage] = useState<string | null>(null)
@@ -139,6 +140,7 @@ export function AppRoot({ storage, auth, services }: Props) {
               can={(action) => (isLocked ? canForRole(user.role, action) : auth.can(action))}
               auth={auth}
               services={resolvedServices}
+              schemaVersion={schemaVersion}
               onAutoLockMinutesChange={setAutoLockMinutes}
               onLock={() => {
                 auth.lock()

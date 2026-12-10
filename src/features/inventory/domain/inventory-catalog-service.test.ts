@@ -1,10 +1,10 @@
-import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { AppError, Result } from '../../../contracts/common'
 import type { Product, StockMovement, UserInfo } from '../../../contracts/entities'
 import type { Action, AuthService } from '../../../contracts/services'
-import { StorageImpl } from '../../../storage/storage'
+import { createTestSqliteStorage } from '../../../storage/sqlite/testing'
+import type { SqliteStorage } from '../../../storage/sqlite/sqlite-storage'
 import { InventoryServiceImpl } from './inventory-catalog-service'
 import type { ProductInput } from './schemas'
 
@@ -71,16 +71,15 @@ function makeReceiptMovement(productId: string): StockMovement {
   }
 }
 
-let storage: StorageImpl
+let storage: SqliteStorage
 let service: InventoryServiceImpl
 
 beforeEach(async () => {
-  storage = new StorageImpl()
-  await storage.db.open()
-  await storage.db.categories.clear()
-  await storage.db.products.clear()
+  storage = await createTestSqliteStorage()
   service = new InventoryServiceImpl(storage, createAuth(true))
 })
+
+afterEach(async () => storage.close())
 
 describe('listCategories', () => {
   it('devuelve las categorías guardadas', async () => {

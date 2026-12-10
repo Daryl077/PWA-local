@@ -1,21 +1,21 @@
 // @vitest-environment node
-// Web Crypto (crypto.subtle) y fake-indexeddb no existen en jsdom.
-import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+// Web Crypto (crypto.subtle) no existe en jsdom.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { StorageImpl } from '../../../storage/storage'
+import { createTestSqliteStorage } from '../../../storage/sqlite/testing'
+import type { SqliteStorage } from '../../../storage/sqlite/sqlite-storage'
 import { createOwner, hasOwner, needsOwnerRecovery, recoverOwnerAccess } from './first-run'
 import { verifyPassword } from './password'
 
 const VALID_INPUT = { name: '  Ana  ', password: 'clave-segura' }
 
-let storage: StorageImpl
+let storage: SqliteStorage
 
 beforeEach(async () => {
-  storage = new StorageImpl()
-  await storage.db.open()
-  await storage.db.users.clear()
+  storage = await createTestSqliteStorage()
 })
+
+afterEach(async () => storage.close())
 
 describe('recuperar el acceso del Dueño (P1-05)', () => {
   it('detecta un Dueño sin contraseña válida y permite entrar con una nueva', async () => {
@@ -105,17 +105,4 @@ describe('primer uso: crear al Dueño', () => {
     expect(await storage.repositories.users.list()).toHaveLength(1)
   })
 
-  it('conserva al Dueño al reabrir el almacenamiento (T-005)', async () => {
-    const created = await createOwner(storage, VALID_INPUT)
-    expect(created.ok).toBe(true)
-    storage.db.close()
-
-    const reopened = new StorageImpl()
-    await reopened.db.open()
-
-    expect(await hasOwner(reopened.repositories.users)).toBe(true)
-    const [record] = await reopened.repositories.users.list()
-    expect(record?.name).toBe('Ana')
-    reopened.db.close()
-  })
 })

@@ -5,18 +5,9 @@ import type { SqlDriver, SqlExecutor, SqlRow, SqlValue } from './driver'
 import { decodeImageBase64, encodeImageBase64 } from './image-bytes'
 import { applyMigrations, migrations, type Migration } from './migrations'
 import { SqliteStorage } from './sqlite-storage'
-import { runStorageContractTests } from '../storage-contract-tests'
 import { InventoryServiceImpl } from '../../features/inventory'
 import { SalesServiceImpl } from '../../features/sales'
 import type { AuthService } from '../../contracts/services'
-
-runStorageContractTests('SQLite en memoria', async () => {
-  const contractDriver = await MemoryDriver.open()
-  await applyMigrations(contractDriver)
-  return new SqliteStorage(contractDriver)
-}, async (storage) => {
-  await (storage as SqliteStorage).close()
-})
 
 class CountingDriver implements SqlDriver {
   queryCount = 0

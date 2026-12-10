@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { getStorageEstimate, type StorageStatus } from '../domain/storage'
 
-export default function SystemStatus() {
+export default function SystemStatus({ schemaVersion }: { schemaVersion?: number }) {
   const [status, setStatus] = useState<StorageStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -32,6 +32,14 @@ export default function SystemStatus() {
     <div className="rounded-lg border border-stone-200 bg-white p-6">
       <h2 className="mb-4 text-lg font-semibold">Estado del Sistema</h2>
       <div className="space-y-3">
+        <div className="flex justify-between">
+          <span className="text-stone-600">Motor:</span>
+          <span className="font-medium">SQLite</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-stone-600">Versión del esquema (user_version):</span>
+          <span className="font-medium">{schemaVersion ?? '—'}</span>
+        </div>
         <div className="flex justify-between">
           <span className="text-stone-600">Almacenamiento persistente:</span>
           <span className="font-medium">{status.isPersisted ? 'Sí' : 'No'}</span>

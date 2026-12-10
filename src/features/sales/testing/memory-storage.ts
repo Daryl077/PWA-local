@@ -1,4 +1,4 @@
-/** Almacenamiento en memoria para pruebas del módulo de ventas. No usa Dexie. */
+/** Almacenamiento en memoria para pruebas del módulo de ventas. */
 import type { Id } from '../../../contracts/common'
 import type {
   CashExpense,
@@ -63,7 +63,7 @@ export class MemoryAppendOnlyRepository<T extends { id: Id }> implements AppendO
 }
 
 /**
- * Almacenamiento en memoria que imita a Dexie: si `work` lanza, restaura el
+ * Almacenamiento en memoria: si `work` lanza, restaura el
  * estado anterior para que una transacción fallida no deje datos a medias.
  */
 export class MemoryStorage implements Storage {

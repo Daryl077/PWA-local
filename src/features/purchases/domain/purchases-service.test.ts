@@ -1,13 +1,11 @@
 // @vitest-environment node
-// Web Crypto (crypto.subtle) y fake-indexeddb no existen en jsdom.
-import 'fake-indexeddb/auto'
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AuthService, InventoryService, PurchasesService } from '../../../contracts/services'
 import { InventoryServiceImpl } from '../../inventory'
 import { MemoryStorage } from '../testing/memory-storage'
 import { PurchasesServiceImpl } from './purchases-service'
-import { StorageImpl } from '../../../../src/storage/storage'
+import { createTestSqliteStorage } from '../../../storage/sqlite/testing'
+import type { SqliteStorage } from '../../../storage/sqlite/sqlite-storage'
 
 function createTestAuth(role: 'owner' | 'seller'): AuthService {
   const user = {
@@ -35,7 +33,7 @@ function createTestAuth(role: 'owner' | 'seller'): AuthService {
 
 describe('PurchasesServiceImpl (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
   let storage: MemoryStorage
-  let storageImpl: StorageImpl
+  let storageImpl: SqliteStorage
   let ownerAuth: AuthService
   let sellerAuth: AuthService
   let inventory: InventoryService
@@ -46,20 +44,7 @@ describe('PurchasesServiceImpl (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
 
   beforeEach(async () => {
     storage = new MemoryStorage()
-    storageImpl = new StorageImpl()
-    await storageImpl.db.open()
-    await storageImpl.db.settings.clear()
-    await storageImpl.db.categories.clear()
-    await storageImpl.db.products.clear()
-    await storageImpl.db.lots.clear()
-    await storageImpl.db.suppliers.clear()
-    await storageImpl.db.purchases.clear()
-    await storageImpl.db.supplierPayments.clear()
-    await storageImpl.db.users.clear()
-    await storageImpl.db.stockMovements.clear()
-    await storageImpl.db.sales.clear()
-    await storageImpl.db.cashSessions.clear()
-    await storageImpl.db.cashExpenses.clear()
+    storageImpl = await createTestSqliteStorage()
     ownerAuth = createTestAuth('owner')
     sellerAuth = createTestAuth('seller')
     inventory = new InventoryServiceImpl(storage, ownerAuth, {
@@ -110,8 +95,8 @@ describe('PurchasesServiceImpl (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
     productId2 = p2.value.id
   })
 
-  afterEach(() => {
-    storageImpl.db.close()
+  afterEach(async () => {
+    await storageImpl.close()
   })
 
   describe('Control de acceso (R-11, manage_purchases)', () => {

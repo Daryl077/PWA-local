@@ -39,6 +39,7 @@ export type RouteContext = {
   can: (action: Action) => boolean
   auth?: AuthService
   services?: AppServices
+  schemaVersion?: number
   today?: IsoDate
   onLogout?: (message?: string) => void
   onAutoLockMinutesChange?: (minutes: number) => void

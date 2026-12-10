@@ -180,7 +180,7 @@ class MemoryStorage implements Storage {
 
 /**
  * Versión en memoria de CashService construida sobre un MemoryStorage
- * compartido. Sirve para probar los contratos sin depender de Dexie.
+ * compartido. Sirve para probar los contratos sin depender de almacenamiento persistente.
  */
 export function createCashFake(options?: {
   now?: () => IsoDateTime

@@ -1,4 +1,4 @@
-/** Almacenamiento en memoria para pruebas del módulo de inventario. No usa Dexie. */
+/** Almacenamiento en memoria para pruebas del módulo de inventario. */
 import type {
   AppendOnlyRepository,
   Repository,

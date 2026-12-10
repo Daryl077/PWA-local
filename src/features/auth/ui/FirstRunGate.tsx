@@ -18,7 +18,7 @@ type GateStatus = 'checking' | 'first-run' | 'recovery' | 'ready' | 'failed'
 
 /**
  * Deja pasar a la app solo si ya existe el Dueño; si no, muestra el primer uso.
- * Las funciones se reciben desde afuera para poder probar la pantalla sin Dexie.
+ * Las funciones se reciben desde afuera para poder probar la pantalla sin abrir la base de datos.
  */
 export function FirstRunGate({
   hasOwner,

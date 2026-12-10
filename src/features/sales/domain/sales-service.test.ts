@@ -1,5 +1,3 @@
-import 'fake-indexeddb/auto'
-
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import type { CashSession, Product, Sale, StockMovement, UserInfo } from '../../../contracts/entities'
@@ -8,7 +6,8 @@ import { CashServiceImpl } from '../../cash'
 import { LotInventoryServiceImpl } from '../../inventory'
 import { SalesServiceImpl, type SalesServiceCash } from './sales-service'
 import { MemoryStorage } from '../testing/memory-storage'
-import { StorageImpl } from '../../../storage/storage'
+import { createTestSqliteStorage } from '../../../storage/sqlite/testing'
+import type { SqliteStorage } from '../../../storage/sqlite/sqlite-storage'
 
 const TODAY = '2026-12-01'
 const NOW = '2026-12-01T15:00:00.000Z'
@@ -527,13 +526,9 @@ describe('registerSale: idempotencia y transacción', () => {
 
 })
 
-describe('registerSale: transacción concurrente en Dexie (RNF-PLA-04)', () => {
-  async function createDexieContext(quantity: number) {
-    const storage = new StorageImpl()
-    await storage.db.open()
-    await storage.db.transaction('rw', storage.db.tables, async () => {
-      await Promise.all(storage.db.tables.map((table) => table.clear()))
-    })
+describe('registerSale: transacción concurrente en SQLite (RNF-PLA-04)', () => {
+  async function createSqliteContext(quantity: number) {
+    const storage: SqliteStorage = await createTestSqliteStorage()
     await storage.repositories.categories.put(CATEGORY)
     await storage.repositories.products.put(PRODUCT)
     await storage.repositories.lots.put({
@@ -566,7 +561,7 @@ describe('registerSale: transacción concurrente en Dexie (RNF-PLA-04)', () => {
   }
 
   it('solo acepta una de dos ventas concurrentes que compiten por la última unidad', async () => {
-    const { storage, inventory, sales } = await createDexieContext(1)
+    const { storage, inventory, sales } = await createSqliteContext(1)
     const input = (id: string) => ({
       id,
       sellerId: SELLER,
@@ -586,12 +581,12 @@ describe('registerSale: transacción concurrente en Dexie (RNF-PLA-04)', () => {
         .toHaveLength(1)
       expect(await inventory.getStock(PRODUCT.id, TODAY)).toBe(0)
     } finally {
-      storage.db.close()
+      await storage.close()
     }
   })
 
   it('serializa dos solicitudes concurrentes con el mismo id como una sola venta', async () => {
-    const { storage, inventory, sales } = await createDexieContext(5)
+    const { storage, inventory, sales } = await createSqliteContext(5)
     const input = {
       id: 'sale-same-id-race',
       sellerId: SELLER,
@@ -612,12 +607,12 @@ describe('registerSale: transacción concurrente en Dexie (RNF-PLA-04)', () => {
         .toHaveLength(1)
       expect(await inventory.getStock(PRODUCT.id, TODAY)).toBe(3)
     } finally {
-      storage.db.close()
+      await storage.close()
     }
   })
 
   it('no persiste la venta si falla el guardado de un movimiento de stock', async () => {
-    const { storage, inventory, sales } = await createDexieContext(5)
+    const { storage, inventory, sales } = await createSqliteContext(5)
     const originalAdd = storage.repositories.stockMovements.add.bind(storage.repositories.stockMovements)
     storage.repositories.stockMovements.add = async (movement) => {
       if (movement.type === 'sale') throw new Error('Fallo simulado al guardar movimiento')
@@ -638,7 +633,7 @@ describe('registerSale: transacción concurrente en Dexie (RNF-PLA-04)', () => {
         .toHaveLength(0)
       expect(await inventory.getStock(PRODUCT.id, TODAY)).toBe(5)
     } finally {
-      storage.db.close()
+      await storage.close()
     }
   })
 })

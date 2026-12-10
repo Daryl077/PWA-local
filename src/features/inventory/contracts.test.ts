@@ -163,7 +163,7 @@ describe('permiso register_waste', () => {
 })
 
 describe('fake en memoria de InventoryService', () => {
-  it('implementa el contrato y responde sin depender de Dexie', async () => {
+  it('implementa el contrato sin depender del almacenamiento local', async () => {
     let nextId = 0
     const fake: InventoryService = createInventoryFake({
       now: () => '2026-11-20T12:00:00.000Z',
@@ -281,7 +281,7 @@ describe('fake en memoria de InventoryService', () => {
     expect(deletedCategory.ok).toBe(true)
   })
 
-  it('no importa Dexie', () => {
-    expect(fakeSource).not.toMatch(/from ['"]dexie['"]/)
+  it('no depende de una implementación de almacenamiento', () => {
+    expect(fakeSource).not.toMatch(/from ['"].*storage/)
   })
 })
