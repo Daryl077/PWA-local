@@ -1,5 +1,5 @@
 import type { AppError, Cents, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
-import type { CashExpense, CashSession, Product, Sale, StockMovement } from '../../../contracts/entities'
+import type { CashExpense, CashSession, Lot, Product, Sale, StockMovement } from '../../../contracts/entities'
 import type {
   Action,
   AuthService,
@@ -49,13 +49,17 @@ export class ReportsServiceImpl implements ReportsService {
     const permissionError = this.checkPermission()
     if (permissionError) return { ok: false, error: permissionError }
 
-    const [sales, products] = await Promise.all([
+    const [sales, products, lots, movements] = await Promise.all([
       this.deps.storage.repositories.sales.list(),
       this.deps.storage.repositories.products.list(),
+      this.deps.storage.repositories.lots.list(),
+      this.deps.storage.repositories.stockMovements.list(),
     ])
 
     const productsById = new Map(products.map((product) => [product.id, product]))
-    const accumulators = accumulateProductProfits(sales, productsById, from, to)
+    const lotsById = new Map(lots.map((lot) => [lot.id, lot]))
+    const movementsById = new Map(movements.map((movement) => [movement.id, movement]))
+    const accumulators = accumulateProductProfits(sales, productsById, lotsById, movementsById, from, to)
 
     const reports: ProductProfitReport[] = []
     for (const accumulator of accumulators.values()) {
@@ -189,6 +193,8 @@ function buildDailyShiftReports(
 function accumulateProductProfits(
   sales: Sale[],
   productsById: Map<Id, Product>,
+  lotsById: Map<Id, Lot>,
+  movementsById: Map<Id, StockMovement>,
   from: IsoDate,
   to: IsoDate,
 ): Map<Id, ProductProfitAccumulator> {
@@ -199,28 +205,114 @@ function accumulateProductProfits(
     if (saleDate < from || saleDate > to) continue
 
     for (const line of sale.lines) {
-      if (line.type !== 'product') continue
-      let accumulator = accumulators.get(line.productId)
-      if (!accumulator) {
-        const product = productsById.get(line.productId)
-        accumulator = {
-          productId: line.productId,
-          productName: product?.name ?? '',
-          unitsSold: 0,
-          revenueCents: 0,
-          costCents: 0,
-        }
-        accumulators.set(line.productId, accumulator)
+      if (line.type === 'combo') {
+        addComboLineProfit(line, accumulators, productsById, lotsById, movementsById)
+        continue
       }
-
-      accumulator.unitsSold += line.quantity
-      accumulator.revenueCents += line.quantity * line.unitPriceCents
-      // R-07: el costo de la venta es el costo del lote del que salió.
-      accumulator.costCents += line.quantity * line.unitCostCents
+      const accumulator = getProductProfitAccumulator(line.productId, productsById, accumulators)
+      if (line.type === 'product') addProductLineProfit(line, accumulator)
+      else addPresentationLineProfit(line, accumulator, lotsById, movementsById)
     }
   }
 
   return accumulators
+}
+
+function getProductProfitAccumulator(
+  productId: Id,
+  productsById: Map<Id, Product>,
+  accumulators: Map<Id, ProductProfitAccumulator>,
+): ProductProfitAccumulator {
+  const existing = accumulators.get(productId)
+  if (existing) return existing
+
+  const accumulator: ProductProfitAccumulator = {
+    productId,
+    productName: productsById.get(productId)?.name ?? '',
+    unitsSold: 0,
+    revenueCents: 0,
+    costCents: 0,
+  }
+  accumulators.set(productId, accumulator)
+  return accumulator
+}
+
+function addProductLineProfit(
+  line: Extract<Sale['lines'][number], { type: 'product' }>,
+  accumulator: ProductProfitAccumulator,
+): void {
+  accumulator.unitsSold += line.quantity
+  accumulator.revenueCents += line.quantity * line.unitPriceCents
+  // R-07: el costo de la venta es el costo del lote del que salió.
+  accumulator.costCents += line.quantity * line.unitCostCents
+}
+
+function addPresentationLineProfit(
+  line: Extract<Sale['lines'][number], { type: 'presentation' }>,
+  accumulator: ProductProfitAccumulator,
+  lotsById: Map<Id, Lot>,
+  movementsById: Map<Id, StockMovement>,
+): void {
+  accumulator.unitsSold += line.quantity * line.unitsPerPresentation
+  accumulator.revenueCents += line.quantity * line.unitPriceCents
+  for (const movementId of line.stockMovementIds) {
+    const movement = movementsById.get(movementId)
+    if (movement?.type !== 'sale') continue
+    const lot = lotsById.get(movement.lotId)
+    if (lot) accumulator.costCents += movement.quantity * lot.unitCostCents
+  }
+}
+
+function addComboLineProfit(
+  line: Extract<Sale['lines'][number], { type: 'combo' }>,
+  accumulators: Map<Id, ProductProfitAccumulator>,
+  productsById: Map<Id, Product>,
+  lotsById: Map<Id, Lot>,
+  movementsById: Map<Id, StockMovement>,
+): void {
+  const revenueShares = allocateComboRevenue(line.unitPriceCents, line.components, productsById)
+  line.components.forEach((component, index) => {
+    const accumulator = getProductProfitAccumulator(component.productId, productsById, accumulators)
+    accumulator.unitsSold += component.quantity * line.quantity
+    accumulator.revenueCents += (revenueShares[index] ?? 0) * line.quantity
+  })
+
+  for (const movementId of line.stockMovementIds) {
+    const movement = movementsById.get(movementId)
+    if (movement?.type !== 'sale') continue
+    const lot = lotsById.get(movement.lotId)
+    if (!lot) continue
+    const accumulator = getProductProfitAccumulator(movement.productId, productsById, accumulators)
+    accumulator.costCents += movement.quantity * lot.unitCostCents
+  }
+}
+
+function allocateComboRevenue(
+  comboPriceCents: Cents,
+  components: Extract<Sale['lines'][number], { type: 'combo' }>['components'],
+  productsById: Map<Id, Product>,
+): Cents[] {
+  const weights = components.map((component) => {
+    const normalPrice = component.normalUnitPriceCents ?? productsById.get(component.productId)?.priceCents ?? 0
+    return BigInt(component.quantity) * BigInt(normalPrice)
+  })
+  const totalWeight = weights.reduce((total, weight) => total + weight, 0n)
+  if (totalWeight === 0n) return components.map(() => 0)
+
+  const shares = weights.map((weight) => Number((BigInt(comboPriceCents) * weight) / totalWeight))
+  let remainingCents = comboPriceCents - shares.reduce((total, share) => total + share, 0)
+  const remainderOrder = weights
+    .map((weight, index) => ({ index, remainder: (BigInt(comboPriceCents) * weight) % totalWeight }))
+    .sort((left, right) => left.remainder === right.remainder
+      ? left.index - right.index
+      : left.remainder > right.remainder ? -1 : 1)
+
+  for (const item of remainderOrder) {
+    if (remainingCents === 0) break
+    shares[item.index] = (shares[item.index] ?? 0) + 1
+    remainingCents -= 1
+  }
+  return shares
 }
 
 function computeStockByLot(movements: readonly StockMovement[]): Map<Id, number> {
@@ -342,13 +434,5 @@ function dateToUtcMs(date: IsoDate): number {
 }
 
 type UserInfo = { id: Id; name: string; role: string; active: boolean }
-
-type Lot = {
-  id: Id
-  productId: Id
-  expiryDate: IsoDate
-  unitCostCents: Cents
-}
-
 
 

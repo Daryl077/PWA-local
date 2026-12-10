@@ -122,7 +122,7 @@ const legacySaleLineSchema = z.object({
 const currentSaleLineSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('product'), productId: idSchema, lotId: idSchema, quantity: positiveIntegerSchema, unitPriceCents: nonnegativeIntegerSchema, unitCostCents: nonnegativeIntegerSchema, stockMovementIds: z.array(idSchema) }),
   z.object({ type: z.literal('presentation'), presentationId: idSchema, productId: idSchema, quantity: positiveIntegerSchema, unitsPerPresentation: positiveIntegerSchema.refine((value) => value >= 2), unitPriceCents: nonnegativeIntegerSchema, stockMovementIds: z.array(idSchema) }),
-  z.object({ type: z.literal('combo'), comboId: idSchema, quantity: positiveIntegerSchema, unitPriceCents: nonnegativeIntegerSchema, components: z.array(z.object({ productId: idSchema, quantity: positiveIntegerSchema })), stockMovementIds: z.array(idSchema) }),
+  z.object({ type: z.literal('combo'), comboId: idSchema, quantity: positiveIntegerSchema, unitPriceCents: nonnegativeIntegerSchema, components: z.array(z.object({ productId: idSchema, quantity: positiveIntegerSchema, normalUnitPriceCents: nonnegativeIntegerSchema.optional() })), stockMovementIds: z.array(idSchema) }),
 ])
 
 const currentSaleSchema = z.object({

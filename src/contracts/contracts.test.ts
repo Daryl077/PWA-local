@@ -146,7 +146,7 @@ describe('entidades del dominio', () => {
       },
       {
         type: 'combo', comboId: combo.id, quantity: 1, unitPriceCents: combo.priceCents,
-        components: combo.components.map(({ productId, quantity }) => ({ productId, quantity })),
+        components: combo.components.map(({ productId, quantity }) => ({ productId, quantity, normalUnitPriceCents: 8000 })),
         stockMovementIds: ['movement-3', 'movement-4'],
       },
     ]

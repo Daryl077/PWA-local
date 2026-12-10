@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react'
 import type { AppError, IsoDate } from '../../../contracts/common'
 import type { AuthService, InventoryService, ProductView } from '../../../contracts/services'
 import { CategoryScreen } from './CategoryScreen'
+import { ComboScreen } from './ComboScreen'
 import { ExpirationAlerts } from './ExpirationAlerts'
 import { LotScreen } from './LotScreen'
 import { ProductScreen } from './ProductScreen'
 
-type Tab = 'products' | 'lots' | 'categories' | 'expirations'
+type Tab = 'products' | 'lots' | 'categories' | 'expirations' | 'combos'
 type TabItem = { id: Tab; label: string }
 
 type Props = { inventoryService: InventoryService; auth: AuthService; today: IsoDate }
@@ -18,6 +19,7 @@ function availableTabs(auth: AuthService): TabItem[] {
   if (auth.can('view_stock')) tabs.push({ id: 'lots', label: 'Lotes' })
   if (auth.can('manage_categories')) tabs.push({ id: 'categories', label: 'Categorías' })
   if (auth.can('view_costs')) tabs.push({ id: 'expirations', label: 'Vencimientos' })
+  if (auth.can('manage_products')) tabs.push({ id: 'combos', label: 'Combos' })
   return tabs
 }
 
@@ -30,6 +32,7 @@ function InventoryTabPanel({ tab, inventoryService, auth, today, products }: {
 }) {
   return <>
     {tab === 'products' ? <ProductScreen inventoryService={inventoryService} auth={auth} /> : null}
+    {tab === 'combos' ? <ComboScreen inventoryService={inventoryService} auth={auth} today={today} /> : null}
     {tab === 'lots' ? <LotScreen inventoryService={inventoryService} auth={auth} products={products}
       today={today} loadLots={(productId) => inventoryService.listLots(productId)} /> : null}
     {tab === 'categories' ? <CategoryScreen inventoryService={inventoryService} auth={auth} /> : null}

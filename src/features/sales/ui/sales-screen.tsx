@@ -5,14 +5,19 @@ import type {
   CashService,
   InventoryService,
   NewPayment,
+  NewSale,
   ProductView,
   SalesService,
 } from '../../../contracts/services'
+import type { Combo, ProductImage, ProductPresentation } from '../../../contracts/entities'
 import { todayInLaPaz } from '../../../shared/dates'
 import { formatCents, parseBsToCents } from '../domain/money'
 
 /** Servicios mínimos que necesita la pantalla para vender (RF-POS-01). */
-export type SalesScreenInventory = Pick<InventoryService, 'listProducts'>
+export type SalesScreenInventory = Pick<
+  InventoryService,
+  'listProducts' | 'getStock' | 'listPresentations' | 'listCombos' | 'getComboAvailability' | 'getProductImage'
+>
 export type SalesScreenCash = Pick<CashService, 'getOpenSession'>
 
 export type SalesScreenProps = {
@@ -27,7 +32,19 @@ type PaymentMethod = 'cash' | 'qr'
 type CashStatus = 'unknown' | 'checking' | 'open' | 'closed'
 type ScreenMessage = { tone: 'error' | 'success'; text: string }
 
-type CartLine = { product: ProductView; quantity: number }
+type CartLine =
+  | { type: 'product'; id: string; product: ProductView; quantity: number }
+  | { type: 'presentation'; id: string; product: ProductView; presentation: ProductPresentation; quantity: number }
+  | { type: 'combo'; id: string; combo: Combo; quantity: number; availableQuantity: number }
+
+type CatalogData = {
+  products: ProductView[] | null
+  presentations: ProductPresentation[]
+  combos: Combo[]
+  stockByProductId: Record<Id, number>
+  comboAvailabilityById: Record<Id, number>
+  loadError: AppError | null
+}
 
 type PaymentDraft = { ok: true; value: NewPayment } | { ok: false; message: string }
 
@@ -45,9 +62,12 @@ export function SalesScreen({
   sellerId,
   today,
 }: SalesScreenProps) {
-  const { loadError, products } = useActiveProducts(inventoryService)
+  const [catalogVersion, setCatalogVersion] = useState(0)
+  const catalog = useSalesCatalog(inventoryService, today ?? todayInLaPaz(), catalogVersion)
   const [search, setSearch] = useState('')
-  const [quantities, setQuantities] = useState<Record<Id, number>>({})
+  const [cartLines, setCartLines] = useState<CartLine[]>([])
+  const [catalogTab, setCatalogTab] = useState<'products' | 'combos'>('products')
+  const [selectedProductId, setSelectedProductId] = useState<Id | null>(null)
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
   const [receivedInput, setReceivedInput] = useState('')
   const [qrConfirmed, setQrConfirmed] = useState(false)
@@ -58,14 +78,13 @@ export function SalesScreen({
   const [message, setMessage] = useState<ScreenMessage | null>(null)
 
   const connected = [inventoryService, salesService, cashService, sellerId].every(Boolean)
-  const cartLines = cartLinesFrom(products, quantities)
   const totalCents = cartLines.reduce(
-    (total, line) => total + line.product.priceCents * line.quantity,
+    (total, line) => total + cartLinePrice(line) * line.quantity,
     0,
   )
   const receivedCents = paymentMethod === 'cash' ? parseBsToCents(receivedInput) : null
   const canPay = canPayNow({
-    cartCount: cartLines.length,
+    cartCount: cartLines.reduce((count, line) => count + line.quantity, 0),
     cashStatus,
     connected,
     paymentMethod,
@@ -75,11 +94,51 @@ export function SalesScreen({
     saving,
   })
 
-  function changeQuantity(productId: Id, amount: 1 | -1) {
-    setQuantities((current) => ({
-      ...current,
-      [productId]: Math.max(0, (current[productId] ?? 0) + amount),
+  function changeQuantity(lineId: string, amount: 1 | -1) {
+    setCartLines((current) => current.flatMap((line) => {
+      if (line.id !== lineId) return [line]
+      const quantity = Math.max(0, line.quantity + amount)
+      return quantity === 0 ? [] : [{ ...line, quantity }]
     }))
+    setMessage(null)
+    setPendingSaleId(null)
+  }
+
+  function addProduct(product: ProductView) {
+    addCartLine({ type: 'product', id: `product:${product.id}`, product, quantity: 1 })
+  }
+
+  function addPresentation(product: ProductView, presentation: ProductPresentation | null) {
+    if (presentation) {
+      addCartLine({ type: 'presentation', id: `presentation:${presentation.id}`, product, presentation, quantity: 1 })
+    } else {
+      addProduct(product)
+    }
+    setSelectedProductId(null)
+  }
+
+  function addCombo(combo: Combo) {
+    const availableQuantity = catalog.comboAvailabilityById[combo.id] ?? 0
+    const currentQuantity = cartLines.find((line) => line.id === `combo:${combo.id}`)?.quantity ?? 0
+    if (currentQuantity >= availableQuantity) {
+      setMessage({
+        tone: 'error',
+        text: `No se pudo agregar el combo. Solo puedes vender ${availableQuantity} con el stock actual. Pide al Dueño que ingrese stock o reduce la cantidad.`,
+      })
+      return
+    }
+    addCartLine({
+      type: 'combo', id: `combo:${combo.id}`, combo, quantity: 1,
+      availableQuantity,
+    })
+  }
+
+  function addCartLine(line: CartLine) {
+    setCartLines((current) => {
+      const existing = current.find((item) => item.id === line.id)
+      if (existing) return current.map((item) => item.id === line.id ? { ...item, quantity: item.quantity + 1 } : item)
+      return [...current, line]
+    })
     setMessage(null)
     setPendingSaleId(null)
   }
@@ -100,7 +159,7 @@ export function SalesScreen({
   }
 
   function resetTicket() {
-    setQuantities({})
+    setCartLines([])
     setReceivedInput('')
     setQrConfirmed(false)
     setPendingSaleId(null)
@@ -128,10 +187,7 @@ export function SalesScreen({
         {
           id: saleId,
           sellerId,
-          lines: cartLines.map((line) => ({
-            productId: line.product.id,
-            quantity: line.quantity,
-          })),
+          lines: cartLines.map(toNewSaleLine),
           payment: payment.value,
         },
         saleDate,
@@ -147,6 +203,7 @@ export function SalesScreen({
         text: `Venta de ${formatCents(result.value.totalCents)} registrada.`,
       })
       resetTicket()
+      setCatalogVersion((version) => version + 1)
     } catch {
       setMessage({ tone: 'error', text: describeError(storageError()) })
     } finally {
@@ -176,14 +233,24 @@ export function SalesScreen({
         ) : null}
       </header>
 
-      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_22rem] lg:grid-cols-[minmax(0,1fr)_26rem]">
+      <div data-testid="sales-layout" className="grid gap-5 md:grid-cols-[minmax(0,1fr)_22rem] lg:grid-cols-[minmax(0,1fr)_26rem]">
         <ProductCatalog
+          inventoryService={inventoryService}
           connected={connected}
-          loadError={loadError}
-          products={products}
-          quantities={quantities}
+          loadError={catalog.loadError}
+          products={catalog.products}
+          stockByProductId={catalog.stockByProductId}
+          presentations={catalog.presentations}
+          combos={catalog.combos}
+          comboAvailabilityById={catalog.comboAvailabilityById}
+          tab={catalogTab}
+          selectedProductId={selectedProductId}
           search={search}
-          onAdd={(productId) => changeQuantity(productId, 1)}
+          onTabChange={setCatalogTab}
+          onAddProduct={addProduct}
+          onAddPresentation={addPresentation}
+          onAddCombo={addCombo}
+          onSelectProduct={setSelectedProductId}
           onSearchChange={setSearch}
         />
         <TicketPanel
@@ -209,42 +276,62 @@ export function SalesScreen({
 }
 
 type ProductCatalogProps = {
+  inventoryService: SalesScreenInventory | undefined
   connected: boolean
   loadError: AppError | null
   products: ProductView[] | null
-  quantities: Record<Id, number>
+  stockByProductId: Record<Id, number>
+  presentations: ProductPresentation[]
+  combos: Combo[]
+  comboAvailabilityById: Record<Id, number>
+  tab: 'products' | 'combos'
+  selectedProductId: Id | null
   search: string
-  onAdd: (productId: Id) => void
+  onTabChange: (tab: 'products' | 'combos') => void
+  onAddProduct: (product: ProductView) => void
+  onAddPresentation: (product: ProductView, presentation: ProductPresentation | null) => void
+  onAddCombo: (combo: Combo) => void
+  onSelectProduct: (productId: Id | null) => void
   onSearchChange: (value: string) => void
 }
 
 function ProductCatalog({
+  inventoryService,
   connected,
   loadError,
   products,
-  quantities,
+  stockByProductId,
+  presentations,
+  combos,
+  comboAvailabilityById,
+  tab,
+  selectedProductId,
   search,
-  onAdd,
+  onTabChange,
+  onAddProduct,
+  onAddPresentation,
+  onAddCombo,
+  onSelectProduct,
   onSearchChange,
 }: ProductCatalogProps) {
   const visibleProducts = (products ?? []).filter((product) => matchesSearch(product, search))
   const favorites = visibleProducts.filter((product) => product.isFavorite)
   const others = visibleProducts.filter((product) => !product.isFavorite)
+  const visibleCombos = combos.filter((combo) => matchesText(combo.name, search))
   const notice = catalogNotice({
     connected,
     loadError,
     products,
-    visibleCount: visibleProducts.length,
+    tab,
+    visibleCount: tab === 'products' ? visibleProducts.length : null,
   })
 
   return (
-    <section aria-labelledby="products-title" className="rounded-2xl bg-white p-4 shadow-sm sm:p-6">
+    <section aria-label="Catálogo de venta" className="rounded-2xl bg-white p-4 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 id="products-title" className="text-xl font-bold">
-          Productos
-        </h2>
+        <h2 id="products-title" className="text-xl font-bold">{tab === 'products' ? 'Productos' : 'Combos'}</h2>
         <label className="w-full text-sm font-semibold text-stone-700 sm:w-64">
-          Buscar producto
+          Buscar producto o combo
           <input
             className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 px-3 text-base font-normal focus:border-amber-600 focus:outline-2 focus:outline-offset-1 focus:outline-amber-600"
             type="search"
@@ -254,27 +341,90 @@ function ProductCatalog({
         </label>
       </div>
 
-      {notice ? <CatalogNotice notice={notice} /> : null}
+      <div className="mt-4 grid grid-cols-2 gap-2" role="tablist" aria-label="Tipo de artículo">
+        <button id="sales-tab-products" type="button" role="tab" aria-controls="sales-catalog-panel" aria-selected={tab === 'products'} className={`${PAGE_BUTTON} ${tab === 'products' ? 'border-amber-700 bg-amber-50 text-amber-900' : ''}`} onClick={() => onTabChange('products')}>Productos</button>
+        <button id="sales-tab-combos" type="button" role="tab" aria-controls="sales-catalog-panel" aria-selected={tab === 'combos'} className={`${PAGE_BUTTON} ${tab === 'combos' ? 'border-amber-700 bg-amber-50 text-amber-900' : ''}`} onClick={() => onTabChange('combos')}>Combos</button>
+      </div>
 
-      {favorites.length > 0 ? (
-        <ProductGroup
-          title="Favoritos"
-          products={favorites}
-          quantities={quantities}
-          onAdd={onAdd}
-        />
-      ) : null}
-
-      {others.length > 0 ? (
-        <ProductGroup
-          title="Más productos"
-          products={others}
-          quantities={quantities}
-          onAdd={onAdd}
-        />
-      ) : null}
+      <CatalogItems
+        inventoryService={inventoryService}
+        tab={tab}
+        notice={notice}
+        favorites={favorites}
+        others={others}
+        visibleCombos={visibleCombos}
+        products={products ?? []}
+        stockByProductId={stockByProductId}
+        presentations={presentations}
+        comboAvailabilityById={comboAvailabilityById}
+        selectedProductId={selectedProductId}
+        onAddProduct={onAddProduct}
+        onAddPresentation={onAddPresentation}
+        onAddCombo={onAddCombo}
+        onSelectProduct={onSelectProduct}
+      />
     </section>
   )
+}
+
+function CatalogItems({
+  inventoryService, tab, notice, favorites, others, visibleCombos, products, stockByProductId,
+  presentations, comboAvailabilityById, selectedProductId, onAddProduct,
+  onAddPresentation, onAddCombo, onSelectProduct,
+}: {
+  inventoryService: SalesScreenInventory | undefined
+  tab: 'products' | 'combos'
+  notice: CatalogNoticeData | null
+  favorites: ProductView[]
+  others: ProductView[]
+  visibleCombos: Combo[]
+  products: ProductView[]
+  stockByProductId: Record<Id, number>
+  presentations: ProductPresentation[]
+  comboAvailabilityById: Record<Id, number>
+  selectedProductId: Id | null
+  onAddProduct: (product: ProductView) => void
+  onAddPresentation: (product: ProductView, presentation: ProductPresentation | null) => void
+  onAddCombo: (combo: Combo) => void
+  onSelectProduct: (productId: Id | null) => void
+}) {
+  return <section id="sales-catalog-panel" role="tabpanel" aria-labelledby={`sales-tab-${tab}`}>
+    {notice ? <CatalogNotice notice={notice} /> : null}
+    {tab === 'products' ? <ProductGroups
+      inventoryService={inventoryService}
+      favorites={favorites}
+      others={others}
+      stockByProductId={stockByProductId}
+      presentations={presentations}
+      selectedProductId={selectedProductId}
+      onAddProduct={onAddProduct}
+      onAddPresentation={onAddPresentation}
+      onSelectProduct={onSelectProduct}
+    /> : <ComboGroup
+      combos={visibleCombos}
+      products={products}
+      stockByProductId={stockByProductId}
+      availabilityById={comboAvailabilityById}
+      onAdd={onAddCombo}
+    />}
+  </section>
+}
+
+function ProductGroups({ inventoryService, favorites, others, ...props }: {
+  inventoryService: SalesScreenInventory | undefined
+  favorites: ProductView[]
+  others: ProductView[]
+  stockByProductId: Record<Id, number>
+  presentations: ProductPresentation[]
+  selectedProductId: Id | null
+  onAddProduct: (product: ProductView) => void
+  onAddPresentation: (product: ProductView, presentation: ProductPresentation | null) => void
+  onSelectProduct: (productId: Id | null) => void
+}) {
+  return <>
+    {favorites.length > 0 ? <ProductGroup title="Favoritos" products={favorites} inventoryService={inventoryService} {...props} /> : null}
+    {others.length > 0 ? <ProductGroup title="Más productos" products={others} inventoryService={inventoryService} {...props} /> : null}
+  </>
 }
 
 type CatalogNoticeData = { text: string; tone: 'alert' | 'status' }
@@ -295,18 +445,32 @@ function CatalogNotice({ notice }: { notice: CatalogNoticeData }) {
 type ProductGroupProps = {
   title: string
   products: ProductView[]
-  quantities: Record<Id, number>
-  onAdd: (productId: Id) => void
+  inventoryService: SalesScreenInventory | undefined
+  stockByProductId: Record<Id, number>
+  presentations: ProductPresentation[]
+  selectedProductId: Id | null
+  onAddProduct: (product: ProductView) => void
+  onAddPresentation: (product: ProductView, presentation: ProductPresentation | null) => void
+  onSelectProduct: (productId: Id | null) => void
 }
 
-function ProductGroup({ title, products, quantities, onAdd }: ProductGroupProps) {
+function ProductGroup({ title, products, inventoryService, stockByProductId, presentations, selectedProductId, onAddProduct, onAddPresentation, onSelectProduct }: ProductGroupProps) {
   return (
     <div className="mt-5">
       <h3 className="text-sm font-bold uppercase tracking-wide text-stone-500">{title}</h3>
-      <ul className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="mt-2 grid grid-cols-2 gap-3 xl:grid-cols-3">
         {products.map((product) => (
           <li key={product.id}>
-            <ProductCard product={product} quantity={quantities[product.id] ?? 0} onAdd={onAdd} />
+            <ProductCard
+              product={product}
+              inventoryService={inventoryService}
+              stock={stockByProductId[product.id] ?? 0}
+              presentations={presentations.filter((item) => item.productId === product.id)}
+              selected={selectedProductId === product.id}
+              onSelect={() => onSelectProduct(selectedProductId === product.id ? null : product.id)}
+              onAddProduct={() => onAddProduct(product)}
+              onAddPresentation={(presentation) => onAddPresentation(product, presentation)}
+            />
           </li>
         ))}
       </ul>
@@ -316,31 +480,122 @@ function ProductGroup({ title, products, quantities, onAdd }: ProductGroupProps)
 
 type ProductCardProps = {
   product: ProductView
-  quantity: number
-  onAdd: (productId: Id) => void
+  inventoryService: SalesScreenInventory | undefined
+  stock: number
+  presentations: ProductPresentation[]
+  selected: boolean
+  onSelect: () => void
+  onAddProduct: () => void
+  onAddPresentation: (presentation: ProductPresentation | null) => void
 }
 
-function ProductCard({ product, quantity, onAdd }: ProductCardProps) {
+function ProductCard({ product, inventoryService, stock, presentations, selected, onSelect, onAddProduct, onAddPresentation }: ProductCardProps) {
+  const hasPresentations = presentations.length > 0
   return (
-    <button
-      aria-label={`Agregar ${product.name}`}
-      className="flex min-h-24 w-full flex-col justify-between rounded-xl border border-stone-200 p-3 text-left transition hover:border-amber-400 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
-      type="button"
-      onClick={() => onAdd(product.id)}
-    >
-      <span className="flex items-start justify-between gap-2">
-        <span className="font-semibold">{product.name}</span>
-        {quantity > 0 ? (
-          <span className="rounded-full bg-amber-700 px-2 py-0.5 text-xs font-bold text-white">
-            {quantity}
-          </span>
-        ) : null}
-      </span>
-      <span className="mt-2 block text-sm font-bold text-amber-800">
-        {formatCents(product.priceCents)}
-      </span>
-    </button>
+    <article className="overflow-hidden rounded-xl border border-stone-200 bg-white">
+      <button
+        aria-label={hasPresentations ? `Elegir presentación de ${product.name}` : `Agregar ${product.name}`}
+        aria-expanded={hasPresentations ? selected : undefined}
+        className="block w-full cursor-pointer text-left transition hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
+        type="button"
+        onClick={hasPresentations ? onSelect : onAddProduct}
+      >
+        <ProductCardImage inventoryService={inventoryService} productId={product.id} productName={product.name} />
+        <span className="block min-h-20 p-3">
+          <span className="block font-semibold">{product.name}</span>
+          <span className="mt-1 block text-sm font-bold text-amber-800">{formatCents(product.priceCents)}</span>
+          <span className="mt-1 block text-xs text-stone-600">Stock: {stock} disponibles</span>
+        </span>
+      </button>
+      {selected ? <div className="grid gap-2 border-t border-stone-200 p-2" role="group" aria-label={`Presentaciones de ${product.name}`}>
+        <button type="button" className={PAGE_BUTTON} onClick={() => onAddPresentation(null)}>Agregar Unidad {formatCents(product.priceCents)}</button>
+        {presentations.map((presentation) => <button key={presentation.id} type="button" className={PAGE_BUTTON} onClick={() => onAddPresentation(presentation)}>
+          Agregar {presentation.name} {formatCents(presentation.priceCents)}
+        </button>)}
+      </div> : null}
+    </article>
   )
+}
+
+function ProductCardImage({ inventoryService, productId, productName }: {
+  inventoryService: SalesScreenInventory | undefined
+  productId: Id
+  productName: string
+}) {
+  const imageContainer = useRef<HTMLDivElement>(null)
+  const [image, setImage] = useState<ProductImage | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [isVisible, setIsVisible] = useState(() => typeof IntersectionObserver === 'undefined')
+
+  useEffect(() => {
+    if (isVisible || !imageContainer.current) return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setIsVisible(true)
+        observer.disconnect()
+      }
+    }, { rootMargin: '160px' })
+    observer.observe(imageContainer.current)
+    return () => observer.disconnect()
+  }, [isVisible])
+
+  useEffect(() => {
+    if (!inventoryService || !isVisible) return
+    let active = true
+    void inventoryService.getProductImage(productId).then((productImage) => {
+      if (active) setImage(productImage)
+    }).catch(() => {
+      if (active) setFailed(true)
+    })
+    return () => { active = false }
+  }, [inventoryService, isVisible, productId])
+
+  return <div ref={imageContainer} className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-stone-100">
+    {image && !failed ? <img
+      alt={productName}
+      className="h-full w-full object-cover"
+      loading="lazy"
+      src={`data:image/jpeg;base64,${image.dataBase64}`}
+      onError={() => setFailed(true)}
+    /> : <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-white text-2xl font-semibold text-stone-500">
+      {productName.trim().charAt(0).toLocaleUpperCase('es') || '•'}
+    </span>}
+  </div>
+}
+
+function ComboGroup({ combos, products, stockByProductId, availabilityById, onAdd }: {
+  combos: Combo[]
+  products: ProductView[]
+  stockByProductId: Record<Id, number>
+  availabilityById: Record<Id, number>
+  onAdd: (combo: Combo) => void
+}) {
+  const productNames = new Map(products.map((product) => [product.id, product.name]))
+  if (combos.length === 0) return <p className="mt-4 text-stone-600">No hay combos activos que coincidan.</p>
+  return <ul className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-3">
+    {combos.map((combo) => {
+      const available = availabilityById[combo.id] ?? 0
+      const missing = combo.components.find((component) => (stockByProductId[component.productId] ?? 0) < component.quantity)
+      const missingName = missing ? productNames.get(missing.productId) ?? 'un componente' : null
+      return <li key={combo.id}>
+        <article className="h-full overflow-hidden rounded-xl border border-stone-200 bg-white">
+          <div aria-hidden="true" className="flex aspect-[4/3] items-center justify-center bg-stone-100 text-sm text-stone-400">Imagen</div>
+          <div className="p-3">
+            <h3 className="font-semibold">{combo.name}</h3>
+            <p className="mt-1 text-sm text-stone-600">{combo.components.map((component) => `${productNames.get(component.productId) ?? 'Producto'} × ${component.quantity}`).join(' · ')}</p>
+            <p className="mt-2 font-bold text-amber-800">{formatCents(combo.priceCents)}</p>
+            <p className="mt-1 text-sm text-stone-600">Se pueden vender: {available}</p>
+            {available === 0 ? <p className="mt-1 text-sm text-red-800">{missingName
+              ? `Sin stock de ${missingName}. Pide al Dueño que revise el inventario.`
+              : 'Este combo no está disponible porque un componente está inactivo o no existe. Pide al Dueño que lo revise.'}</p> : null}
+            <button type="button" className={`${PAGE_BUTTON} mt-3 w-full`} disabled={available === 0} onClick={() => onAdd(combo)} aria-label={`Agregar ${combo.name}`}>
+              Agregar combo
+            </button>
+          </div>
+        </article>
+      </li>
+    })}
+  </ul>
 }
 
 type TicketPanelProps = {
@@ -389,34 +644,35 @@ function TicketPanel({
 
       {cartLines.length > 0 ? (
         <ul className="mt-4 divide-y divide-stone-200">
-          {cartLines.map(({ product, quantity }) => (
-            <li key={product.id} className="flex items-center justify-between gap-3 py-3">
+          {cartLines.map((line) => (
+            <li key={line.id} className="flex items-center justify-between gap-3 py-3">
               <div className="min-w-0">
-                <p className="truncate font-medium">{product.name}</p>
+                <p className="truncate font-medium">{cartLineName(line)}</p>
                 <p className="text-sm text-stone-500">
-                  {quantity} × {formatCents(product.priceCents)}
+                  {cartLineTypeName(line)} · {line.quantity} × {formatCents(cartLinePrice(line))}
                 </p>
               </div>
               <div className="flex items-center gap-1">
                 <button
-                  aria-label={`Quitar una unidad de ${product.name}`}
+                  aria-label={`Quitar una unidad de ${cartLineName(line)}`}
                   className="min-h-11 w-11 rounded-lg border border-stone-300 text-lg font-bold text-stone-700 hover:bg-stone-100"
                   type="button"
-                  onClick={() => onQuantityChange(product.id, -1)}
+                  onClick={() => onQuantityChange(line.id, -1)}
                 >
                   −
                 </button>
                 <span
-                  aria-label={`Cantidad de ${product.name}`}
+                  aria-label={`Cantidad de ${cartLineName(line)}`}
                   className="w-8 text-center font-semibold"
                 >
-                  {quantity}
+                  {line.quantity}
                 </span>
                 <button
-                  aria-label={`Agregar una unidad de ${product.name}`}
+                  aria-label={`Agregar una unidad de ${cartLineName(line)}`}
                   className="min-h-11 w-11 rounded-lg bg-amber-700 text-lg font-bold text-white hover:bg-amber-800"
                   type="button"
-                  onClick={() => onQuantityChange(product.id, 1)}
+                  disabled={line.type === 'combo' && line.quantity >= line.availableQuantity}
+                  onClick={() => onQuantityChange(line.id, 1)}
                 >
                   +
                 </button>
@@ -549,29 +805,53 @@ function PaymentSection({
   )
 }
 
-function useActiveProducts(inventoryService: SalesScreenInventory | undefined) {
-  const [products, setProducts] = useState<ProductView[] | null>(inventoryService ? null : [])
-  const [loadError, setLoadError] = useState<AppError | null>(null)
+function useSalesCatalog(
+  inventoryService: SalesScreenInventory | undefined,
+  today: IsoDate,
+  revision: number,
+): CatalogData {
+  const [data, setData] = useState<CatalogData>({
+    products: inventoryService ? null : [], presentations: [], combos: [],
+    stockByProductId: {}, comboAvailabilityById: {}, loadError: null,
+  })
 
   useEffect(() => {
     if (!inventoryService) return
 
     let active = true
-    void inventoryService
-      .listProducts()
-      .then((items) => {
-        if (active) setProducts(items.filter((product) => product.active))
+    void Promise.all([
+      inventoryService.listProducts(), inventoryService.listPresentations(), inventoryService.listCombos(),
+    ]).then(async ([allProducts, allPresentations, allCombos]) => {
+      const products = allProducts.filter((product) => product.active)
+      const productIds = new Set(products.map((product) => product.id))
+      const presentations = allPresentations.filter((item) => item.active && productIds.has(item.productId))
+      const combos = allCombos.filter((combo) => combo.active)
+      const [stocks, comboAvailability] = await Promise.all([
+        Promise.all(products.map((product) => inventoryService.getStock(product.id, today))),
+        Promise.all(combos.map((combo) => inventoryService.getComboAvailability(combo.id, today))),
+      ])
+      if (!active) return
+      setData({
+        products,
+        presentations,
+        combos,
+        stockByProductId: Object.fromEntries(products.map((product, index) => [product.id, stocks[index] ?? 0])),
+        comboAvailabilityById: Object.fromEntries(combos.map((combo, index) => {
+          const result = comboAvailability[index]
+          return [combo.id, result?.ok ? result.value.availableQuantity : 0]
+        })),
+        loadError: null,
       })
-      .catch(() => {
-        if (active) setLoadError(productsLoadError())
-      })
+    }).catch(() => {
+      if (active) setData((current) => ({ ...current, products: [], loadError: productsLoadError() }))
+    })
 
     return () => {
       active = false
     }
-  }, [inventoryService])
+  }, [inventoryService, today, revision])
 
-  return { products, loadError }
+  return data
 }
 
 function useCashStatus(
@@ -614,7 +894,7 @@ type CanPayInput = {
 
 function canPayNow(input: CanPayInput): boolean {
   if (!input.connected || input.cartCount === 0 || input.saving) return false
-  if (input.cashStatus === 'closed') return false
+  if (input.cashStatus !== 'open') return false
   if (input.paymentMethod === 'cash') return input.receivedCents !== null
   if (input.paymentMethod === 'qr') return input.qrConfirmed
   return false
@@ -624,7 +904,8 @@ function catalogNotice(input: {
   connected: boolean
   loadError: AppError | null
   products: ProductView[] | null
-  visibleCount: number
+  tab: 'products' | 'combos'
+  visibleCount: number | null
 }): CatalogNoticeData | null {
   if (!input.connected) {
     return {
@@ -634,7 +915,7 @@ function catalogNotice(input: {
   }
   if (input.loadError) return { tone: 'alert', text: describeError(input.loadError) }
   if (input.products === null) return { tone: 'status', text: 'Cargando productos…' }
-  if (input.products.length === 0) {
+  if (input.tab === 'products' && input.products.length === 0) {
     return {
       tone: 'status',
       text: 'No hay productos activos. Pídele al Dueño que cargue el inventario.',
@@ -646,21 +927,36 @@ function catalogNotice(input: {
   return null
 }
 
-function cartLinesFrom(
-  products: readonly ProductView[] | null,
-  quantities: Record<Id, number>,
-): CartLine[] {
-  if (!products) return []
-
-  return products.flatMap((product) => {
-    const quantity = quantities[product.id] ?? 0
-    return quantity > 0 ? [{ product, quantity }] : []
-  })
+function matchesSearch(product: ProductView, search: string): boolean {
+  return matchesText(product.name, search)
 }
 
-function matchesSearch(product: ProductView, search: string): boolean {
+function matchesText(name: string, search: string): boolean {
   const term = search.trim().toLocaleLowerCase('es')
-  return term === '' || product.name.toLocaleLowerCase('es').includes(term)
+  return term === '' || name.toLocaleLowerCase('es').includes(term)
+}
+
+function cartLinePrice(line: CartLine): Cents {
+  if (line.type === 'product') return line.product.priceCents
+  if (line.type === 'presentation') return line.presentation.priceCents
+  return line.combo.priceCents
+}
+
+function cartLineName(line: CartLine): string {
+  if (line.type === 'product' || line.type === 'presentation') return line.product.name
+  return line.combo.name
+}
+
+function cartLineTypeName(line: CartLine): string {
+  if (line.type === 'product') return 'Unidad'
+  if (line.type === 'presentation') return line.presentation.name
+  return 'Combo'
+}
+
+function toNewSaleLine(line: CartLine): NewSale['lines'][number] {
+  if (line.type === 'product') return { productId: line.product.id, quantity: line.quantity }
+  if (line.type === 'presentation') return { type: 'presentation', presentationId: line.presentation.id, quantity: line.quantity }
+  return { type: 'combo', comboId: line.combo.id, quantity: line.quantity }
 }
 
 function buildPayment(

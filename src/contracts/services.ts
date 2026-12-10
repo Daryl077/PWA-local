@@ -4,8 +4,12 @@ import type {
   CashExpense,
   CashSession,
   Category,
+  Combo,
+  ComboComponent,
   Lot,
   Product,
+  ProductImage,
+  ProductPresentation,
   Purchase,
   PurchasePaymentTerm,
   Role,
@@ -65,6 +69,8 @@ export type ExpiringLot = {
   unitCostCents: Cents | null
 }
 
+export type ComboAvailability = { comboId: Id; availableQuantity: number }
+
 export interface InventoryService {
   getStock(productId: Id, today: IsoDate): Promise<number>
   allocateForSale(productId: Id, quantity: number, today: IsoDate): Promise<Result<LotAllocation[]>>
@@ -85,6 +91,31 @@ export interface InventoryService {
   deleteCategory(id: Id): Promise<Result<void>>
 
   listProducts(): Promise<ProductView[]>
+  listPresentations(productId?: Id): Promise<ProductPresentation[]>
+  createPresentation(input: Omit<ProductPresentation, 'id' | 'active'>): Promise<Result<ProductPresentation>>
+  updatePresentation(input: {
+    id: Id
+    name?: string
+    unitsPerPresentation?: number
+    priceCents?: Cents
+    active?: boolean
+  }): Promise<Result<ProductPresentation>>
+  listCombos(): Promise<Combo[]>
+  createCombo(input: Omit<Combo, 'id' | 'active'>): Promise<Result<Combo>>
+  updateCombo(input: {
+    id: Id
+    name?: string
+    priceCents?: Cents
+    components?: ComboComponent[]
+    active?: boolean
+  }): Promise<Result<Combo>>
+  getComboAvailability(comboId: Id, today: IsoDate): Promise<Result<ComboAvailability>>
+  /** Vendedor y Dueño pueden leer la imagen de un producto. */
+  getProductImage(productId: Id): Promise<ProductImage | null>
+  /** Solo el Dueño guarda una imagen JPEG optimizada para el catálogo. */
+  saveProductImage(input: { productId: Id; dataBase64: string }): Promise<Result<ProductImage>>
+  /** Solo el Dueño quita la imagen de un producto. */
+  removeProductImage(productId: Id): Promise<Result<void>>
   listLots(productId?: Id): Promise<LotView[]>
   listMovements(filter?: {
     productId?: Id
@@ -167,11 +198,16 @@ export type NewPayment =
   | { type: 'cash'; receivedCents: Cents }
   | { type: 'qr'; receiptConfirmed: true }
 
+export type NewSaleLine =
+  | { type?: 'product'; productId: Id; quantity: number }
+  | { type: 'presentation'; presentationId: Id; quantity: number }
+  | { type: 'combo'; comboId: Id; quantity: number }
+
 export type NewSale = {
   /** Clave de idempotencia. Si la venta ya existe, registerSale no la duplica. */
   id: Id
   sellerId: Id
-  lines: Array<{ productId: Id; quantity: number }>
+  lines: NewSaleLine[]
   payment: NewPayment
 }
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Action, AuthService } from '../../../contracts/services'
@@ -20,6 +20,31 @@ function createAuth(actions: Action[]): AuthService {
 }
 
 describe('ProductScreen', () => {
+  it('permite al Dueño crear y desactivar una presentación con precio escrito en Bs (RF-INV-08)', async () => {
+    const storage = new MemoryStorage()
+    await storage.categories.put({ id: 'cat-1', name: 'Cervezas', expiryAlertDays: 20 })
+    await storage.products.put({ id: 'prod-1', name: 'Cerveza', categoryId: 'cat-1', priceCents: 1400, costCents: 800, minStock: 0, isFavorite: false, active: true })
+    const inventory = new InventoryServiceImpl(storage, createAuth(['manage_products']))
+    render(<ProductScreen inventoryService={inventory} auth={createAuth(['manage_products'])} />)
+
+    fireEvent.change(await screen.findByLabelText('Nombre', { selector: 'input' }), { target: { value: 'Caja x12' } })
+    fireEvent.change(screen.getByLabelText('Unidades por presentación'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Precio (Bs)'), { target: { value: '150,50' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar presentación' }))
+
+    expect(await screen.findByText(/Caja x12 · 12 unidades · Bs 150,50/)).toBeInTheDocument()
+    const created = (await storage.repositories.presentations.list())[0]
+    expect(created).toMatchObject({ productId: 'prod-1', priceCents: 15_050, active: true })
+    const manager = screen.getByRole('region', { name: 'Presentaciones de Cerveza' })
+    fireEvent.click(within(manager).getByRole('button', { name: 'Editar' }))
+    fireEvent.change(within(manager).getByLabelText('Precio (Bs)'), { target: { value: '155' } })
+    fireEvent.click(within(manager).getByRole('button', { name: 'Guardar presentación' }))
+    expect(await screen.findByText(/Caja x12 · 12 unidades · Bs 155,00/)).toBeInTheDocument()
+    fireEvent.click(within(manager).getByRole('button', { name: 'Desactivar' }))
+    expect(await screen.findByText(/Caja x12 · 12 unidades · Bs 155,00 · Desactivada/)).toBeInTheDocument()
+    await expect(storage.repositories.presentations.get(created!.id)).resolves.toMatchObject({ active: false })
+  })
+
   it('permite al Dueño crear un producto con validación del dominio', async () => {
     const storage = new MemoryStorage()
     await storage.categories.put({ id: 'cat-1', name: 'Cervezas', expiryAlertDays: 20 })
@@ -27,14 +52,73 @@ describe('ProductScreen', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo producto' }))
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Cerveza rubia' } })
-    fireEvent.change(screen.getByLabelText('Precio (centavos de Bs)'), { target: { value: '1200' } })
-    fireEvent.change(screen.getByLabelText('Costo (centavos de Bs)'), { target: { value: '800' } })
+    fireEvent.change(screen.getByLabelText('Precio (Bs)'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Costo (Bs)'), { target: { value: '8' } })
     fireEvent.change(screen.getByLabelText('Stock mínimo'), { target: { value: '5' } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
 
     expect(await screen.findByText('Cerveza rubia')).toBeInTheDocument()
     expect(await screen.findByText('Costo: Bs 8,00')).toBeInTheDocument()
     await expect(storage.products.list()).resolves.toHaveLength(1)
+  })
+
+  it('acepta dinero en Bs con coma y permite crear una categoría durante el alta', async () => {
+    const storage = new MemoryStorage()
+    const auth = createAuth(['manage_products', 'manage_categories', 'view_costs'])
+    const inventory = new InventoryServiceImpl(storage, auth)
+    render(<ProductScreen inventoryService={inventory} auth={auth} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo producto' }))
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Vino' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Crear categoría' }))
+    fireEvent.change(screen.getByLabelText('Nombre de la categoría'), { target: { value: 'Vinos' } })
+    fireEvent.change(screen.getByLabelText('Días de alerta'), { target: { value: '30' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar categoría' }))
+
+    expect(await screen.findByRole('option', { name: 'Vinos' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Precio (Bs)'), { target: { value: '14,50' } })
+    fireEvent.change(screen.getByLabelText('Costo (Bs)'), { target: { value: '9,25' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+
+    expect(await screen.findByText('Vino')).toBeInTheDocument()
+    await expect(storage.products.list()).resolves.toMatchObject([
+      { priceCents: 1450, costCents: 925 },
+    ])
+  })
+
+  it('procesa y guarda una imagen elegida desde archivo y muestra su vista previa (RF-INV-09)', async () => {
+    const storage = new MemoryStorage()
+    await storage.categories.put({ id: 'cat-1', name: 'Cervezas', expiryAlertDays: 20 })
+    const imageProcessor = vi.fn(async () => ({ ok: true as const, value: { mimeType: 'image/jpeg' as const, dataBase64: 'QUJD' } }))
+    render(<ProductScreen
+      inventoryService={new InventoryServiceImpl(storage, createAuth(['manage_products', 'view_costs']))}
+      auth={createAuth(['manage_products', 'view_costs'])}
+      imageProcessor={imageProcessor}
+    />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo producto' }))
+    const fileInput = screen.getByLabelText('Elegir imagen')
+    expect(fileInput).toHaveAttribute('accept', 'image/*')
+    expect(fileInput).not.toHaveAttribute('capture')
+    fireEvent.change(fileInput, { target: { files: [new File(['foto'], 'producto.png', { type: 'image/png' })] } })
+    expect(await screen.findByRole('img', { name: 'Vista previa del producto' })).toHaveAttribute('src', 'data:image/jpeg;base64,QUJD')
+
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ron' } })
+    fireEvent.change(screen.getByLabelText('Precio (Bs)'), { target: { value: '80' } })
+    fireEvent.change(screen.getByLabelText('Costo (Bs)'), { target: { value: '60' } })
+    fireEvent.change(screen.getByLabelText('Stock mínimo'), { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+
+    await waitFor(async () => expect(await storage.productImages.get((await storage.products.list())[0]!.id)).toMatchObject({
+      mimeType: 'image/jpeg', dataBase64: 'QUJD',
+    }))
+    expect(imageProcessor).toHaveBeenCalledOnce()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }))
+    expect(await screen.findByRole('img', { name: 'Vista previa del producto' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar imagen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+    await waitFor(async () => expect(await storage.productImages.get((await storage.products.list())[0]!.id)).toBeUndefined())
   })
 
   it('no muestra costos ni acciones de catálogo al Vendedor', async () => {
@@ -58,7 +142,7 @@ describe('ProductScreen', () => {
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Cerveza rubia' } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('entero en centavos')
+    expect(await screen.findByRole('alert')).toHaveTextContent('montos válidos en Bs')
     await expect(storage.products.list()).resolves.toEqual([])
   })
 

@@ -46,6 +46,33 @@ describe('createSalesFake', () => {
     expect(await sales.listSales()).toHaveLength(1)
   })
 
+  it('el fake registra combos con precio y copia de sus componentes', async () => {
+    const sales = createSalesFake({
+      combosById: {
+        'combo-1': {
+          id: 'combo-1', name: 'Combo', priceCents: 9000, active: true,
+          components: [{ productId: 'ron', quantity: 1 }, { productId: 'cola', quantity: 2 }],
+        },
+      },
+      pricesByProductId: { ron: 8000, cola: 1500 },
+      now: () => NOW,
+    })
+
+    const result = await sales.registerSale({
+      id: 'sale-combo-fake', sellerId: 'seller-1',
+      lines: [{ type: 'combo', comboId: 'combo-1', quantity: 1 }],
+      payment: { type: 'qr', receiptConfirmed: true },
+    }, '2026-12-01')
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: { totalCents: 9000, lines: [{ type: 'combo', comboId: 'combo-1', components: [
+        { productId: 'ron', quantity: 1, normalUnitPriceCents: 8000 },
+        { productId: 'cola', quantity: 2, normalUnitPriceCents: 1500 },
+      ] }] },
+    })
+  })
+
   it('no duplica una venta con el mismo id', async () => {
     const sales = createSalesFake({ pricesByProductId: { 'prod-1': 1500 }, now: () => NOW })
     const input = {

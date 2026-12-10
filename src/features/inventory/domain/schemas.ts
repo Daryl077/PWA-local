@@ -1,11 +1,13 @@
 import { z } from 'zod'
 
 import type { Cents, Id, IsoDate, IsoDateTime } from '../../../contracts/common'
-import type { Category, Product, StockMovement, WasteReason } from '../../../contracts/entities'
+import type { Category, Combo, ComboComponent, Product, ProductPresentation, StockMovement, WasteReason } from '../../../contracts/entities'
 import type { InventoryService } from '../../../contracts/services'
 
 export type CategoryInput = Omit<Category, 'id'>
 export type ProductInput = Omit<Product, 'id'>
+export type ProductPresentationInput = Omit<ProductPresentation, 'id' | 'active'>
+export type ComboInput = Omit<Combo, 'id' | 'active'>
 export type ReceiveLotInput = Omit<Parameters<InventoryService['receiveLot']>[0], 'acceptExpired'>
 export type RegisterWasteInput = Parameters<InventoryService['registerWaste']>[0]
 export type AdjustStockInput = Parameters<InventoryService['adjustStock']>[0]
@@ -155,6 +157,56 @@ export const productInputSchema = z.object({
 
 /** Cambios parciales de producto: reutiliza las mismas reglas del esquema base. */
 export const partialProductInputSchema = productInputSchema.partial()
+
+export const productPresentationInputSchema = z.object({
+  productId: requiredId('El producto'),
+  name: requiredName('El nombre de la presentación', 2, 60),
+  unitsPerPresentation: positiveInteger('Las unidades por presentación').min(2, {
+    message: 'La presentación debe contener al menos 2 unidades. Usa 2 o más.',
+  }),
+  priceCents: nonNegativeCents('El precio de la presentación'),
+}) satisfies z.ZodType<ProductPresentationInput>
+
+export const partialProductPresentationInputSchema = z.object({
+  name: productPresentationInputSchema.shape.name.optional(),
+  unitsPerPresentation: productPresentationInputSchema.shape.unitsPerPresentation.optional(),
+  priceCents: productPresentationInputSchema.shape.priceCents.optional(),
+  active: z.boolean().optional(),
+})
+
+const comboComponentSchema = z.object({
+  productId: requiredId('El producto del combo'),
+  quantity: positiveInteger('La cantidad del componente'),
+}) satisfies z.ZodType<ComboComponent>
+
+const comboComponentsSchema = z.array(comboComponentSchema).min(1, {
+  message: 'Agrega al menos un producto al combo.',
+}).superRefine((components, context) => {
+  const productIds = new Set<Id>()
+  components.forEach((component, index) => {
+    if (productIds.has(component.productId)) {
+      context.addIssue({
+        code: 'custom',
+        path: [index, 'productId'],
+        message: 'Cada producto debe aparecer una sola vez. Suma sus cantidades en un componente.',
+      })
+    }
+    productIds.add(component.productId)
+  })
+})
+
+export const comboInputSchema = z.object({
+  name: requiredName('El nombre del combo', 2, 80),
+  priceCents: nonNegativeCents('El precio del combo'),
+  components: comboComponentsSchema,
+}) satisfies z.ZodType<ComboInput>
+
+export const partialComboInputSchema = z.object({
+  name: comboInputSchema.shape.name.optional(),
+  priceCents: comboInputSchema.shape.priceCents.optional(),
+  components: comboComponentsSchema.optional(),
+  active: z.boolean().optional(),
+})
 
 export const receiveLotInputSchema: z.ZodType<ReceiveLotInput> = z.object({
   productId: requiredId('El producto'),

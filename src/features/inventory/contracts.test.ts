@@ -6,6 +6,7 @@ import type {
   Category,
   Lot,
   Product,
+  ProductImage,
   Role,
   StockMovement,
   WasteReason,
@@ -35,6 +36,16 @@ describe('contrato de InventoryService', () => {
       | 'updateCategory'
       | 'deleteCategory'
       | 'listProducts'
+      | 'listPresentations'
+      | 'createPresentation'
+      | 'updatePresentation'
+      | 'listCombos'
+      | 'createCombo'
+      | 'updateCombo'
+      | 'getComboAvailability'
+      | 'getProductImage'
+      | 'saveProductImage'
+      | 'removeProductImage'
       | 'listLots'
       | 'listMovements'
       | 'createProduct'
@@ -46,6 +57,18 @@ describe('contrato de InventoryService', () => {
   it('getStock devuelve el stock total del producto (RF-INV-01)', () => {
     expectTypeOf<InventoryService['getStock']>().toEqualTypeOf<
       (productId: Id, today: IsoDate) => Promise<number>
+    >()
+  })
+
+  it('permite leer imágenes y limita guardar o quitar al caso de uso de inventario (RF-INV-09)', () => {
+    expectTypeOf<InventoryService['getProductImage']>().toEqualTypeOf<
+      (productId: Id) => Promise<ProductImage | null>
+    >()
+    expectTypeOf<InventoryService['saveProductImage']>().toEqualTypeOf<
+      (input: { productId: Id; dataBase64: string }) => Promise<Result<ProductImage>>
+    >()
+    expectTypeOf<InventoryService['removeProductImage']>().toEqualTypeOf<
+      (productId: Id) => Promise<Result<void>>
     >()
   })
 

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 
 import type { AppError, Cents, IsoDate } from '../../../contracts/common'
 import type { WasteReason } from '../../../contracts/entities'
@@ -31,7 +31,6 @@ type WasteState = {
   error: AppError | null
   from: IsoDate
   to: IsoDate
-  today: IsoDate
 }
 
 
@@ -143,7 +142,6 @@ export function ReportsScreen({ auth, reports, today: todayProp }: ReportsScreen
   const [waste, setWaste] = useState<WasteState>({
     from: today,
     to: today,
-    today,
     data: null,
     error: null,
   })
@@ -151,8 +149,7 @@ export function ReportsScreen({ auth, reports, today: todayProp }: ReportsScreen
   const user = auth.currentUser()
   const canViewReports = Boolean(user && auth.can('view_reports'))
 
-  async function consultDaily(): Promise<void> {
-    setDaily((current) => ({ ...current, data: null, error: null }))
+  const loadDaily = useCallback(async (): Promise<void> => {
     try {
       const result = await reports.getDailyShiftSummary(daily.date)
       if (result.ok) setDaily((current) => ({ ...current, data: result.value }))
@@ -160,10 +157,9 @@ export function ReportsScreen({ auth, reports, today: todayProp }: ReportsScreen
     } catch {
       setDaily((current) => ({ ...current, error: loadReportsError() }))
     }
-  }
+  }, [daily.date, reports])
 
-  async function consultProfits(): Promise<void> {
-    setProfits((current) => ({ ...current, data: null, error: null }))
+  const loadProfits = useCallback(async (): Promise<void> => {
     try {
       const result = await reports.getProductProfits(profits.from, profits.to)
       if (result.ok) setProfits((current) => ({ ...current, data: result.value }))
@@ -171,18 +167,38 @@ export function ReportsScreen({ auth, reports, today: todayProp }: ReportsScreen
     } catch {
       setProfits((current) => ({ ...current, error: loadReportsError() }))
     }
-  }
+  }, [profits.from, profits.to, reports])
 
-  async function consultWaste(): Promise<void> {
-    setWaste((current) => ({ ...current, data: null, error: null }))
+  const loadWaste = useCallback(async (): Promise<void> => {
     try {
-      const result = await reports.getWasteAndExpiryReport(waste.from, waste.to, waste.today)
+      const result = await reports.getWasteAndExpiryReport(waste.from, waste.to, today)
       if (result.ok) setWaste((current) => ({ ...current, data: result.value }))
       else setWaste((current) => ({ ...current, error: result.error }))
     } catch {
       setWaste((current) => ({ ...current, error: loadReportsError() }))
     }
-  }
+  }, [reports, today, waste.from, waste.to])
+
+  const consultDaily = useCallback(async (): Promise<void> => {
+    setDaily((current) => ({ ...current, data: null, error: null }))
+    await loadDaily()
+  }, [loadDaily])
+
+  const consultProfits = useCallback(async (): Promise<void> => {
+    setProfits((current) => ({ ...current, data: null, error: null }))
+    await loadProfits()
+  }, [loadProfits])
+
+  const consultWaste = useCallback(async (): Promise<void> => {
+    setWaste((current) => ({ ...current, data: null, error: null }))
+    await loadWaste()
+  }, [loadWaste])
+
+  useEffect(() => {
+    if (!canViewReports) return
+    const timer = globalThis.setTimeout(() => { void loadDaily() }, 0)
+    return () => globalThis.clearTimeout(timer)
+  }, [canViewReports, loadDaily])
 
   if (!canViewReports) {
     return (
@@ -215,12 +231,12 @@ export function ReportsScreen({ auth, reports, today: todayProp }: ReportsScreen
         <TabButton
           active={view === 'profits'}
           label="Ganancias por producto"
-          onClick={() => setView('profits')}
+          onClick={() => { setView('profits'); void loadProfits() }}
         />
         <TabButton
           active={view === 'waste'}
           label="Mermas y vencimientos"
-          onClick={() => setView('waste')}
+          onClick={() => { setView('waste'); void loadWaste() }}
         />
       </div>
 
@@ -248,10 +264,8 @@ export function ReportsScreen({ auth, reports, today: todayProp }: ReportsScreen
         <WasteView
           from={waste.from}
           to={waste.to}
-          today={waste.today}
           onChangeFrom={(value) => setWaste((current) => ({ ...current, from: value }))}
           onChangeTo={(value) => setWaste((current) => ({ ...current, to: value }))}
-          onChangeToday={(value) => setWaste((current) => ({ ...current, today: value }))}
           data={waste.data}
           error={waste.error}
           onConsult={consultWaste}
@@ -452,10 +466,8 @@ function ProfitsView(props: {
 function WasteView(props: {
   from: IsoDate
   to: IsoDate
-  today: IsoDate
   onChangeFrom: (value: string) => void
   onChangeTo: (value: string) => void
-  onChangeToday: (value: string) => void
   data: WasteAndExpiryReport | null
   error: AppError | null
   onConsult: () => Promise<void>
@@ -469,7 +481,6 @@ function WasteView(props: {
       <div className="space-y-3">
         <DateField label="Desde" value={props.from} onChange={props.onChangeFrom} />
         <DateField label="Hasta" value={props.to} onChange={props.onChangeTo} />
-        <DateField label="Hoy" value={props.today} onChange={props.onChangeToday} />
         <button className={buttonPrimary} onClick={props.onConsult}>
           Consultar
         </button>

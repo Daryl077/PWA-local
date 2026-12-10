@@ -100,6 +100,8 @@ describe('PurchasesScreen (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
     expect(screen.getByTestId('tab-purchases')).toBeInTheDocument()
     expect(screen.getByTestId('tab-credits')).toBeInTheDocument()
     expect(screen.getByTestId('tab-suppliers')).toBeInTheDocument()
+    expect(screen.getByTestId('tab-purchases')).not.toHaveTextContent('📦')
+    expect(screen.getByTestId('tab-credits')).toHaveTextContent('⏳ Créditos y Abonos')
   })
 
   it('gestiona proveedores: crear y editar en el directorio (RF-COM-01)', async () => {
