@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { AppError, Result } from '../../../contracts/common'
 import type { Category, Product, ProductImage } from '../../../contracts/entities'
 import type { AuthService, InventoryService, ProductView } from '../../../contracts/services'
-import type { ProductInput } from '../domain/schemas'
+import type { CategoryInput, ProductInput } from '../domain/schemas'
 import { reduceProductImage } from '../domain/product-image'
 import { ProductForm } from './ProductForm'
 import { ProductList } from './ProductList'
@@ -13,10 +13,20 @@ import type { ProductFormImageChange } from './ProductForm'
 
 export type ProductScreenService = Pick<
   InventoryService,
-  'listCategories' | 'listProducts' | 'createProduct' | 'updateProduct' | 'deleteProduct'
+  'listCategories' | 'listProducts' | 'createProduct' | 'createCategory' | 'updateProduct' | 'deleteProduct'
   | 'getProductImage' | 'saveProductImage' | 'removeProductImage'
   | 'listPresentations' | 'createPresentation' | 'updatePresentation'
 >
+
+function categoryCreatorIfAllowed(
+  auth: Pick<AuthService, 'can'>,
+  canManageProducts: boolean,
+  createCategory: (input: CategoryInput) => Promise<Category>,
+) {
+  if (!canManageProducts) return undefined
+  if (!auth.can('manage_categories')) return undefined
+  return createCategory
+}
 
 type Props = {
   inventoryService: ProductScreenService
@@ -112,6 +122,15 @@ export function ProductScreen({ inventoryService, auth, imageProcessor }: Props)
     await reload()
   }
 
+  async function createCategory(input: CategoryInput): Promise<Category> {
+    const result = await inventoryService.createCategory(input)
+    if (!result.ok) throw new Error(`${result.error.what} ${result.error.why} ${result.error.how}`)
+    setCategories(await inventoryService.listCategories())
+    return result.value
+  }
+
+  const createCategoryForForm = categoryCreatorIfAllowed(auth, canManage, createCategory)
+
   async function editProduct(product: ProductView) {
     if (product.costCents === null) return
     setEditingProduct({ ...product, costCents: product.costCents })
@@ -154,7 +173,8 @@ export function ProductScreen({ inventoryService, auth, imageProcessor }: Props)
       {!isLoading ? <ProductPresentationList products={products} enabled={canManage}
         inventoryService={inventoryService} /> : null}
       {isFormOpen ? <ProductForm categories={categories} initialProduct={editingProduct} initialImage={editingImage}
-        imageProcessor={imageProcessor} onSubmit={saveProduct}
+        imageProcessor={imageProcessor} onCreateCategory={createCategoryForForm}
+        onSubmit={saveProduct}
         onCancel={() => { setEditingProduct(null); setEditingImage(null); setIsFormOpen(false) }} /> : null}
       {deletingProduct ? (
         <ConfirmationDialog

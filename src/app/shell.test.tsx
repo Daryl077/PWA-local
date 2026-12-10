@@ -88,16 +88,18 @@ function makeCan(role: RoleName) {
 
 function shellElement({
   role = 'owner',
+  name,
   routes = testRoutes,
   services = testServices,
 }: {
   role?: RoleName
+  name?: string
   routes?: readonly AppRoute[]
   services?: AppServices
 }) {
   const user = {
     id: 'u-1',
-    name: role === 'owner' ? 'Ana' : 'Beto',
+    name: name ?? (role === 'owner' ? 'Ana' : 'Beto'),
     role,
     active: true,
   }
@@ -116,18 +118,20 @@ function shellElement({
 
 function renderShell({
   role = 'owner',
+  name,
   hash = '#/vender',
   routes = testRoutes,
   services = testServices,
 }: {
   role?: RoleName
+  name?: string
   hash?: string
   routes?: readonly AppRoute[]
   services?: AppServices
 } = {}) {
   cleanup()
   window.location.hash = hash
-  return render(shellElement({ role, routes, services }))
+  return render(shellElement({ role, name, routes, services }))
 }
 
 afterEach(() => {
@@ -208,6 +212,13 @@ describe('MoreMenu', () => {
 })
 
 describe('Roles', () => {
+  it('no repite Dueño cuando ese es el nombre configurado', () => {
+    renderShell({ role: 'owner', name: 'Dueño' })
+
+    expect(screen.getByText('Dueño')).toBeInTheDocument()
+    expect(screen.queryByText('Dueño · Dueño')).not.toBeInTheDocument()
+  })
+
   it('Vendedor ve 3 enlaces principales y no ve Más ni BackupReminder', () => {
     renderShell({ role: 'seller' })
 

@@ -248,7 +248,7 @@ function AppHeader({
       <div>
         <p className="text-lg font-semibold">Licorería</p>
         <p className="text-xs text-stone-600">
-          {user.name} · {roleLabels[user.role]}
+          {user.name === roleLabels[user.role] ? user.name : `${user.name} · ${roleLabels[user.role]}`}
         </p>
       </div>
       <div className="flex items-center gap-1">

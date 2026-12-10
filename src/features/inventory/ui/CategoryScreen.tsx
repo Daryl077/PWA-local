@@ -107,9 +107,12 @@ export function CategoryScreen({ inventoryService, auth }: Props) {
   }
 
   return (
-    <main className="flex-1 px-4 pt-6 pb-24 md:px-8 md:pt-8 md:pb-8">
-      <h1 className="text-2xl font-semibold">Inventario</h1>
-      <p className="mt-2 max-w-prose text-stone-600">
+    <section aria-labelledby="categories-title" className="mx-auto w-full max-w-3xl space-y-4">
+      <header>
+        <p className="text-sm font-semibold uppercase tracking-wide text-amber-700">Inventario</p>
+        <h1 id="categories-title" className="mt-1 text-2xl font-semibold">Categorías</h1>
+      </header>
+      <p className="max-w-prose text-stone-600">
         Administra las categorías del catálogo.
       </p>
 
@@ -167,6 +170,6 @@ export function CategoryScreen({ inventoryService, auth }: Props) {
           submitLabel={editingCategory ? 'Guardar cambios' : 'Guardar categoría'}
         />
       ) : null}
-    </main>
+    </section>
   )
 }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Action, AuthService } from '../../../contracts/services'
@@ -59,6 +59,10 @@ describe('ExpirationAlerts e InventoryScreen', () => {
     expect(screen.getByRole('tab', { name: 'Combos' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Categorías' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Vencimientos' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Categorías' }))
+    const categoryRegion = await screen.findByRole('region', { name: 'Categorías' })
+    expect(within(categoryRegion).getByText('Inventario')).toBeInTheDocument()
+    expect(categoryRegion).toHaveClass('max-w-3xl')
     fireEvent.click(screen.getByRole('tab', { name: 'Vencimientos' }))
     expect(await screen.findByText('No hay lotes próximos a vencer.')).toBeInTheDocument()
   })
@@ -74,8 +78,8 @@ describe('ExpirationAlerts e InventoryScreen', () => {
       target: { value: (screen.getByRole('option', { name: 'Vinos' }) as HTMLOptionElement).value },
     })
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Vino nuevo' } })
-    fireEvent.change(screen.getByLabelText('Precio (centavos de Bs)'), { target: { value: '2500' } })
-    fireEvent.change(screen.getByLabelText('Costo (centavos de Bs)'), { target: { value: '1800' } })
+    fireEvent.change(screen.getByLabelText('Precio (Bs)'), { target: { value: '25' } })
+    fireEvent.change(screen.getByLabelText('Costo (Bs)'), { target: { value: '18' } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
     expect(await screen.findByText('Vino nuevo')).toBeInTheDocument()
 

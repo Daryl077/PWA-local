@@ -11,7 +11,7 @@ type Props = {
 }
 
 const fieldClasses =
-  'mt-1 min-h-11 w-full rounded-lg border border-stone-300 px-3 text-base ' +
+  'mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 text-base ' +
   'focus:border-amber-600 focus:outline-2 focus:outline-offset-1 focus:outline-amber-600'
 
 /** Gestión de vendedores: listar, crear, activar y desactivar (RF-SEG-03, RF-SEG-02). */

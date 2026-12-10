@@ -52,14 +52,38 @@ describe('ProductScreen', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo producto' }))
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Cerveza rubia' } })
-    fireEvent.change(screen.getByLabelText('Precio (centavos de Bs)'), { target: { value: '1200' } })
-    fireEvent.change(screen.getByLabelText('Costo (centavos de Bs)'), { target: { value: '800' } })
+    fireEvent.change(screen.getByLabelText('Precio (Bs)'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Costo (Bs)'), { target: { value: '8' } })
     fireEvent.change(screen.getByLabelText('Stock mínimo'), { target: { value: '5' } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
 
     expect(await screen.findByText('Cerveza rubia')).toBeInTheDocument()
     expect(await screen.findByText('Costo: Bs 8,00')).toBeInTheDocument()
     await expect(storage.products.list()).resolves.toHaveLength(1)
+  })
+
+  it('acepta dinero en Bs con coma y permite crear una categoría durante el alta', async () => {
+    const storage = new MemoryStorage()
+    const auth = createAuth(['manage_products', 'manage_categories', 'view_costs'])
+    const inventory = new InventoryServiceImpl(storage, auth)
+    render(<ProductScreen inventoryService={inventory} auth={auth} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo producto' }))
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Vino' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Crear categoría' }))
+    fireEvent.change(screen.getByLabelText('Nombre de la categoría'), { target: { value: 'Vinos' } })
+    fireEvent.change(screen.getByLabelText('Días de alerta'), { target: { value: '30' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar categoría' }))
+
+    expect(await screen.findByRole('option', { name: 'Vinos' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Precio (Bs)'), { target: { value: '14,50' } })
+    fireEvent.change(screen.getByLabelText('Costo (Bs)'), { target: { value: '9,25' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
+
+    expect(await screen.findByText('Vino')).toBeInTheDocument()
+    await expect(storage.products.list()).resolves.toMatchObject([
+      { priceCents: 1450, costCents: 925 },
+    ])
   })
 
   it('procesa y guarda una imagen elegida desde archivo y muestra su vista previa (RF-INV-09)', async () => {
@@ -80,8 +104,8 @@ describe('ProductScreen', () => {
     expect(await screen.findByRole('img', { name: 'Vista previa del producto' })).toHaveAttribute('src', 'data:image/jpeg;base64,QUJD')
 
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ron' } })
-    fireEvent.change(screen.getByLabelText('Precio (centavos de Bs)'), { target: { value: '8000' } })
-    fireEvent.change(screen.getByLabelText('Costo (centavos de Bs)'), { target: { value: '6000' } })
+    fireEvent.change(screen.getByLabelText('Precio (Bs)'), { target: { value: '80' } })
+    fireEvent.change(screen.getByLabelText('Costo (Bs)'), { target: { value: '60' } })
     fireEvent.change(screen.getByLabelText('Stock mínimo'), { target: { value: '0' } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
 
@@ -118,7 +142,7 @@ describe('ProductScreen', () => {
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Cerveza rubia' } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar producto' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('entero en centavos')
+    expect(await screen.findByRole('alert')).toHaveTextContent('montos válidos en Bs')
     await expect(storage.products.list()).resolves.toEqual([])
   })
 

@@ -131,6 +131,7 @@ describe('SellersScreen', () => {
     render(<SellersScreen auth={ownerAuth} />)
 
     expect(await screen.findByText('Carla')).toBeInTheDocument()
+    expect(screen.getByLabelText('Nombre')).toHaveClass('bg-white')
     expect(screen.getByText('Beto')).toBeInTheDocument()
     expect(screen.getByText('Activo')).toBeInTheDocument()
     expect(screen.getByText('Inactivo')).toBeInTheDocument()
