@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { IsoDate, Result } from '../../../contracts/common'
-import type { CashSession, Product, Sale } from '../../../contracts/entities'
-import type { NewSale, SalesService } from '../../../contracts/services'
+import type { CashSession, Combo, Product, ProductPresentation, Sale } from '../../../contracts/entities'
+import type { ComboAvailability, NewSale, SalesService } from '../../../contracts/services'
 import { createSalesFake } from '../fake'
 import { SalesScreen } from './sales-screen'
 
@@ -51,17 +51,73 @@ const PRODUCTS: Product[] = [
   },
 ]
 
-function renderScreen(options: { openSession?: CashSession | null } = {}) {
+const PRESENTATION: ProductPresentation = {
+  id: 'caja-cerveza', productId: 'cerveza', name: 'Caja x12', unitsPerPresentation: 12,
+  priceCents: 15_000, active: true,
+}
+
+const COMBO: Combo = {
+  id: 'combo-fiesta', name: 'Combo fiesta', priceCents: 3_000, active: true,
+  components: [{ productId: 'cerveza', quantity: 1 }, { productId: 'vino', quantity: 1 }],
+}
+
+function renderScreen(options: {
+  openSession?: CashSession | null
+  presentations?: ProductPresentation[]
+  combos?: Combo[]
+  stock?: Record<string, number>
+  saleError?: boolean
+} = {}) {
+  const presentations = options.presentations ?? []
+  const combos = options.combos ?? []
+  const stock: Record<string, number> = { cerveza: 20, vino: 10, ...options.stock }
   const sales = createSalesFake({
     pricesByProductId: { cerveza: 700, vino: 2500 },
+    presentationsById: Object.fromEntries(presentations.map((item) => [item.id, item])),
+    combosById: Object.fromEntries(combos.map((item) => [item.id, item])),
     now: () => '2026-12-01T15:00:00.000Z',
   })
-  const registerSale = vi.spyOn(sales, 'registerSale')
+  const registerSale = vi.fn(async (sale: NewSale, today: IsoDate): Promise<Result<Sale>> => {
+    if (options.saleError) return { ok: false, error: {
+      code: 'INSUFFICIENT_STOCK',
+      what: 'No se pudo registrar la venta.',
+      why: 'Falta 1 unidad de Cerveza Paceña.',
+      how: 'Pide al Dueño que ingrese stock y vuelve a intentar.',
+    } }
+    const result = await sales.registerSale(sale, today)
+    if (result.ok) {
+      for (const line of sale.lines) {
+        if (line.type === 'presentation') {
+          const presentation = presentations.find((item) => item.id === line.presentationId)
+          if (presentation) stock[presentation.productId] = (stock[presentation.productId] ?? 0) - presentation.unitsPerPresentation * line.quantity
+        } else if (line.type === 'combo') {
+          const combo = combos.find((item) => item.id === line.comboId)
+          combo?.components.forEach((component) => {
+            stock[component.productId] = (stock[component.productId] ?? 0) - component.quantity * line.quantity
+          })
+        } else {
+          stock[line.productId] = (stock[line.productId] ?? 0) - line.quantity
+        }
+      }
+    }
+    return result
+  })
 
-  render(
+  const { unmount, container } = render(
     <SalesScreen
-      inventoryService={{ listProducts: async () => PRODUCTS }}
-      salesService={sales}
+      inventoryService={{
+        listProducts: async () => PRODUCTS,
+        getStock: async (productId) => stock[productId] ?? 0,
+        listPresentations: async (productId) => presentations.filter((item) => item.active && (!productId || item.productId === productId)),
+        listCombos: async () => combos,
+        getComboAvailability: async (comboId): Promise<Result<ComboAvailability>> => {
+          const combo = combos.find((item) => item.id === comboId)
+          const availableQuantity = combo?.components.reduce((available, component) =>
+            Math.min(available, Math.floor((stock[component.productId] ?? 0) / component.quantity)), Number.MAX_SAFE_INTEGER) ?? 0
+          return { ok: true, value: { comboId, availableQuantity } }
+        },
+      }}
+      salesService={{ registerSale }}
       cashService={{
         getOpenSession: async () =>
           options.openSession === undefined ? OPEN_SESSION : options.openSession,
@@ -71,7 +127,7 @@ function renderScreen(options: { openSession?: CashSession | null } = {}) {
     />,
   )
 
-  return { registerSale }
+  return { registerSale, stock, unmount, container }
 }
 
 async function addProduct(name: string, times = 1) {
@@ -87,8 +143,9 @@ describe('SalesScreen', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Productos' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Favoritos' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Más productos' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Buscar producto')).toBeInTheDocument()
+    expect(screen.getByLabelText('Buscar producto o combo')).toBeInTheDocument()
     expect(screen.getByText('Cerveza Paceña')).toBeInTheDocument()
+    expect(screen.getByText('Stock: 20 disponibles')).toBeInTheDocument()
     expect(screen.getByText('Vino Tinto')).toBeInTheDocument()
     expect(screen.queryByText('Producto descontinuado')).not.toBeInTheDocument()
     expect(screen.queryByText('Tarjeta')).not.toBeInTheDocument()
@@ -98,10 +155,72 @@ describe('SalesScreen', () => {
     renderScreen()
     await screen.findByText('Cerveza Paceña')
 
-    fireEvent.change(screen.getByLabelText('Buscar producto'), { target: { value: 'vino' } })
+    fireEvent.change(screen.getByLabelText('Buscar producto o combo'), { target: { value: 'vino' } })
 
     expect(screen.queryByText('Cerveza Paceña')).not.toBeInTheDocument()
     expect(screen.getByText('Vino Tinto')).toBeInTheDocument()
+  })
+
+  it('vende una caja de 12 unidades y refleja la baja de stock (RF-INV-08)', async () => {
+    const { registerSale, stock } = renderScreen({ presentations: [PRESENTATION] })
+    fireEvent.click(await screen.findByRole('button', { name: 'Elegir presentación de Cerveza Paceña' }))
+    await screen.findByRole('group', { name: 'Presentaciones de Cerveza Paceña' })
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar Caja x12 Bs 150,00' }))
+    fireEvent.change(screen.getByLabelText('Efectivo recibido (Bs)'), { target: { value: '150' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cobrar' }))
+
+    expect(await screen.findByText('Venta de Bs 150,00 registrada.')).toBeInTheDocument()
+    expect(registerSale).toHaveBeenCalledWith(expect.objectContaining({
+      lines: [{ type: 'presentation', presentationId: PRESENTATION.id, quantity: 1 }],
+    }), '2026-12-01')
+    expect(stock.cerveza).toBe(8)
+  })
+
+  it('vende un combo y descuenta cada componente', async () => {
+    const { registerSale, stock } = renderScreen({ combos: [COMBO] })
+    fireEvent.click(await screen.findByRole('tab', { name: 'Combos' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar Combo fiesta' }))
+    fireEvent.change(screen.getByLabelText('Efectivo recibido (Bs)'), { target: { value: '30' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cobrar' }))
+
+    expect(await screen.findByText('Venta de Bs 30,00 registrada.')).toBeInTheDocument()
+    expect(registerSale).toHaveBeenCalledWith(expect.objectContaining({
+      lines: [{ type: 'combo', comboId: COMBO.id, quantity: 1 }],
+    }), '2026-12-01')
+    expect(stock).toMatchObject({ cerveza: 19, vino: 9 })
+  })
+
+  it('no permite agregar un combo si uno de sus componentes no tiene stock', async () => {
+    renderScreen({ combos: [COMBO], stock: { vino: 0 } })
+    fireEvent.click(await screen.findByRole('tab', { name: 'Combos' }))
+
+    expect(screen.getByRole('button', { name: 'Agregar Combo fiesta' })).toBeDisabled()
+    expect(screen.getByText(/Sin stock de Vino Tinto/i)).toBeInTheDocument()
+  })
+
+  it('muestra qué pasó con el stock insuficiente y cómo resolverlo', async () => {
+    renderScreen({ saleError: true })
+    await addProduct('Cerveza Paceña')
+    fireEvent.change(screen.getByLabelText('Efectivo recibido (Bs)'), { target: { value: '10' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cobrar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudo registrar la venta. Falta 1 unidad de Cerveza Paceña. Pide al Dueño que ingrese stock y vuelve a intentar.',
+    )
+  })
+
+  it('no muestra costos al Vendedor y conserva catálogo y ticket a 390 y 1024 px', async () => {
+    for (const width of [390, 1024]) {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+      const { unmount, container } = renderScreen()
+      expect(await screen.findByRole('heading', { name: 'Productos' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Ticket' })).toBeInTheDocument()
+      expect(screen.queryByText(/costo|margen|ganancia/i)).not.toBeInTheDocument()
+      const layout = container.querySelector('[data-testid="sales-layout"]')
+      expect(layout?.className).toContain('md:grid-cols-[minmax(0,1fr)_22rem]')
+      expect(screen.getByRole('tab', { name: 'Productos' })).toHaveClass('min-h-11')
+      unmount()
+    }
   })
 
   it('cobra en efectivo y muestra el vuelto (RF-POS-03, R-05)', async () => {
@@ -186,7 +305,13 @@ describe('SalesScreen', () => {
     const registerSale = registerSaleWithExpiry('2026-12-05')
     render(
       <SalesScreen
-        inventoryService={{ listProducts: async () => PRODUCTS }}
+        inventoryService={{
+          listProducts: async () => PRODUCTS,
+          getStock: async () => 20,
+          listPresentations: async () => [],
+          listCombos: async () => [],
+          getComboAvailability: async (comboId) => ({ ok: true, value: { comboId, availableQuantity: 0 } }),
+        }}
         salesService={{ registerSale }}
         cashService={{ getOpenSession: async () => OPEN_SESSION }}
         sellerId="seller-1"
