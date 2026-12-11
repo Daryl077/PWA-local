@@ -92,6 +92,7 @@ Ejemplos:
 - Si el total guardado de una compra es Bs 145,00 por redondeo de paquetes, cambiar el costo de una línea de 12 unidades de Bs 12,00 a Bs 10,00 baja el total en Bs 24,00: el nuevo total es Bs 121,00, no la suma recalculada de las líneas.
 
 Limitación conocida: las ventas por unidad conservan el costo guardado en la línea y su ganancia histórica no cambia. Las ganancias de presentaciones y combos leen el costo actual del lote, por lo que corregirlo cambia la ganancia mostrada en esas ventas anteriores. Antes de guardar, se advierte cuántas unidades de ese lote se vendieron en cajas o combos y se pide confirmación. La ganancia registrada de una merma no cambia.
+La edición de lotes no guarda registro de auditoría (quién, cuándo, valores anteriores). Pendiente para después de la entrega; requeriría un registro inmutable y una migración que agrega quien integra.
 
 ## Pendientes por definir con el dueño
 - Valores definitivos de umbral de vencimiento por categoría.
