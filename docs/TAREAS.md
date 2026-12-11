@@ -155,3 +155,9 @@ Quien integra (hace merge) actualiza este archivo y `MEMORY.md`. En una rama de 
 - [x] **A1–A5 Prueba, esquema, repositorios, respaldo y conexión SQLite** · RNF-PLA-05, RNF-PLA-06
 - [x] **I1 Integración SQLite con presentaciones, combos e imágenes** · RF-INV-08, RF-INV-09, RF-POS-07
 - [x] **I2 Documentación posterior a la integración** · documentación de almacenamiento y contratos
+- [x] **C1 Edición de lotes (`editLot`, costo y vencimiento con ajuste de compra asociada)** · RF-INV-10
+- [x] **C2 Ingreso de lotes ligado al producto consultado (sin doble selección)**
+- [x] **C3 Edición y eliminación de combos (`deleteCombo`, precio > 0, diálogo de confirmación)** · RF-POS-07
+- [x] **C4 Compra por paquete / presentación activa y migración SQLite v4** · RF-COM-08
+- [x] **I4 Integración de C1–C4 en `plan/correccion-total`** · RF-INV-10, RF-POS-07, RF-COM-08
+- [ ] **I3 Prueba manual en navegador y celular (offline, Pages y revisión final antes de PR a `main`)** · RNF-PLA-01, RNF-PLA-05
