@@ -95,7 +95,7 @@ type SupplierPayment = {
 type Action =
   | 'sell' | 'view_stock' | 'open_own_cash'
   | 'view_costs' | 'edit_prices' | 'adjust_stock' | 'manage_sellers'
-  | 'view_reports' | 'make_backup' | 'receive_lot' | 'register_waste'
+  | 'view_reports' | 'make_backup' | 'receive_lot' | 'edit_lots' | 'register_waste'
   | 'manage_categories' | 'manage_products' | 'manage_purchases'
   | 'change_own_password';
 
@@ -162,6 +162,10 @@ interface InventoryService {
   registerWaste(input: { lotId: Id; quantity: number; reason: WasteReason; userId: Id }): Promise<Result<StockMovement>>;
   // acceptExpired confirma explícitamente el ingreso de un lote ya vencido.
   receiveLot(input: { productId: Id; quantity: number; expiryDate: IsoDate; unitCostCents: Cents; userId: Id; acceptExpired?: boolean }): Promise<Result<Lot>>;
+  // Solo el Dueño. Cambia costo y vencimiento, nunca producto ni cantidad. Si el lote viene de una compra, corrige su línea y total en la misma transacción.
+  editLot(input: { lotId: Id; unitCostCents: Cents; expiryDate: IsoDate }): Promise<Result<Lot>>;
+  // Unidades vendidas de este lote por líneas de presentación o combo; no cuenta ventas por unidad.
+  getLotPresentationComboSoldUnits(lotId: Id): Promise<number>;
   adjustStock(input: { lotId: Id; delta: number; reason: string; userId: Id }): Promise<Result<StockMovement>>;
 }
 

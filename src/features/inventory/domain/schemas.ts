@@ -11,6 +11,7 @@ export type ComboInput = Omit<Combo, 'id' | 'active'>
 export type ReceiveLotInput = Omit<Parameters<InventoryService['receiveLot']>[0], 'acceptExpired'>
 export type RegisterWasteInput = Parameters<InventoryService['registerWaste']>[0]
 export type AdjustStockInput = Parameters<InventoryService['adjustStock']>[0]
+export type EditLotInput = Parameters<InventoryService['editLot']>[0]
 export type StockMovementInput = StockMovement
 
 /** Identificador obligatorio. */
@@ -214,6 +215,12 @@ export const receiveLotInputSchema: z.ZodType<ReceiveLotInput> = z.object({
   expiryDate: expiryDateSchema,
   unitCostCents: nonNegativeCents('El costo unitario'),
   userId: requiredId('El usuario'),
+})
+
+export const editLotInputSchema: z.ZodType<EditLotInput> = z.object({
+  lotId: requiredId('El lote'),
+  unitCostCents: nonNegativeCents('El costo unitario'),
+  expiryDate: expiryDateSchema,
 })
 
 export const registerWasteInputSchema: z.ZodType<RegisterWasteInput> = z.object({

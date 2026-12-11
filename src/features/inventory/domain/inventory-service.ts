@@ -1,5 +1,5 @@
 import type { AppError, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
-import type { Category, Combo, Lot, ProductImage, Role, StockMovement, WasteReason } from '../../../contracts/entities'
+import type { Category, Combo, Lot, ProductImage, Purchase, Role, StockMovement, WasteReason } from '../../../contracts/entities'
 import type {
   ComboAvailability,
   AuthService,
@@ -11,8 +11,10 @@ import type {
 } from '../../../contracts/services'
 import type { Repositories, Storage } from '../../../contracts/storage'
 import { todayInLaPaz } from '../../../shared/dates'
+import { formatCents } from '../../../shared/money'
 import { InventoryServiceImpl as InventoryCatalogServiceImpl } from './inventory-catalog-service'
 import { createLot, isoDateSchema, invalidLotError } from './lot'
+import { editLotInputSchema, type EditLotInput } from './schemas'
 import { allocateLotsForSale, getAvailableStock, getLotStock } from './stock-logic'
 import {
   createAdjustmentMovement,
@@ -42,6 +44,8 @@ export type LotInventoryService = Pick<
   | 'listExpiringLots'
   | 'registerWaste'
   | 'receiveLot'
+  | 'editLot'
+  | 'getLotPresentationComboSoldUnits'
   | 'adjustStock'
 >
 
@@ -78,7 +82,7 @@ export class LotInventoryServiceImpl implements LotInventoryService {
     this.newId = options.newId ?? (() => globalThis.crypto.randomUUID())
   }
 
-  private checkPermission(action: 'receive_lot' | 'register_waste' | 'adjust_stock'): AppError | null {
+  private checkPermission(action: 'receive_lot' | 'edit_lots' | 'register_waste' | 'adjust_stock'): AppError | null {
     if (!this.auth.can(action)) {
       return notAuthorizedError(action)
     }
@@ -179,6 +183,89 @@ export class LotInventoryServiceImpl implements LotInventoryService {
 
     return await this.storage.transaction(async (repositories) => {
       return await receiveLotIntoTx(input, repositories, this.now, this.newId)
+    })
+  }
+
+  /** Cuenta solo ventas de lotes ligadas a líneas de presentación o combo (RF-INV-10). */
+  async getLotPresentationComboSoldUnits(lotId: Id): Promise<number> {
+    const [sales, movements] = await Promise.all([
+      this.storage.repositories.sales.list(),
+      this.storage.repositories.stockMovements.list(),
+    ])
+    const movementsById = new Map(
+      movements
+        .filter((movement) => movement.type === 'sale' && movement.lotId === lotId)
+        .map((movement) => [movement.id, movement]),
+    )
+
+    let soldUnits = 0
+    for (const sale of sales) {
+      for (const line of sale.lines) {
+        if (line.type === 'product') continue
+        for (const movementId of line.stockMovementIds) {
+          const movement = movementsById.get(movementId)
+          if (movement?.type === 'sale') soldUnits += movement.quantity
+        }
+      }
+    }
+    return soldUnits
+  }
+
+  /** Corrige costo y vencimiento del lote y su compra, si existe, de forma atómica (RF-INV-10). */
+  async editLot(input: EditLotInput): Promise<Result<Lot>> {
+    const permissionError = this.checkPermission('edit_lots')
+    if (permissionError) return { ok: false, error: permissionError }
+
+    const parsed = editLotInputSchema.safeParse(input)
+    if (!parsed.success) {
+      return { ok: false, error: invalidLotEditInputError(parsed.error.issues[0]?.message) }
+    }
+
+    return this.storage.transaction(async (repositories) => {
+      const existingLot = await repositories.lots.get(parsed.data.lotId)
+      if (!existingLot) return { ok: false, error: lotNotFoundError(parsed.data.lotId) }
+
+      const updatedLot: Lot = {
+        ...existingLot,
+        unitCostCents: parsed.data.unitCostCents,
+        expiryDate: parsed.data.expiryDate,
+      }
+      const purchases = await repositories.purchases.list()
+      const purchase = purchases.find((item) => item.lines.some((line) => line.lotId === existingLot.id))
+      if (!purchase) {
+        await repositories.lots.put(updatedLot)
+        return { ok: true, value: updatedLot }
+      }
+
+      const purchaseLine = purchase.lines.find((line) => line.lotId === existingLot.id)
+      if (!purchaseLine) {
+        await repositories.lots.put(updatedLot)
+        return { ok: true, value: updatedLot }
+      }
+
+      const totalCents = purchase.totalCents +
+        (parsed.data.unitCostCents - purchaseLine.unitCostCents) * purchaseLine.quantity
+      if (!Number.isSafeInteger(totalCents) || totalCents < 0) {
+        return { ok: false, error: invalidPurchaseTotalError() }
+      }
+      if (purchase.paymentTerm === 'credit' && totalCents < purchase.paidCents) {
+        return { ok: false, error: purchaseTotalBelowPaidError(totalCents, purchase.paidCents) }
+      }
+
+      const updatedPurchase: Purchase = {
+        ...purchase,
+        lines: purchase.lines.map((line) =>
+          line.lotId === existingLot.id
+            ? { ...line, unitCostCents: parsed.data.unitCostCents, expiryDate: parsed.data.expiryDate }
+            : line,
+        ),
+        totalCents,
+        paidCents: purchase.paymentTerm === 'cash' ? totalCents : purchase.paidCents,
+      }
+
+      await repositories.lots.put(updatedLot)
+      await repositories.purchases.put(updatedPurchase)
+      return { ok: true, value: updatedLot }
     })
   }
 
@@ -466,6 +553,33 @@ function lotNotFoundError(lotId: Id): AppError {
   }
 }
 
+function invalidLotEditInputError(detail: string | undefined): AppError {
+  return {
+    code: 'INVALID_LOT_EDIT',
+    what: 'No se pudo corregir el lote.',
+    why: detail ?? 'El costo unitario o la fecha de vencimiento no son válidos.',
+    how: 'Escribe un costo no negativo en bolivianos y una fecha real con formato AAAA-MM-DD.',
+  }
+}
+
+function invalidPurchaseTotalError(): AppError {
+  return {
+    code: 'INVALID_PURCHASE_TOTAL',
+    what: 'No se pudo recalcular el total de la compra.',
+    why: 'La corrección produce un total fuera del rango permitido.',
+    how: 'Revisa el costo unitario y vuelve a intentarlo.',
+  }
+}
+
+function purchaseTotalBelowPaidError(totalCents: number, paidCents: number): AppError {
+  return {
+    code: 'PURCHASE_TOTAL_BELOW_PAID',
+    what: 'No se puede reducir el total de la compra por debajo de lo pagado.',
+    why: `El total corregido sería ${formatCents(totalCents)} y ya se pagaron ${formatCents(paidCents)}.`,
+    how: 'Revisa el costo unitario o acuerda con el proveedor la devolución del excedente antes de volver a guardar.',
+  }
+}
+
 function insufficientWasteError(available: number, requested: number): AppError {
   return {
     code: 'INSUFFICIENT_STOCK',
@@ -484,11 +598,16 @@ function insufficientAdjustmentError(currentStock: number, delta: number): AppEr
   }
 }
 
-function notAuthorizedError(action: 'receive_lot' | 'register_waste' | 'adjust_stock'): AppError {
-  const messages: Record<'receive_lot' | 'register_waste' | 'adjust_stock', { what: string; why: string; how: string }> = {
+function notAuthorizedError(action: 'receive_lot' | 'edit_lots' | 'register_waste' | 'adjust_stock'): AppError {
+  const messages: Record<'receive_lot' | 'edit_lots' | 'register_waste' | 'adjust_stock', { what: string; why: string; how: string }> = {
     receive_lot: {
       what: 'No se pudo recibir el lote.',
       why: 'Solo el Dueño con la sesión activa puede ingresar lotes al inventario.',
+      how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
+    },
+    edit_lots: {
+      what: 'No se pudo corregir el lote.',
+      why: 'Solo el Dueño con la sesión activa puede cambiar el costo o vencimiento de un lote.',
       how: 'Inicia sesión con la cuenta del Dueño y vuelve a intentarlo.',
     },
     register_waste: {

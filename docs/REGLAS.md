@@ -83,6 +83,16 @@ Al restaurar un respaldo, el Dueño que realiza la importación conserva su cont
 
 Ejemplo: después de restaurar, el Dueño entra con su contraseña vigente; una cuenta de Vendedor necesita que el Dueño le asigne una contraseña nueva.
 
+## R-15 Corrección de costo y vencimiento de un lote (RF-INV-10)
+Solo el Dueño puede corregir el costo unitario y el vencimiento de un lote. La cantidad y el producto no cambian. Si el lote pertenece a una compra, se actualiza la línea y el total dentro de la misma transacción. El total nuevo se calcula como `total anterior + (costo nuevo - costo anterior) × cantidad de la línea`, para conservar el redondeo del total histórico.
+
+Ejemplos:
+- Una compra al contado tiene 12 unidades a Bs 12,00: total y pagado son Bs 144,00. Al corregir el costo a Bs 10,00, el total y `paidCents` pasan a Bs 120,00, sin saldo pendiente. Si el costo sube, el total y `paidCents` suben juntos.
+- Una compra a crédito conserva lo pagado y su saldo es `totalCents - paidCents`. Si al corregir el costo el nuevo total queda por debajo de lo pagado, se rechaza la corrección y se pide revisar el costo o resolver el excedente con el proveedor.
+- Si el total guardado de una compra es Bs 145,00 por redondeo de paquetes, cambiar el costo de una línea de 12 unidades de Bs 12,00 a Bs 10,00 baja el total en Bs 24,00: el nuevo total es Bs 121,00, no la suma recalculada de las líneas.
+
+Limitación conocida: las ventas por unidad conservan el costo guardado en la línea y su ganancia histórica no cambia. Las ganancias de presentaciones y combos leen el costo actual del lote, por lo que corregirlo cambia la ganancia mostrada en esas ventas anteriores. Antes de guardar, se advierte cuántas unidades de ese lote se vendieron en cajas o combos y se pide confirmación. La ganancia registrada de una merma no cambia.
+
 ## Pendientes por definir con el dueño
 - Valores definitivos de umbral de vencimiento por categoría.
 - Confirmación de regla R-04 (rechazo total ante stock insuficiente).

@@ -34,8 +34,10 @@ function renderList(options: {
   showCosts?: boolean
   canWaste?: boolean
   canAdjust?: boolean
+  canEdit?: boolean
   onWaste?: (lot: LotView) => void
   onAdjust?: (lot: LotView) => void
+  onEdit?: (lot: LotView) => void
 }) {
   return render(
     <LotList
@@ -45,8 +47,10 @@ function renderList(options: {
       showCosts={options.showCosts ?? true}
       canWaste={options.canWaste ?? true}
       canAdjust={options.canAdjust ?? true}
+      canEdit={options.canEdit ?? false}
       onWaste={options.onWaste ?? vi.fn()}
       onAdjust={options.onAdjust ?? vi.fn()}
+      onEdit={options.onEdit ?? vi.fn()}
     />,
   )
 }

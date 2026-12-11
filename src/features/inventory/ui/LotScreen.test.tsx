@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { AppError } from '../../../contracts/common'
@@ -77,7 +77,8 @@ function createAuth(user: UserInfo, actions: Action[]): TestAuth {
 
 type ScreenInventory = Pick<
   InventoryService,
-  'getStock' | 'listExpiringLots' | 'receiveLot' | 'registerWaste' | 'adjustStock'
+  'getStock' | 'listExpiringLots' | 'receiveLot' | 'registerWaste' | 'adjustStock' |
+  'editLot' | 'getLotPresentationComboSoldUnits'
 >
 
 function createInventory(overrides: Partial<ScreenInventory> = {}): ScreenInventory {
@@ -87,6 +88,8 @@ function createInventory(overrides: Partial<ScreenInventory> = {}): ScreenInvent
     registerWaste: async () => ({ ok: true, value: WASTE }),
     receiveLot: async () => ({ ok: true, value: NEW_LOT }),
     adjustStock: async () => ({ ok: true, value: ADJUSTMENT }),
+    editLot: async (input) => ({ ok: true, value: { ...LOT, ...input } }),
+    getLotPresentationComboSoldUnits: async () => 0,
   }
 
   return { ...inventory, ...overrides }
@@ -103,7 +106,7 @@ function renderScreen(options: {
   render(
     <LotScreen
       inventoryService={options.inventoryService ?? createInventory()}
-      auth={options.auth ?? createAuth(OWNER, ['receive_lot', 'adjust_stock', 'register_waste', 'view_costs'])}
+      auth={options.auth ?? createAuth(OWNER, ['receive_lot', 'adjust_stock', 'register_waste', 'view_costs', 'edit_lots'])}
       products={[PRODUCT]}
       today="2026-11-20"
       loadLots={loadLots}
@@ -155,6 +158,49 @@ describe('LotScreen', () => {
     expect(screen.queryByRole('button', { name: /Merma/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Ajuste/ })).not.toBeInTheDocument()
     expect(screen.queryByText(/Costo unitario/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Editar lote/ })).not.toBeInTheDocument()
+  })
+
+  it('pide confirmación si se editará un lote vendido en presentación o combo', async () => {
+    const editLot = vi.fn(async (input: Parameters<InventoryService['editLot']>[0]) => ({
+      ok: true as const, value: { ...LOT, ...input },
+    }))
+    const inventoryService = createInventory({
+      editLot,
+      getLotPresentationComboSoldUnits: vi.fn(async () => 5),
+    })
+    renderScreen({ inventoryService })
+
+    fireEvent.click(await screen.findByRole('button', { name: /Editar lote/ }))
+    const editForm = within(await screen.findByRole('region', { name: 'Editar lote' }))
+    fireEvent.change(editForm.getByLabelText('Costo unitario (Bs)'), { target: { value: '10,50' } })
+    fireEvent.change(editForm.getByLabelText('Fecha de vencimiento'), { target: { value: '2028-01-31' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await screen.findByText('Ya se vendieron 5 unidades de este lote en cajas o combos. Su ganancia cambiará con el nuevo costo.')).toBeInTheDocument()
+    expect(editLot).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cambio' }))
+    await waitFor(() => expect(editLot).toHaveBeenCalledWith({
+      lotId: LOT.id, unitCostCents: 1050, expiryDate: '2028-01-31',
+    }))
+  })
+
+  it('edita sin advertencia cuando no se vendió por presentación ni combo', async () => {
+    const editLot = vi.fn(async (input: Parameters<InventoryService['editLot']>[0]) => ({
+      ok: true as const, value: { ...LOT, ...input },
+    }))
+    renderScreen({ inventoryService: createInventory({ editLot }) })
+
+    fireEvent.click(await screen.findByRole('button', { name: /Editar lote/ }))
+    const editForm = within(await screen.findByRole('region', { name: 'Editar lote' }))
+    fireEvent.change(editForm.getByLabelText('Costo unitario (Bs)'), { target: { value: '10,50' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    await waitFor(() => expect(editLot).toHaveBeenCalledWith({
+      lotId: LOT.id, unitCostCents: 1050, expiryDate: LOT.expiryDate,
+    }))
+    expect(screen.queryByText(/Su ganancia cambiará con el nuevo costo/)).not.toBeInTheDocument()
   })
 
   it('pide las alertas con el rol del Vendedor y no muestra costos (RF-SEG-02)', async () => {

@@ -9,8 +9,10 @@ type Props = {
   showCosts: boolean
   canWaste: boolean
   canAdjust: boolean
+  canEdit: boolean
   onWaste: (lot: LotView) => void
   onAdjust: (lot: LotView) => void
+  onEdit: (lot: LotView) => void
 }
 
 const dateFormatter = new Intl.DateTimeFormat('es-BO', {
@@ -39,8 +41,10 @@ export function LotList({
   showCosts,
   canWaste,
   canAdjust,
+  canEdit,
   onWaste,
   onAdjust,
+  onEdit,
 }: Props) {
   const orderedLots = [...lots].sort(
     (left, right) =>
@@ -89,35 +93,51 @@ export function LotList({
                   ) : null}
                 </div>
 
-                {canWaste || canAdjust ? (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {canWaste ? (
-                      <button
-                        type="button"
-                        className={actionClasses}
-                        aria-label={`Merma del lote que vence el ${expiryLabel}`}
-                        onClick={() => onWaste(lot)}
-                      >
-                        Merma
-                      </button>
-                    ) : null}
-                    {canAdjust ? (
-                      <button
-                        type="button"
-                        className={actionClasses}
-                        aria-label={`Ajuste del lote que vence el ${expiryLabel}`}
-                        onClick={() => onAdjust(lot)}
-                      >
-                        Ajuste
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
+                <LotActionButtons
+                  lot={lot}
+                  expiryLabel={expiryLabel}
+                  canWaste={canWaste}
+                  canAdjust={canAdjust}
+                  canEdit={canEdit}
+                  onWaste={onWaste}
+                  onAdjust={onAdjust}
+                  onEdit={onEdit}
+                />
               </li>
             )
           })}
         </ul>
       )}
     </section>
+  )
+}
+
+function LotActionButtons({
+  lot,
+  expiryLabel,
+  canWaste,
+  canAdjust,
+  canEdit,
+  onWaste,
+  onAdjust,
+  onEdit,
+}: {
+  lot: LotView
+  expiryLabel: string
+  canWaste: boolean
+  canAdjust: boolean
+  canEdit: boolean
+  onWaste: (lot: LotView) => void
+  onAdjust: (lot: LotView) => void
+  onEdit: (lot: LotView) => void
+}) {
+  if (!canWaste && !canAdjust && !canEdit) return null
+
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {canWaste ? <button type="button" className={actionClasses} aria-label={`Merma del lote que vence el ${expiryLabel}`} onClick={() => onWaste(lot)}>Merma</button> : null}
+      {canAdjust ? <button type="button" className={actionClasses} aria-label={`Ajuste del lote que vence el ${expiryLabel}`} onClick={() => onAdjust(lot)}>Ajuste</button> : null}
+      {canEdit ? <button type="button" className={actionClasses} aria-label={`Editar lote que vence el ${expiryLabel}`} onClick={() => onEdit(lot)}>Editar</button> : null}
+    </div>
   )
 }

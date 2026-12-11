@@ -30,6 +30,8 @@ describe('contrato de InventoryService', () => {
       | 'listExpiringLots'
       | 'registerWaste'
       | 'receiveLot'
+      | 'editLot'
+      | 'getLotPresentationComboSoldUnits'
       | 'adjustStock'
       | 'listCategories'
       | 'createCategory'

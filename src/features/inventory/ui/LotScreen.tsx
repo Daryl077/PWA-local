@@ -10,6 +10,7 @@ import type {
   LotView,
   ProductView,
 } from '../../../contracts/services'
+import { parseBsToCents } from '../../../shared/money'
 import { LotForm, type NewLotInput } from './LotForm'
 import { LotList } from './LotList'
 
@@ -18,10 +19,12 @@ const RECEIVE_LOT: Action = 'receive_lot'
 const REGISTER_WASTE: Action = 'register_waste'
 const ADJUST_STOCK: Action = 'adjust_stock'
 const VIEW_COSTS: Action = 'view_costs'
+const EDIT_LOTS: Action = 'edit_lots'
 
 export type LotScreenInventory = Pick<
   InventoryService,
-  'getStock' | 'listExpiringLots' | 'receiveLot' | 'registerWaste' | 'adjustStock'
+  'getStock' | 'listExpiringLots' | 'receiveLot' | 'registerWaste' | 'adjustStock' |
+  'editLot' | 'getLotPresentationComboSoldUnits'
 >
 
 export type LotScreenProps = {
@@ -33,6 +36,7 @@ export type LotScreenProps = {
 }
 
 type ActionSelection = { mode: 'waste' | 'adjust'; lot: LotView }
+type EditLotSelection = { lot: LotView; soldUnits: number }
 
 type LotScreenBodyProps = {
   availableProducts: ProductView[]
@@ -46,9 +50,12 @@ type LotScreenBodyProps = {
   canReceive: boolean
   canWaste: boolean
   canAdjust: boolean
+  canEdit: boolean
   canViewCosts: boolean
   action: ActionSelection | null
   actionError: AppError | null
+  editLot: EditLotSelection | null
+  editLotError: AppError | null
   today: IsoDate
   onProductChange: (productId: Id) => void
   onReceive: (input: NewLotInput) => Promise<Result<Lot>>
@@ -56,6 +63,9 @@ type LotScreenBodyProps = {
   onAdjust: (lot: LotView, delta: number, reason: string) => void
   onSelectAction: (selection: ActionSelection | null) => void
   onClearActionError: () => void
+  onEditLot: (lot: LotView) => void
+  onSaveLot: (lot: LotView, input: { unitCostCents: number; expiryDate: IsoDate }) => Promise<Result<Lot>>
+  onCancelEdit: () => void
 }
 
 const selectClasses =
@@ -79,6 +89,8 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
   const [loadError, setLoadError] = useState<AppError | null>(null)
   const [action, setAction] = useState<ActionSelection | null>(null)
   const [actionError, setActionError] = useState<AppError | null>(null)
+  const [editLot, setEditLot] = useState<EditLotSelection | null>(null)
+  const [editLotError, setEditLotError] = useState<AppError | null>(null)
 
   const selectedProduct = availableProducts.find((product) => product.id === selectedProductId)
   const viewerRole = auth.currentUser()?.role
@@ -123,6 +135,8 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
     setLoadError(null)
     setAction(null)
     setActionError(null)
+    setEditLot(null)
+    setEditLotError(null)
   }
 
   async function refreshSummary(productId: Id): Promise<void> {
@@ -190,6 +204,42 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
     await refreshSummary(lot.productId)
   }
 
+  async function handleSelectLotForEdit(lot: LotView): Promise<void> {
+    setEditLotError(null)
+    try {
+      const soldUnits = await inventoryService.getLotPresentationComboSoldUnits(lot.id)
+      setEditLot({ lot, soldUnits })
+    } catch {
+      setEditLotError(loadInventoryError())
+    }
+  }
+
+  async function handleSaveLot(
+    lot: LotView,
+    input: { unitCostCents: number; expiryDate: IsoDate },
+  ): Promise<Result<Lot>> {
+    let result: Result<Lot>
+    try {
+      result = await inventoryService.editLot({ lotId: lot.id, ...input })
+    } catch {
+      const error = saveLotError()
+      setEditLotError(error)
+      return { ok: false, error }
+    }
+    if (!result.ok) {
+      setEditLotError(result.error)
+      return result
+    }
+
+    setLots((current) => (current ?? []).map((item) =>
+      item.id === lot.id ? { ...item, ...result.value } : item,
+    ))
+    setEditLot(null)
+    setEditLotError(null)
+    await refreshSummary(lot.productId)
+    return result
+  }
+
   return (
     <LotScreenBody
       availableProducts={availableProducts}
@@ -203,9 +253,12 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
       canReceive={auth.can(RECEIVE_LOT)}
       canWaste={auth.can(REGISTER_WASTE)}
       canAdjust={auth.can(ADJUST_STOCK)}
+      canEdit={auth.can(EDIT_LOTS)}
       canViewCosts={auth.can(VIEW_COSTS)}
       action={action}
       actionError={actionError}
+      editLot={editLot}
+      editLotError={editLotError}
       today={today}
       onProductChange={handleProductChange}
       onReceive={handleReceive}
@@ -217,6 +270,9 @@ export function LotScreen({ inventoryService, auth, products, today, loadLots }:
       }}
       onSelectAction={setAction}
       onClearActionError={() => setActionError(null)}
+      onEditLot={(lot) => { void handleSelectLotForEdit(lot) }}
+      onSaveLot={handleSaveLot}
+      onCancelEdit={() => { setEditLot(null); setEditLotError(null) }}
     />
   )
 }
@@ -233,9 +289,12 @@ function LotScreenBody({
   canReceive,
   canWaste,
   canAdjust,
+  canEdit,
   canViewCosts,
   action,
   actionError,
+  editLot,
+  editLotError,
   today,
   onProductChange,
   onReceive,
@@ -243,6 +302,9 @@ function LotScreenBody({
   onAdjust,
   onSelectAction,
   onClearActionError,
+  onEditLot,
+  onSaveLot,
+  onCancelEdit,
 }: LotScreenBodyProps) {
   return (
     <div className="w-full">
@@ -304,6 +366,7 @@ function LotScreenBody({
             canReceive={canReceive}
             canWaste={canWaste}
             canAdjust={canAdjust}
+            canEdit={canEdit}
             canViewCosts={canViewCosts}
             action={action}
             actionError={actionError}
@@ -313,6 +376,11 @@ function LotScreenBody({
             onAdjust={onAdjust}
             onSelectAction={onSelectAction}
             onClearActionError={onClearActionError}
+            editLot={editLot}
+            editLotError={editLotError}
+            onEditLot={onEditLot}
+            onSaveLot={onSaveLot}
+            onCancelEdit={onCancelEdit}
           />
         ) : null}
       </section>
@@ -329,15 +397,21 @@ function ProductInventory({
   canReceive,
   canWaste,
   canAdjust,
+  canEdit,
   canViewCosts,
   action,
   actionError,
+  editLot,
+  editLotError,
   today,
   onReceive,
   onWaste,
   onAdjust,
   onSelectAction,
   onClearActionError,
+  onEditLot,
+  onSaveLot,
+  onCancelEdit,
 }: {
   product: ProductView
   availableProducts: ProductView[]
@@ -347,15 +421,21 @@ function ProductInventory({
   canReceive: boolean
   canWaste: boolean
   canAdjust: boolean
+  canEdit: boolean
   canViewCosts: boolean
   action: ActionSelection | null
   actionError: AppError | null
+  editLot: EditLotSelection | null
+  editLotError: AppError | null
   today: IsoDate
   onReceive: (input: NewLotInput) => Promise<Result<Lot>>
   onWaste: (lot: LotView, quantity: number, reason: WasteReason) => void
   onAdjust: (lot: LotView, delta: number, reason: string) => void
   onSelectAction: (selection: ActionSelection | null) => void
   onClearActionError: () => void
+  onEditLot: (lot: LotView) => void
+  onSaveLot: (lot: LotView, input: { unitCostCents: number; expiryDate: IsoDate }) => Promise<Result<Lot>>
+  onCancelEdit: () => void
 }) {
   return (
     <>
@@ -375,6 +455,7 @@ function ProductInventory({
         showCosts={canViewCosts}
         canWaste={canWaste}
         canAdjust={canAdjust}
+        canEdit={canEdit}
         onWaste={(lot) => {
           onClearActionError()
           onSelectAction({ mode: 'waste', lot })
@@ -383,6 +464,7 @@ function ProductInventory({
           onClearActionError()
           onSelectAction({ mode: 'adjust', lot })
         }}
+        onEdit={onEditLot}
       />
 
       {action ? (
@@ -399,8 +481,97 @@ function ProductInventory({
           onSubmitAdjust={(delta, reason) => onAdjust(action.lot, delta, reason)}
         />
       ) : null}
+
+      {editLot ? (
+        <LotEditForm
+          key={editLot.lot.id}
+          lot={editLot.lot}
+          soldUnits={editLot.soldUnits}
+          error={editLotError}
+          onCancel={onCancelEdit}
+          onSubmit={(input) => onSaveLot(editLot.lot, input)}
+        />
+      ) : editLotError ? (
+        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+          {editLotError.what} {editLotError.why} {editLotError.how}
+        </p>
+      ) : null}
     </>
   )
+}
+
+function LotEditForm({
+  lot,
+  soldUnits,
+  error,
+  onCancel,
+  onSubmit,
+}: {
+  lot: LotView
+  soldUnits: number
+  error: AppError | null
+  onCancel: () => void
+  onSubmit: (input: { unitCostCents: number; expiryDate: IsoDate }) => Promise<Result<Lot>>
+}) {
+  const [costText, setCostText] = useState(lot.unitCostCents === null ? '' : centsToInput(lot.unitCostCents))
+  const [expiryDate, setExpiryDate] = useState(lot.expiryDate)
+  const [confirming, setConfirming] = useState(false)
+  const [localError, setLocalError] = useState<AppError | null>(null)
+
+  async function save() {
+    const unitCostCents = parseBsToCents(costText)
+    if (unitCostCents === null || !expiryDate) {
+      setLocalError(invalidActionError('Escribe un costo en bolivianos válido y una fecha de vencimiento.'))
+      return
+    }
+    setLocalError(null)
+    await onSubmit({ unitCostCents, expiryDate })
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (soldUnits > 0) {
+      setConfirming(true)
+      return
+    }
+    void save()
+  }
+
+  const displayError = localError ?? error
+
+  return (
+    <section aria-labelledby="lot-edit-title" className="rounded-2xl bg-white p-5 shadow-sm">
+      <h2 id="lot-edit-title" className="text-lg font-semibold text-stone-900">Editar lote</h2>
+      <form className="mt-4 space-y-4" onSubmit={handleSubmit} noValidate>
+        <div>
+          <label htmlFor="lot-edit-cost" className="block text-sm font-medium text-stone-800">Costo unitario (Bs)</label>
+          <input id="lot-edit-cost" className={selectClasses} inputMode="decimal" value={costText} onChange={(event) => setCostText(event.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="lot-edit-expiry" className="block text-sm font-medium text-stone-800">Fecha de vencimiento</label>
+          <input id="lot-edit-expiry" className={selectClasses} type="date" value={expiryDate} onChange={(event) => setExpiryDate(event.target.value)} />
+        </div>
+        {confirming ? (
+          <div>
+            <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              Ya se vendieron {soldUnits} unidades de este lote en cajas o combos. Su ganancia cambiará con el nuevo costo.
+            </p>
+            <button type="button" className="mt-3 min-h-11 rounded-lg bg-amber-600 px-5 font-medium text-white" onClick={() => void save()}>
+              Confirmar cambio
+            </button>
+          </div>
+        ) : (
+          <button type="submit" className="min-h-11 rounded-lg bg-amber-600 px-5 font-medium text-white">Guardar cambios</button>
+        )}
+        {displayError ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{displayError.what} {displayError.why} {displayError.how}</p> : null}
+        <button type="button" className="min-h-11 rounded-lg border border-stone-300 px-5 font-medium text-stone-800" onClick={onCancel}>Cancelar</button>
+      </form>
+    </section>
+  )
+}
+
+function centsToInput(cents: number): string {
+  return `${Math.trunc(cents / 100)},${String(cents % 100).padStart(2, '0')}`
 }
 
 function LotActionForm({
@@ -617,6 +788,15 @@ function saveMovementError(): AppError {
     code: 'INVENTORY_SAVE_FAILED',
     what: 'No se pudo guardar el cambio.',
     why: 'El dispositivo no respondió al guardar el movimiento de stock.',
+    how: 'Revisa el espacio libre del teléfono o la tablet y vuelve a intentarlo.',
+  }
+}
+
+function saveLotError(): AppError {
+  return {
+    code: 'LOT_EDIT_FAILED',
+    what: 'No se pudo corregir el lote.',
+    why: 'El dispositivo no respondió al guardar el costo y el vencimiento.',
     how: 'Revisa el espacio libre del teléfono o la tablet y vuelve a intentarlo.',
   }
 }

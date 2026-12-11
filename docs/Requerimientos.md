@@ -96,4 +96,5 @@ La licorería pidió que el sistema sea local, en un único dispositivo del loca
 | --- | --- | --- |
 | RF-INV-08 | Venta de productos por presentación (por ejemplo, caja o paquete) con descuento de unidades individuales | Must |
 | RF-INV-09 | Imagen asociada a cada producto | Must |
+| RF-INV-10 | Corrección del costo unitario y vencimiento de un lote por el Dueño | Must |
 | RF-POS-07 | Venta de combos compuestos por productos, con descuento de stock de cada componente | Must |

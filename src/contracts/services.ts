@@ -33,6 +33,7 @@ export type Action =
   | 'view_reports'
   | 'make_backup'
   | 'receive_lot'
+  | 'edit_lots'
   | 'register_waste'
   | 'manage_categories'
   | 'manage_products'
@@ -117,6 +118,10 @@ export interface InventoryService {
   /** Solo el Dueño quita la imagen de un producto. */
   removeProductImage(productId: Id): Promise<Result<void>>
   listLots(productId?: Id): Promise<LotView[]>
+  /** Cantidad de unidades de un lote vendidas dentro de presentaciones o combos (RF-INV-10). */
+  getLotPresentationComboSoldUnits(lotId: Id): Promise<number>
+  /** Corrige costo y vencimiento; nunca cambia producto ni cantidad (RF-INV-10). Solo Dueño. */
+  editLot(input: { lotId: Id; unitCostCents: Cents; expiryDate: IsoDate }): Promise<Result<Lot>>
   listMovements(filter?: {
     productId?: Id
     from?: IsoDateTime
