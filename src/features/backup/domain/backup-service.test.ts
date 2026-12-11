@@ -6,6 +6,7 @@ import type { StorageSnapshot } from '../../../contracts/storage'
 import { AuthServiceImpl, hashPassword } from '../../auth'
 import { createTestSqliteStorage } from '../../../storage/sqlite/testing'
 import type { SqliteStorage } from '../../../storage/sqlite/sqlite-storage'
+import { validateBackupIntegrity, type BackupData } from './backup-schema'
 import { BackupServiceImpl } from './backup-service'
 
 const OWNER_PASSWORD = 'clave-owner'
@@ -140,6 +141,16 @@ describe('BackupService: exportar', () => {
     expect(result.ok).toBe(false)
   })
 
+  it('acepta respaldos donde productImages[i].id coincide con productId', async () => {
+    const payload = JSON.parse(await (await backup.exportBackup()).text())
+    payload.productImages = [{ id: 'prod-1', productId: 'prod-1', mimeType: 'image/jpeg', dataBase64: '/9j/4AAQSkZJRg==', createdAt: '2026-12-07T10:00:00.000Z' }]
+
+    const result = await backup.importBackup(new File([JSON.stringify(payload)], 'respaldo-imagen-id-producto.json', { type: 'application/json' }))
+
+    expect(result.ok).toBe(true)
+    await expect(storage.repositories.productImages.get('prod-1')).resolves.toEqual(payload.productImages[0])
+  })
+
   it('migra un respaldo v1 al formato actual', async () => {
     const exported = JSON.parse(await (await backup.exportBackup()).text())
     exported.version = 1
@@ -155,6 +166,30 @@ describe('BackupService: exportar', () => {
 
     const result = await backup.importBackup(
       new File([JSON.stringify(exported)], 'respaldo-v1.json', { type: 'application/json' }),
+    )
+
+    expect(result.ok).toBe(true)
+    await auth.login('Ana', OWNER_PASSWORD)
+    expect(JSON.parse(await (await backup.exportBackup()).text()).version).toBe(3)
+  })
+
+  it('migra un respaldo v2 sin clientes al formato actual', async () => {
+    const exported = JSON.parse(await (await backup.exportBackup()).text())
+    exported.version = 2
+    exported.customers = []
+    exported.customerPayments = []
+    delete exported.presentations
+    delete exported.combos
+    delete exported.productImages
+    exported.sales = exported.sales.map((sale: { lines: Array<Record<string, unknown>> }) => ({
+      ...sale,
+      lines: sale.lines.map((line) => Object.fromEntries(
+        Object.entries(line).filter(([key]) => key !== 'type' && key !== 'stockMovementIds'),
+      )),
+    }))
+
+    const result = await backup.importBackup(
+      new File([JSON.stringify(exported)], 'respaldo-v2.json', { type: 'application/json' }),
     )
 
     expect(result.ok).toBe(true)
@@ -294,13 +329,34 @@ describe('BackupService: importar', () => {
     if (!unsupported.ok) expect(unsupported.error.code).toBe('BACKUP_INVALID_FORMAT')
   })
 
-  it('rechaza IDs duplicados y totales que no suman las líneas', async () => {
+  it('rechaza IDs duplicados dentro de la misma colección y totales que no suman las líneas', async () => {
     const duplicateIds = JSON.parse(await (await backup.exportBackup()).text())
     duplicateIds.products.push({ ...duplicateIds.products[0] })
     const duplicateResult = await backup.importBackup(
       new File([JSON.stringify(duplicateIds)], 'ids-duplicados.json', { type: 'application/json' }),
     )
     expect(duplicateResult.ok).toBe(false)
+
+    const duplicateImages = JSON.parse(await (await backup.exportBackup()).text())
+    duplicateImages.productImages = [
+      { id: 'prod-1', productId: 'prod-1', mimeType: 'image/jpeg', dataBase64: '/9j/4AAQSkZJRg==', createdAt: '2026-12-07T10:00:00.000Z' },
+      { id: 'prod-1', productId: 'prod-1', mimeType: 'image/jpeg', dataBase64: '/9j/4AAQSkZJRg==', createdAt: '2026-12-07T10:05:00.000Z' },
+    ]
+    const duplicateImageResult = await backup.importBackup(
+      new File([JSON.stringify(duplicateImages)], 'imagenes-duplicadas.json', { type: 'application/json' }),
+    )
+    expect(duplicateImageResult.ok).toBe(false)
+    if (!duplicateImageResult.ok) {
+      expect(duplicateImageResult.error.code).toBe('BACKUP_INVALID_FORMAT')
+      expect(duplicateImageResult.error.why).toContain('se repite en el respaldo')
+    }
+
+    const baseBackup = JSON.parse(await (await backup.exportBackup()).text()) as BackupData
+    const withCollectionWithoutId = {
+      ...baseBackup,
+      extraWithoutId: [{ label: 'sin identificador' }],
+    } as unknown as BackupData
+    expect(validateBackupIntegrity(withCollectionWithoutId)).toEqual([])
 
     await addReceipt('movement-integrity', 5)
     await addSale('sale-integrity', 1)
