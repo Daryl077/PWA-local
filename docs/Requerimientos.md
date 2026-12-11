@@ -98,3 +98,4 @@ La licorería pidió que el sistema sea local, en un único dispositivo del loca
 | RF-INV-09 | Imagen asociada a cada producto | Must |
 | RF-INV-10 | Corrección del costo unitario y vencimiento de un lote por el Dueño | Must |
 | RF-POS-07 | Venta de combos compuestos por productos, con descuento de stock de cada componente | Must |
+| RF-COM-08 | Compra por paquete: en una línea se elige una presentación activa, se ingresa la cantidad de paquetes y el precio de cada paquete; el stock entra en unidades y el total conserva el precio exacto pagado | Must |

@@ -34,7 +34,7 @@ function makePurchase(paymentTerm: 'cash' | 'credit', overrides: Partial<Purchas
   return {
     id: 'purchase-c1', supplierId: supplier.id, paymentTerm,
     ...(paymentTerm === 'credit' ? { dueDate: '2027-01-10' } : {}),
-    lines: [{ productId: 'product-c1', lotId: 'lot-c1', quantity: 12, unitCostCents: 1200, expiryDate: '2027-12-31' }],
+    lines: [{ productId: 'product-c1', lotId: 'lot-c1', quantity: 12, unitCostCents: 1200, lineTotalCents: 14400, expiryDate: '2027-12-31' }],
     totalCents: 14400, paidCents: paymentTerm === 'cash' ? 14400 : 5000,
     notes: '', userId: owner.id, createdAt: purchaseTime, ...overrides,
   }

@@ -48,14 +48,20 @@ function PurchaseLinesList({
       <ul className="mt-1 space-y-1">
         {lines.map((l, idx) => {
           const prod = products.find((p) => p.id === l.productId)
+          const lineLabel =
+            l.packageQuantity !== undefined &&
+            l.unitsPerPresentation !== undefined &&
+            l.presentationName !== undefined
+              ? `${l.packageQuantity} × ${l.presentationName} = ${l.quantity} unidades de ${prod?.name ?? l.productId}`
+              : `${l.quantity}x ${prod?.name ?? l.productId}`
           return (
             <li key={idx} className="flex justify-between text-xs text-stone-700">
               <span>
-                {l.quantity}x {prod?.name ?? l.productId} · Vence: {l.expiryDate} (Lote:{' '}
+                {lineLabel} · Vence: {l.expiryDate} (Lote:{' '}
                 {l.lotId.slice(0, 8)}...)
               </span>
               <span className="font-medium">
-                {formatBs(l.quantity * l.unitCostCents)} ({formatBs(l.unitCostCents)} c/u)
+                {formatBs(l.lineTotalCents)} ({formatBs(l.unitCostCents)} c/u)
               </span>
             </li>
           )

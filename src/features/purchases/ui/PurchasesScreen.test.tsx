@@ -213,6 +213,87 @@ describe('PurchasesScreen (RF-COM-01, RF-COM-03, RF-COM-07, R-11)', () => {
     expect(screen.getByText('Bs 120,00')).toBeInTheDocument()
   })
 
+  it('registra una compra por paquete y muestra las unidades que ingresan (RF-COM-08)', async () => {
+    const ownerAuth = createAuth(OWNER, ['manage_purchases'])
+    await fakeService.createSupplier({
+      name: 'Distribuidora de cajas',
+      phone: '70000001',
+      orderChannel: 'WhatsApp',
+    })
+    const presentation = await fakeInventory.createPresentation({
+      productId: products[0]!.id,
+      name: 'Caja x12',
+      unitsPerPresentation: 12,
+      priceCents: 14400,
+    })
+    if (!presentation.ok) throw new Error('Failed to create presentation')
+    await storage.repositories.presentations.put(presentation.value)
+
+    render(
+      <PurchasesScreen
+        purchasesService={fakeService}
+        inventoryService={fakeInventory}
+        auth={ownerAuth}
+        today="2026-11-30"
+        products={products}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('btn-new-purchase'))
+
+    fireEvent.change(screen.getByTestId('select-line-presentation-0'), {
+      target: { value: presentation.value.id },
+    })
+    fireEvent.change(screen.getByTestId('input-line-packages-0'), { target: { value: '5' } })
+    fireEvent.change(screen.getByTestId('input-line-package-price-0'), { target: { value: '120' } })
+    fireEvent.change(screen.getByTestId('input-line-expiry-0'), { target: { value: '2027-04-10' } })
+
+    expect(screen.getByTestId('line-package-summary-0')).toHaveTextContent(
+      'Ingresan 60 unidades · Bs 10,00 por unidad',
+    )
+    expect(screen.getByTestId('purchase-total-display')).toHaveTextContent('Bs 600,00')
+
+    fireEvent.click(screen.getByTestId('btn-submit-purchase'))
+
+    await waitFor(() => {
+      expect(screen.getByText(/5 × Caja x12 = 60 unidades/)).toBeInTheDocument()
+    })
+  })
+
+  it('sin presentaciones solo permite comprar por unidad y muestra la ayuda (RF-COM-08)', async () => {
+    const ownerAuth = createAuth(OWNER, ['manage_purchases'])
+    await fakeService.createSupplier({
+      name: 'Proveedor sin cajas',
+      phone: '70000002',
+      orderChannel: 'WhatsApp',
+    })
+
+    render(
+      <PurchasesScreen
+        purchasesService={fakeService}
+        inventoryService={fakeInventory}
+        auth={ownerAuth}
+        today="2026-11-30"
+        products={products}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('btn-new-purchase'))
+
+    expect(screen.getByTestId('select-line-presentation-0')).toHaveValue('')
+    expect(screen.getByTestId('line-no-presentations-0')).toHaveTextContent(
+      'Crea una presentación del producto para comprar por paquete.',
+    )
+    expect(screen.getByTestId('input-line-qty-0')).toBeInTheDocument()
+    expect(screen.queryByTestId('input-line-packages-0')).not.toBeInTheDocument()
+  })
+
   it('conserva el id de compra al reintentar y bloquea el botón mientras guarda', async () => {
     const ownerAuth = createAuth(OWNER, ['manage_purchases'])
     await fakeService.createSupplier({

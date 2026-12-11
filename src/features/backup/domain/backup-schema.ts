@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Id } from '../../../contracts/common'
 
 const idSchema = z.string().min(1)
 const nonnegativeIntegerSchema = z.number().int().nonnegative()
@@ -190,7 +191,12 @@ const purchaseLineSchema = z.object({
   lotId: idSchema,
   quantity: positiveIntegerSchema,
   unitCostCents: nonnegativeIntegerSchema,
+  lineTotalCents: nonnegativeIntegerSchema.optional(),
   expiryDate: isoDateSchema,
+  presentationId: idSchema.optional(),
+  presentationName: z.string().optional(),
+  packageQuantity: positiveIntegerSchema.optional(),
+  unitsPerPresentation: positiveIntegerSchema.refine((value) => value >= 2).optional(),
 })
 
 const purchaseSchema = z.object({
@@ -438,6 +444,45 @@ function saleLineReferenceIssues(
   return issues
 }
 
+type BackupPurchase = BackupData['purchases'][number]
+type BackupPurchaseLine = BackupPurchase['lines'][number]
+
+function packageSnapshotIssues(purchaseId: Id, line: BackupPurchaseLine): string[] {
+  const snapshotFields = [
+    line.presentationId,
+    line.presentationName,
+    line.packageQuantity,
+    line.unitsPerPresentation,
+  ]
+  const presentFields = snapshotFields.filter((value) => value !== undefined).length
+  if (presentFields === 0) return []
+  if (presentFields < snapshotFields.length) {
+    return [`La línea de compra por paquete de "${purchaseId}" está incompleta.`]
+  }
+  if ((line.packageQuantity ?? 0) * (line.unitsPerPresentation ?? 0) !== line.quantity) {
+    return [`Las unidades de la línea de compra por paquete de "${purchaseId}" no coinciden.`]
+  }
+  return []
+}
+
+function purchaseLineIssues(
+  purchaseId: Id,
+  line: BackupPurchaseLine,
+  products: ReadonlySet<Id>,
+  lots: ReadonlyMap<Id, BackupData['lots'][number]>,
+): string[] {
+  const issues: string[] = []
+  if (!products.has(line.productId)) {
+    issues.push(`La compra "${purchaseId}" referencia un producto inexistente.`)
+  }
+  const lot = lots.get(line.lotId)
+  if (!lot || lot.productId !== line.productId) {
+    issues.push(`La compra "${purchaseId}" referencia un lote inexistente o de otro producto.`)
+  }
+  issues.push(...packageSnapshotIssues(purchaseId, line))
+  return issues
+}
+
 function purchaseIssues(backup: BackupData): string[] {
   const issues: string[] = []
   const products = new Set(backup.products.map((product) => product.id))
@@ -450,15 +495,15 @@ function purchaseIssues(backup: BackupData): string[] {
       issues.push(`La compra "${purchase.id}" referencia un proveedor inexistente.`)
     }
     if (!users.has(purchase.userId)) issues.push(`La compra "${purchase.id}" referencia un usuario inexistente.`)
-    if (purchase.lines.reduce((sum, line) => sum + line.quantity * line.unitCostCents, 0) !== purchase.totalCents) {
+    const linesTotalCents = purchase.lines.reduce(
+      (sum, line) => sum + (line.lineTotalCents ?? line.quantity * line.unitCostCents),
+      0,
+    )
+    if (linesTotalCents !== purchase.totalCents) {
       issues.push(`El total de la compra "${purchase.id}" no coincide con sus líneas.`)
     }
     for (const line of purchase.lines) {
-      if (!products.has(line.productId)) issues.push(`La compra "${purchase.id}" referencia un producto inexistente.`)
-      const lot = lots.get(line.lotId)
-      if (!lot || lot.productId !== line.productId) {
-        issues.push(`La compra "${purchase.id}" referencia un lote inexistente o de otro producto.`)
-      }
+      issues.push(...purchaseLineIssues(purchase.id, line, products, lots))
     }
   }
   return issues
@@ -483,7 +528,9 @@ function supplierPaymentIssues(backup: BackupData): string[] {
 }
 
 export function migrateBackupData(backup: BackupData): CurrentBackupData {
-  if (backup.version === 3) return backup
+  if (backup.version === 3) {
+    return { ...backup, purchases: withLineTotals(backup.purchases) }
+  }
   if (backup.version === 2 && (backup.customers.length || backup.customerPayments.length || backup.sales.some((sale) => sale.payment.type === 'credit'))) {
     throw new Error('No se puede migrar un respaldo con saldos de clientes.')
   }
@@ -491,6 +538,7 @@ export function migrateBackupData(backup: BackupData): CurrentBackupData {
   return {
     ...old,
     version: 3,
+    purchases: withLineTotals(old.purchases),
     sales: old.sales.map((sale) => ({
       ...sale,
       payment: sale.payment,
@@ -502,6 +550,18 @@ export function migrateBackupData(backup: BackupData): CurrentBackupData {
     })) as CurrentBackupData['sales'],
     presentations: [], combos: [], productImages: [],
   }
+}
+
+/** Completa compras antiguas que no guardaban el total exacto de cada línea. */
+function withLineTotals(purchases: BackupData['purchases']): CurrentBackupData['purchases'] {
+  return purchases.map((purchase) => ({
+    ...purchase,
+    lines: purchase.lines.map((line) =>
+      line.lineTotalCents === undefined
+        ? { ...line, lineTotalCents: line.quantity * line.unitCostCents }
+        : line,
+    ),
+  }))
 }
 
 function isRealIsoDate(value: string): boolean {

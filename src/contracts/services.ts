@@ -234,13 +234,21 @@ export interface BackupService {
   importBackup(file: File): Promise<Result<{ restoredTables: number; usersNeedingPassword: number }>>
 }
 
-export type NewPurchaseLine = {
+type NewPurchaseLineBase = {
   productId: Id
-  quantity: number
   expiryDate: IsoDate
-  unitCostCents: Cents
   acceptExpired?: boolean
 }
+
+/**
+ * Línea de compra por unidad (cantidad y costo unitario) o por paquete
+ * (presentación, cantidad de paquetes y precio de cada paquete). RF-COM-08.
+ */
+export type NewPurchaseLine = NewPurchaseLineBase &
+  (
+    | { presentationId?: undefined; quantity: number; unitCostCents: Cents }
+    | { presentationId: Id; packageQuantity: number; packagePriceCents: Cents }
+  )
 
 export type NewPurchase = {
   id?: Id

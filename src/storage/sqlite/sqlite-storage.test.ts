@@ -40,7 +40,7 @@ describe('esquema y migraciones SQLite', () => {
     await driver.close()
   })
 
-  it('migra una base nueva a v3 con todas las tablas y claves foráneas activas', async () => {
+  it('migra una base nueva a v4 con todas las tablas y claves foráneas activas', async () => {
     await applyMigrations(driver)
 
     const version = await driver.query<{ user_version: number }>('PRAGMA user_version')
@@ -49,8 +49,9 @@ describe('esquema y migraciones SQLite', () => {
       "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
     )
     const componentColumns = await driver.query<{ name: string }>("PRAGMA table_info('sale_line_components')")
+    const purchaseLineColumns = await driver.query<{ name: string }>("PRAGMA table_info('purchase_lines')")
 
-    expect(version[0]?.user_version).toBe(3)
+    expect(version[0]?.user_version).toBe(4)
     expect(foreignKeys[0]?.foreign_keys).toBe(1)
     const tableNames = tables.map(({ name }) => name)
     expect(tableNames).toHaveLength(20)
@@ -65,6 +66,15 @@ describe('esquema y migraciones SQLite', () => {
       ]),
     )
     expect(componentColumns.map(({ name }) => name)).toContain('normal_unit_price_cents')
+    expect(purchaseLineColumns.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        'line_total_cents',
+        'presentation_id',
+        'presentation_name',
+        'package_quantity',
+        'units_per_presentation',
+      ]),
+    )
   })
 
   it('conserva el precio normal de los componentes de combo en las líneas de venta', async () => {
@@ -110,7 +120,7 @@ describe('esquema y migraciones SQLite', () => {
     )
     const sales = await storage.repositories.sales.list()
     const version = await driver.query<{ user_version: number }>('PRAGMA user_version')
-    expect(version[0]?.user_version).toBe(3)
+    expect(version[0]?.user_version).toBe(4)
     expect(component).toEqual([{ quantity: 1, normal_unit_price_cents: null }])
     expect(sales[0]?.lines[0]).toEqual({
       type: 'combo', comboId: 'combo-old', quantity: 1, unitPriceCents: 9000, components: [
@@ -321,19 +331,19 @@ describe('esquema y migraciones SQLite', () => {
   it('aplica una migración posterior y conserva filas existentes', async () => {
     await applyMigrations(driver)
     await driver.execute("INSERT INTO categories (id, name, expiry_alert_days) VALUES ('cat-1', 'Bebidas', 7)")
-    const testV2: Migration = {
-      version: 4,
-      sql: "ALTER TABLE categories ADD COLUMN migration_note TEXT NOT NULL DEFAULT 'v3';",
+    const testV5: Migration = {
+      version: 5,
+      sql: "ALTER TABLE categories ADD COLUMN migration_note TEXT NOT NULL DEFAULT 'v4';",
     }
 
-    await applyMigrations(driver, [...migrations, testV2])
+    await applyMigrations(driver, [...migrations, testV5])
 
     const version = await driver.query<{ user_version: number }>('PRAGMA user_version')
     const category = await driver.query<{ id: string; migration_note: string }>(
       'SELECT id, migration_note FROM categories WHERE id = ?', ['cat-1'],
     )
-    expect(version[0]?.user_version).toBe(4)
-    expect(category).toEqual([{ id: 'cat-1', migration_note: 'v3' }])
+    expect(version[0]?.user_version).toBe(5)
+    expect(category).toEqual([{ id: 'cat-1', migration_note: 'v4' }])
   })
 
   it('rechaza un lote cuyo producto no existe', async () => {

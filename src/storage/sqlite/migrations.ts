@@ -13,6 +13,21 @@ export const migrations: readonly Migration[] = [
       ADD COLUMN normal_unit_price_cents INTEGER
       CHECK (normal_unit_price_cents IS NULL OR (typeof(normal_unit_price_cents) = 'integer' AND normal_unit_price_cents >= 0));`,
   },
+  {
+    version: 4,
+    sql: `ALTER TABLE purchase_lines
+      ADD COLUMN line_total_cents INTEGER
+      CHECK (line_total_cents IS NULL OR (typeof(line_total_cents) = 'integer' AND line_total_cents >= 0));
+    ALTER TABLE purchase_lines ADD COLUMN presentation_id TEXT;
+    ALTER TABLE purchase_lines ADD COLUMN presentation_name TEXT;
+    ALTER TABLE purchase_lines
+      ADD COLUMN package_quantity INTEGER
+      CHECK (package_quantity IS NULL OR (typeof(package_quantity) = 'integer' AND package_quantity > 0));
+    ALTER TABLE purchase_lines
+      ADD COLUMN units_per_presentation INTEGER
+      CHECK (units_per_presentation IS NULL OR (typeof(units_per_presentation) = 'integer' AND units_per_presentation >= 2));
+    UPDATE purchase_lines SET line_total_cents = quantity * unit_cost_cents WHERE line_total_cents IS NULL;`,
+  },
 ]
 
 export async function applyMigrations(

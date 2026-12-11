@@ -187,7 +187,13 @@ function toStorageSnapshot(backup: CurrentBackupData, users: UserRecord[]): Stor
     cashExpenses: backup.cashExpenses,
     settings: backup.settings,
     suppliers: backup.suppliers,
-    purchases: backup.purchases,
+    purchases: backup.purchases.map((purchase) => ({
+      ...purchase,
+      lines: purchase.lines.map((line) => ({
+        ...line,
+        lineTotalCents: line.lineTotalCents ?? line.quantity * line.unitCostCents,
+      })),
+    })),
     supplierPayments: backup.supplierPayments,
     presentations: backup.presentations,
     combos: backup.combos,

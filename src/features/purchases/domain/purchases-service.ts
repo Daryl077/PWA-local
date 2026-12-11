@@ -1,10 +1,11 @@
 import type { AppError, Cents, Id, IsoDate, IsoDateTime, Result } from '../../../contracts/common'
 import type { Purchase, PurchaseLine, Supplier, SupplierPayment } from '../../../contracts/entities'
 import type { AuthService, InventoryService, NewPurchase, NewPurchaseLine, PurchasesService } from '../../../contracts/services'
-import type { Storage } from '../../../contracts/storage'
+import type { Repositories, Storage } from '../../../contracts/storage'
 import { isRealIsoDate, todayInLaPaz } from '../../../shared/dates'
 import { formatCents } from '../../../shared/money'
 import { receiveLotIntoTx } from '../../inventory'
+import { calculatePackagePricing, type PackagePricingError } from './package-pricing'
 
 export type PurchasesServiceOptions = {
   now?: () => IsoDateTime
@@ -128,31 +129,59 @@ function validateSupplierRequiredStrings(name: string, phone: string, orderChann
   return null
 }
 
-function validateSupplierLine(line: NewPurchaseLine, index: number): AppError | null {
-  if (!line.productId) {
+function validateUnitLine(line: NewPurchaseLine, lineNumber: number): AppError | null {
+  if (!('quantity' in line) || !Number.isInteger(line.quantity) || line.quantity <= 0) {
     return validationError(
-      `Falta el producto en la línea ${index + 1}.`,
-      'Cada línea de compra debe indicar el producto adquirido.',
-      'Selecciona un producto del catálogo.',
-    )
-  }
-  if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
-    return validationError(
-      `Cantidad inválida en la línea ${index + 1}.`,
+      `Cantidad inválida en la línea ${lineNumber}.`,
       'La cantidad ingresada debe ser un número entero mayor a cero.',
       'Ingresa una cantidad válida.',
     )
   }
-  if (!Number.isInteger(line.unitCostCents) || line.unitCostCents < 0) {
+  if (!('unitCostCents' in line) || !Number.isInteger(line.unitCostCents) || line.unitCostCents < 0) {
     return validationError(
-      `Costo unitario inválido en la línea ${index + 1}.`,
+      `Costo unitario inválido en la línea ${lineNumber}.`,
       'El costo en centavos no puede ser negativo.',
       'Ingresa un costo unitario válido.',
     )
   }
+  return null
+}
+
+function validatePackageLine(line: NewPurchaseLine, lineNumber: number): AppError | null {
+  if (!('packageQuantity' in line) || !Number.isInteger(line.packageQuantity) || line.packageQuantity <= 0) {
+    return validationError(
+      `Cantidad de paquetes inválida en la línea ${lineNumber}.`,
+      'La cantidad de paquetes debe ser un número entero mayor a cero.',
+      'Ingresa cuántos paquetes compraste.',
+    )
+  }
+  if (!('packagePriceCents' in line) || !Number.isInteger(line.packagePriceCents) || line.packagePriceCents < 0) {
+    return validationError(
+      `Precio del paquete inválido en la línea ${lineNumber}.`,
+      'El precio en centavos no puede ser negativo.',
+      'Ingresa el precio de cada paquete en bolivianos.',
+    )
+  }
+  return null
+}
+
+function validateSupplierLine(line: NewPurchaseLine, index: number): AppError | null {
+  const lineNumber = index + 1
+  if (!line.productId) {
+    return validationError(
+      `Falta el producto en la línea ${lineNumber}.`,
+      'Cada línea de compra debe indicar el producto adquirido.',
+      'Selecciona un producto del catálogo.',
+    )
+  }
+  const amountError =
+    line.presentationId !== undefined
+      ? validatePackageLine(line, lineNumber)
+      : validateUnitLine(line, lineNumber)
+  if (amountError) return amountError
   if (!line.expiryDate || !ISO_DATE_REGEX.test(line.expiryDate)) {
     return validationError(
-      `Fecha de vencimiento inválida en la línea ${index + 1}.`,
+      `Fecha de vencimiento inválida en la línea ${lineNumber}.`,
       'Se requiere una fecha de vencimiento en formato YYYY-MM-DD para cada lote.',
       'Indica la fecha de vencimiento del lote ingresado.',
     )
@@ -198,6 +227,192 @@ function resolveCreditPayment(
   }
 
   return { ok: true, value: { paidCents: initialPaid, dueDate: input.dueDate } }
+}
+
+type ResolvedPurchaseLine = {
+  productId: Id
+  quantity: number
+  expiryDate: IsoDate
+  unitCostCents: Cents
+  lineTotalCents: Cents
+  acceptExpired?: boolean
+  presentationId?: Id
+  presentationName?: string
+  packageQuantity?: number
+  unitsPerPresentation?: number
+}
+
+function purchasePresentationNotFoundError(presentationId: Id, lineNumber: number): AppError {
+  return {
+    code: 'PURCHASE_PRESENTATION_NOT_FOUND',
+    what: `Presentación no encontrada en la línea ${lineNumber}.`,
+    why: `La presentación "${presentationId}" no existe en este dispositivo.`,
+    how: 'Actualiza la lista de presentaciones del producto y vuelve a intentarlo.',
+  }
+}
+
+function purchasePresentationInactiveError(name: string, lineNumber: number): AppError {
+  return {
+    code: 'PURCHASE_PRESENTATION_INACTIVE',
+    what: `Presentación inactiva en la línea ${lineNumber}.`,
+    why: `La presentación "${name}" está desactivada y no se puede usar en una compra.`,
+    how: 'Activa la presentación o elige otra para esa línea.',
+  }
+}
+
+function purchasePresentationProductMismatchError(lineNumber: number): AppError {
+  return {
+    code: 'PURCHASE_PRESENTATION_PRODUCT_MISMATCH',
+    what: `Presentación de otro producto en la línea ${lineNumber}.`,
+    why: 'La presentación elegida pertenece a un producto distinto al de la línea.',
+    how: 'Selecciona una presentación del mismo producto.',
+  }
+}
+
+function packagePricingError(error: PackagePricingError, lineNumber: number): AppError {
+  if (error === 'INVALID_PACKAGE_QUANTITY') {
+    return validationError(
+      `Cantidad de paquetes inválida en la línea ${lineNumber}.`,
+      'La cantidad de paquetes debe ser un número entero mayor a cero.',
+      'Ingresa cuántos paquetes compraste.',
+    )
+  }
+  if (error === 'INVALID_PACKAGE_PRICE') {
+    return validationError(
+      `Precio del paquete inválido en la línea ${lineNumber}.`,
+      'El precio del paquete debe ser un número entero de centavos mayor o igual a cero.',
+      'Ingresa un precio válido en bolivianos.',
+    )
+  }
+  if (error === 'INVALID_UNITS_PER_PRESENTATION') {
+    return validationError(
+      `Presentación inválida en la línea ${lineNumber}.`,
+      'La presentación debe tener al menos 2 unidades.',
+      'Corrige las unidades por presentación o elige otra presentación.',
+    )
+  }
+  return validationError(
+    `La compra de la línea ${lineNumber} es demasiado grande.`,
+    'La cantidad de paquetes o el precio supera el máximo que el sistema puede calcular con exactitud.',
+    'Divide la compra en partes más pequeñas.',
+  )
+}
+
+/** Convierte cada línea a unidades y costo unitario, resolviendo la presentación si es por paquete. */
+async function resolvePurchaseLines(
+  lines: NewPurchaseLine[],
+  storage: Storage,
+): Promise<Result<ResolvedPurchaseLine[]>> {
+  const resolved: ResolvedPurchaseLine[] = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (!line) continue
+    const lineNumber = i + 1
+
+    if (line.presentationId !== undefined) {
+      const presentation = await storage.repositories.presentations.get(line.presentationId)
+      if (!presentation) {
+        return { ok: false, error: purchasePresentationNotFoundError(line.presentationId, lineNumber) }
+      }
+      if (!presentation.active) {
+        return { ok: false, error: purchasePresentationInactiveError(presentation.name, lineNumber) }
+      }
+      if (presentation.productId !== line.productId) {
+        return { ok: false, error: purchasePresentationProductMismatchError(lineNumber) }
+      }
+
+      const pricing = calculatePackagePricing({
+        packageQuantity: line.packageQuantity,
+        packagePriceCents: line.packagePriceCents,
+        unitsPerPresentation: presentation.unitsPerPresentation,
+      })
+      if (!pricing.ok) {
+        return { ok: false, error: packagePricingError(pricing.error, lineNumber) }
+      }
+
+      resolved.push({
+        productId: line.productId,
+        quantity: pricing.value.quantity,
+        expiryDate: line.expiryDate,
+        unitCostCents: pricing.value.unitCostCents,
+        lineTotalCents: pricing.value.lineTotalCents,
+        acceptExpired: line.acceptExpired,
+        presentationId: presentation.id,
+        presentationName: presentation.name,
+        packageQuantity: line.packageQuantity,
+        unitsPerPresentation: presentation.unitsPerPresentation,
+      })
+      continue
+    }
+
+    const lineTotalCents = line.quantity * line.unitCostCents
+    if (!Number.isSafeInteger(lineTotalCents)) {
+      return { ok: false, error: packagePricingError('PACKAGE_AMOUNT_TOO_LARGE', lineNumber) }
+    }
+    resolved.push({
+      productId: line.productId,
+      quantity: line.quantity,
+      expiryDate: line.expiryDate,
+      unitCostCents: line.unitCostCents,
+      lineTotalCents,
+      acceptExpired: line.acceptExpired,
+    })
+  }
+
+  return { ok: true, value: resolved }
+}
+
+async function createPurchaseLines(
+  lines: ResolvedPurchaseLine[],
+  userId: Id,
+  repos: Repositories,
+  now: () => IsoDateTime,
+  newId: () => Id,
+): Promise<PurchaseLine[]> {
+  const purchaseLines: PurchaseLine[] = []
+  for (const line of lines) {
+    const lotRes = await receiveLotIntoTx(
+      {
+        productId: line.productId,
+        quantity: line.quantity,
+        expiryDate: line.expiryDate,
+        unitCostCents: line.unitCostCents,
+        userId,
+        acceptExpired: line.acceptExpired,
+      },
+      repos,
+      now,
+      newId,
+    )
+    if (!lotRes.ok) {
+      throw lotRes.error
+    }
+    purchaseLines.push({
+      productId: line.productId,
+      lotId: lotRes.value.id,
+      quantity: line.quantity,
+      unitCostCents: line.unitCostCents,
+      lineTotalCents: line.lineTotalCents,
+      expiryDate: line.expiryDate,
+      ...(line.presentationId === undefined
+        ? {}
+        : {
+            presentationId: line.presentationId,
+            presentationName: line.presentationName,
+            packageQuantity: line.packageQuantity,
+            unitsPerPresentation: line.unitsPerPresentation,
+          }),
+    })
+  }
+  return purchaseLines
+}
+
+type PreparedPurchase = {
+  lines: ResolvedPurchaseLine[]
+  totalCents: Cents
+  paidCents: Cents
+  dueDate?: IsoDate
 }
 
 export class PurchasesServiceImpl implements PurchasesService {
@@ -380,16 +595,8 @@ export class PurchasesServiceImpl implements PurchasesService {
     return null
   }
 
-  async registerPurchase(input: NewPurchase): Promise<Result<Purchase>> {
-    if (!this.auth.can('manage_purchases')) {
-      return { ok: false, error: notAuthorizedError() }
-    }
-
-    if (input.id) {
-      const existingPurchase = await this.storage.repositories.purchases.get(input.id)
-      if (existingPurchase) return { ok: true, value: existingPurchase }
-    }
-
+  /** Valida la compra completa antes de escribir y resuelve sus totales (RF-COM-03, RF-COM-08). */
+  private async preparePurchase(input: NewPurchase): Promise<Result<PreparedPurchase>> {
     const supRes = await this.validatePurchaseSupplier(input.supplierId)
     if (!supRes.ok) return supRes
 
@@ -402,16 +609,44 @@ export class PurchasesServiceImpl implements PurchasesService {
     const lineError = await validatePurchaseLines(input.lines, this.storage, today)
     if (lineError) return { ok: false, error: lineError }
 
-    const totalCents = input.lines.reduce((sum, l) => sum + l.quantity * l.unitCostCents, 0)
-    let paidCents = totalCents
-    let dueDate: IsoDate | undefined
+    const resolvedLines = await resolvePurchaseLines(input.lines, this.storage)
+    if (!resolvedLines.ok) return resolvedLines
 
-    if (input.paymentTerm === 'credit') {
-      const creditRes = resolveCreditPayment(input, totalCents)
-      if (!creditRes.ok) return creditRes
-      paidCents = creditRes.value.paidCents
-      dueDate = creditRes.value.dueDate
+    const totalCents = resolvedLines.value.reduce((sum, line) => sum + line.lineTotalCents, 0)
+    if (!Number.isSafeInteger(totalCents)) {
+      return { ok: false, error: packagePricingError('PACKAGE_AMOUNT_TOO_LARGE', input.lines.length) }
     }
+
+    if (input.paymentTerm === 'cash') {
+      return { ok: true, value: { lines: resolvedLines.value, totalCents, paidCents: totalCents } }
+    }
+
+    const creditRes = resolveCreditPayment(input, totalCents)
+    if (!creditRes.ok) return creditRes
+    return {
+      ok: true,
+      value: {
+        lines: resolvedLines.value,
+        totalCents,
+        paidCents: creditRes.value.paidCents,
+        dueDate: creditRes.value.dueDate,
+      },
+    }
+  }
+
+  async registerPurchase(input: NewPurchase): Promise<Result<Purchase>> {
+    if (!this.auth.can('manage_purchases')) {
+      return { ok: false, error: notAuthorizedError() }
+    }
+
+    if (input.id) {
+      const existingPurchase = await this.storage.repositories.purchases.get(input.id)
+      if (existingPurchase) return { ok: true, value: existingPurchase }
+    }
+
+    const prepared = await this.preparePurchase(input)
+    if (!prepared.ok) return prepared
+    const { lines, totalCents, paidCents, dueDate } = prepared.value
 
     try {
       const purchase = await this.storage.transaction(async (repos) => {
@@ -420,32 +655,13 @@ export class PurchasesServiceImpl implements PurchasesService {
           if (existingPurchase) return existingPurchase
         }
 
-        const purchaseLines: PurchaseLine[] = []
-        for (const line of input.lines) {
-          const lotRes = await receiveLotIntoTx(
-            {
-              productId: line.productId,
-              quantity: line.quantity,
-              expiryDate: line.expiryDate,
-              unitCostCents: line.unitCostCents,
-              userId: input.userId,
-              acceptExpired: line.acceptExpired,
-            },
-            repos,
-            this.now,
-            this.newId,
-          )
-          if (!lotRes.ok) {
-            throw lotRes.error
-          }
-          purchaseLines.push({
-            productId: line.productId,
-            lotId: lotRes.value.id,
-            quantity: line.quantity,
-            unitCostCents: line.unitCostCents,
-            expiryDate: line.expiryDate,
-          })
-        }
+        const purchaseLines = await createPurchaseLines(
+          lines,
+          input.userId,
+          repos,
+          this.now,
+          this.newId,
+        )
 
         const purchase: Purchase = {
           id: input.id ?? this.newId(),

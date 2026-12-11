@@ -237,34 +237,16 @@ export class LotInventoryServiceImpl implements LotInventoryService {
         return { ok: true, value: updatedLot }
       }
 
-      const purchaseLine = purchase.lines.find((line) => line.lotId === existingLot.id)
-      if (!purchaseLine) {
-        await repositories.lots.put(updatedLot)
-        return { ok: true, value: updatedLot }
-      }
-
-      const totalCents = purchase.totalCents +
-        (parsed.data.unitCostCents - purchaseLine.unitCostCents) * purchaseLine.quantity
-      if (!Number.isSafeInteger(totalCents) || totalCents < 0) {
-        return { ok: false, error: invalidPurchaseTotalError() }
-      }
-      if (purchase.paymentTerm === 'credit' && totalCents < purchase.paidCents) {
-        return { ok: false, error: purchaseTotalBelowPaidError(totalCents, purchase.paidCents) }
-      }
-
-      const updatedPurchase: Purchase = {
-        ...purchase,
-        lines: purchase.lines.map((line) =>
-          line.lotId === existingLot.id
-            ? { ...line, unitCostCents: parsed.data.unitCostCents, expiryDate: parsed.data.expiryDate }
-            : line,
-        ),
-        totalCents,
-        paidCents: purchase.paymentTerm === 'cash' ? totalCents : purchase.paidCents,
-      }
+      const updatedPurchase = applyLotCorrectionToPurchase(
+        purchase,
+        existingLot.id,
+        parsed.data.unitCostCents,
+        parsed.data.expiryDate,
+      )
+      if (!updatedPurchase.ok) return updatedPurchase
 
       await repositories.lots.put(updatedLot)
-      await repositories.purchases.put(updatedPurchase)
+      await repositories.purchases.put(updatedPurchase.value)
       return { ok: true, value: updatedLot }
     })
   }
@@ -363,6 +345,44 @@ export class LotInventoryServiceImpl implements LotInventoryService {
 }
 
 /** Implementación completa del contrato de inventario sobre el almacenamiento local. */
+/** Aplica el nuevo costo del lote a su compra conservando el redondeo histórico (R-15, RF-COM-08). */
+function applyLotCorrectionToPurchase(
+  purchase: Purchase,
+  lotId: Id,
+  unitCostCents: number,
+  expiryDate: IsoDate,
+): Result<Purchase> {
+  const purchaseLine = purchase.lines.find((line) => line.lotId === lotId)
+  if (!purchaseLine) return { ok: true, value: purchase }
+
+  const lineDeltaCents = (unitCostCents - purchaseLine.unitCostCents) * purchaseLine.quantity
+  const totalCents = purchase.totalCents + lineDeltaCents
+  const lineTotalCents = purchaseLine.lineTotalCents + lineDeltaCents
+  const amountsAreValid = [totalCents, lineTotalCents].every(
+    (amount) => Number.isSafeInteger(amount) && amount >= 0,
+  )
+  if (!amountsAreValid) {
+    return { ok: false, error: invalidPurchaseTotalError() }
+  }
+  if (purchase.paymentTerm === 'credit' && totalCents < purchase.paidCents) {
+    return { ok: false, error: purchaseTotalBelowPaidError(totalCents, purchase.paidCents) }
+  }
+
+  return {
+    ok: true,
+    value: {
+      ...purchase,
+      lines: purchase.lines.map((line) =>
+        line.lotId === lotId
+          ? { ...line, unitCostCents, lineTotalCents, expiryDate }
+          : line,
+      ),
+      totalCents,
+      paidCents: purchase.paymentTerm === 'cash' ? totalCents : purchase.paidCents,
+    },
+  }
+}
+
 export class InventoryServiceImpl extends LotInventoryServiceImpl implements InventoryService {
   private readonly catalog: InventoryCatalogServiceImpl
 

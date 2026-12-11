@@ -175,7 +175,14 @@ export type PurchaseLine = {
   lotId: Id
   quantity: number
   unitCostCents: Cents
+  /** Total exacto pagado por esta línea (puede diferir de quantity × unitCostCents por el redondeo). */
+  lineTotalCents: Cents
   expiryDate: IsoDate
+  /** Instantánea de la presentación cuando la línea se compró por paquete (RF-COM-08). */
+  presentationId?: Id
+  presentationName?: string
+  packageQuantity?: number
+  unitsPerPresentation?: number
 }
 
 export type Purchase = {

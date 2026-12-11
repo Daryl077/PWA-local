@@ -335,8 +335,31 @@ export class SqliteStorage implements Storage {
   private createPurchasesRepository(executor: SqlExecutor, atomic: <T>(work: (tx: SqlExecutor) => Promise<T>) => Promise<T>): Repository<Purchase> {
     const load = async (row: SqlRow, tx = executor): Promise<Purchase> => {
       const parent = purchasesMapping.entity(row)
-      const lines = await tx.query('SELECT product_id, lot_id, quantity, unit_cost_cents, expiry_date FROM purchase_lines WHERE purchase_id = ? ORDER BY line_index', [parent.id])
-      return { ...parent, lines: lines.map((line) => ({ productId: text(line, 'product_id'), lotId: text(line, 'lot_id'), quantity: number(line, 'quantity'), unitCostCents: number(line, 'unit_cost_cents'), expiryDate: text(line, 'expiry_date') })) }
+      const lines = await tx.query('SELECT product_id, lot_id, quantity, unit_cost_cents, line_total_cents, expiry_date, presentation_id, presentation_name, package_quantity, units_per_presentation FROM purchase_lines WHERE purchase_id = ? ORDER BY line_index', [parent.id])
+      return {
+        ...parent,
+        lines: lines.map((line) => {
+          const quantity = number(line, 'quantity')
+          const unitCostCents = number(line, 'unit_cost_cents')
+          const lineTotalCents = optionalNumber(line, 'line_total_cents') ?? quantity * unitCostCents
+          const presentationId = optionalText(line, 'presentation_id')
+          const presentationName = optionalText(line, 'presentation_name')
+          const packageQuantity = optionalNumber(line, 'package_quantity')
+          const unitsPerPresentation = optionalNumber(line, 'units_per_presentation')
+          return {
+            productId: text(line, 'product_id'),
+            lotId: text(line, 'lot_id'),
+            quantity,
+            unitCostCents,
+            lineTotalCents,
+            expiryDate: text(line, 'expiry_date'),
+            ...(presentationId === undefined ? {} : { presentationId }),
+            ...(presentationName === undefined ? {} : { presentationName }),
+            ...(packageQuantity === undefined ? {} : { packageQuantity }),
+            ...(unitsPerPresentation === undefined ? {} : { unitsPerPresentation }),
+          }
+        }),
+      }
     }
     const get = async (id: Id): Promise<Purchase | undefined> => {
       const [row] = await executor.query(`SELECT ${purchasesMapping.columns} FROM purchases WHERE id = ?`, [id])
@@ -351,7 +374,7 @@ export class SqliteStorage implements Storage {
       put: (item) => atomic(async (tx) => {
         await upsertMapped(tx, 'purchases', purchasesMapping, item)
         await tx.execute('DELETE FROM purchase_lines WHERE purchase_id = ?', [item.id])
-        for (const [index, line] of item.lines.entries()) await tx.execute('INSERT INTO purchase_lines (purchase_id, line_index, product_id, lot_id, quantity, unit_cost_cents, expiry_date) VALUES (?, ?, ?, ?, ?, ?, ?)', [item.id, index, line.productId, line.lotId, line.quantity, line.unitCostCents, line.expiryDate])
+        for (const [index, line] of item.lines.entries()) await tx.execute('INSERT INTO purchase_lines (purchase_id, line_index, product_id, lot_id, quantity, unit_cost_cents, line_total_cents, expiry_date, presentation_id, presentation_name, package_quantity, units_per_presentation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [item.id, index, line.productId, line.lotId, line.quantity, line.unitCostCents, line.lineTotalCents, line.expiryDate, line.presentationId ?? null, line.presentationName ?? null, line.packageQuantity ?? null, line.unitsPerPresentation ?? null])
       }),
       delete: async (id) => { try { await atomic((tx) => tx.execute('DELETE FROM purchases WHERE id = ?', [id])) } catch (error) { throw translatedForeignKeyError(error, 'la compra') } },
     }
