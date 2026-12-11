@@ -27,7 +27,7 @@ export function MoreMenu({ routes, activePath, onNavigate }: MoreMenuProps) {
       }
     }
 
-    function handleClickOutside(event: MouseEvent) {
+    function handleClickOutside(event: MouseEvent | TouchEvent) {
       if (
         open &&
         menuRef.current &&
@@ -41,9 +41,11 @@ export function MoreMenu({ routes, activePath, onNavigate }: MoreMenuProps) {
 
     document.addEventListener('keydown', handleKeyDown)
     document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('touchstart', handleClickOutside, { passive: true })
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
       document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('touchstart', handleClickOutside)
     }
   }, [open, closeMenu])
 
@@ -70,7 +72,7 @@ export function MoreMenu({ routes, activePath, onNavigate }: MoreMenuProps) {
           ref={menuRef}
           id="mobile-more-menu"
           role="menu"
-          className="absolute bottom-full left-0 z-20 mt-1 w-48 rounded-lg border border-stone-300 bg-white shadow-lg"
+          className="absolute bottom-full right-2 z-20 mb-2 w-48 max-w-[calc(100vw-1rem)] rounded-lg border border-stone-300 bg-white shadow-lg"
         >
           {routes.map((route) => {
             const isActive = route.path === activePath

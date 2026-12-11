@@ -208,6 +208,64 @@ describe('MoreMenu', () => {
     expect(document.getElementById('mobile-more-menu')).not.toBeInTheDocument()
     expect(screen.getByTestId('compras')).toBeInTheDocument()
   })
+
+  it('cierra con touchStart fuera y devuelve el foco al botón Más', () => {
+    renderShell({ role: 'owner', hash: '#/vender' })
+    const botonMas = screen.getByRole('button', { name: 'Más' })
+
+    fireEvent.click(botonMas)
+    expect(document.getElementById('mobile-more-menu')).toBeInTheDocument()
+
+    fireEvent.touchStart(document.body)
+
+    expect(document.getElementById('mobile-more-menu')).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(botonMas)
+  })
+
+  it('un touchStart dentro del menú no lo cierra y la opción sigue navegando', () => {
+    renderShell({ role: 'owner', hash: '#/vender' })
+    fireEvent.click(screen.getByRole('button', { name: 'Más' }))
+
+    const menu = document.getElementById('mobile-more-menu')
+    expect(menu).not.toBeNull()
+    const opcionCompras = within(menu as HTMLElement).getByRole('menuitem', { name: /Compras/ })
+
+    fireEvent.touchStart(opcionCompras)
+    expect(document.getElementById('mobile-more-menu')).toBeInTheDocument()
+
+    fireEvent.click(opcionCompras)
+    expect(document.getElementById('mobile-more-menu')).not.toBeInTheDocument()
+    expect(screen.getByTestId('compras')).toBeInTheDocument()
+  })
+
+  it('tocar el botón Más lo abre y lo cierra como hoy', () => {
+    renderShell({ role: 'owner', hash: '#/vender' })
+    const botonMas = screen.getByRole('button', { name: 'Más' })
+
+    fireEvent.touchStart(botonMas)
+    fireEvent.click(botonMas)
+    expect(botonMas).toHaveAttribute('aria-expanded', 'true')
+    expect(document.getElementById('mobile-more-menu')).toBeInTheDocument()
+
+    fireEvent.touchStart(botonMas)
+    expect(document.getElementById('mobile-more-menu')).toBeInTheDocument()
+
+    fireEvent.click(botonMas)
+    expect(botonMas).toHaveAttribute('aria-expanded', 'false')
+    expect(document.getElementById('mobile-more-menu')).not.toBeInTheDocument()
+  })
+
+  it('cierra el menú al seleccionar la misma ruta admin activa', () => {
+    renderShell({ role: 'owner', hash: '#/respaldo' })
+    fireEvent.click(screen.getByRole('button', { name: 'Más' }))
+
+    const menu = document.getElementById('mobile-more-menu')
+    expect(menu).not.toBeNull()
+    fireEvent.click(within(menu as HTMLElement).getByRole('menuitem', { name: /Respaldo/ }))
+
+    expect(document.getElementById('mobile-more-menu')).not.toBeInTheDocument()
+    expect(screen.getByTestId('respaldo')).toBeInTheDocument()
+  })
 })
 
 describe('Roles', () => {
