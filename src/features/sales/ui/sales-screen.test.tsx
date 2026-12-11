@@ -206,10 +206,10 @@ describe('SalesScreen', () => {
 
     expect(await screen.findByText('Producto 199')).toBeInTheDocument()
     expect(renderMilliseconds).toBeLessThan(1000)
+    await waitFor(() => expect(observers[0]?.target).toBeDefined())
     expect(getProductImage).not.toHaveBeenCalled()
-    const firstObserver = observers[0]
-    expect(firstObserver?.target).toBeDefined()
-    firstObserver?.callback([{ isIntersecting: true, target: firstObserver.target } as IntersectionObserverEntry], {} as IntersectionObserver)
+    const firstObserver = observers[0]!
+    firstObserver.callback([{ isIntersecting: true, target: firstObserver.target! } as IntersectionObserverEntry], {} as IntersectionObserver)
     await waitFor(() => expect(getProductImage).toHaveBeenCalledTimes(1))
   })
 
