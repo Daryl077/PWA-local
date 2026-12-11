@@ -446,7 +446,14 @@ function ProductInventory({
         <p className="mt-2 text-stone-700">Stock disponible: {stock ?? 0} unidades</p>
       </section>
 
-      {canReceive ? <LotForm products={availableProducts} onSubmit={onReceive} /> : null}
+      {canReceive ? (
+        <LotForm
+          key={product.id}
+          products={availableProducts}
+          selectedProduct={product}
+          onSubmit={onReceive}
+        />
+      ) : null}
 
       <LotList
         lots={lots ?? []}

@@ -114,4 +114,10 @@ describe('LotForm', () => {
     expect(screen.getByLabelText('Fecha de vencimiento')).toBeInTheDocument()
     expect(screen.getByLabelText('Costo unitario (Bs)')).toBeInTheDocument()
   })
+
+  it('mantiene el selector cuando no recibe un producto ligado', () => {
+    render(<LotForm products={[PRODUCT]} onSubmit={vi.fn()} />)
+
+    expect(screen.getByLabelText('Producto')).toBeInTheDocument()
+  })
 })
