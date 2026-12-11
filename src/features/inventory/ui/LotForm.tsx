@@ -13,6 +13,7 @@ export type NewLotInput = {
 
 type Props = {
   products: ProductView[]
+  selectedProduct?: ProductView
   onSubmit: (input: NewLotInput) => Promise<Result<Lot>>
 }
 
@@ -25,10 +26,10 @@ const buttonClasses =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 ' +
   'disabled:opacity-60'
 
-export function LotForm({ products, onSubmit }: Props) {
+export function LotForm({ products, selectedProduct, onSubmit }: Props) {
   const activeProducts = products.filter((product) => product.active)
   const [chosenProductId, setChosenProductId] = useState<Id | null>(null)
-  const productId = chosenProductId ?? activeProducts[0]?.id ?? ''
+  const productId = selectedProduct?.id ?? chosenProductId ?? activeProducts[0]?.id ?? ''
   const [quantityText, setQuantityText] = useState('')
   const [expiryDate, setExpiryDate] = useState('')
   const [costText, setCostText] = useState('')
@@ -80,7 +81,7 @@ export function LotForm({ products, onSubmit }: Props) {
     }
   }
 
-  if (activeProducts.length === 0) {
+  if (shouldShowNoProductsMessage(activeProducts.length, selectedProduct)) {
     return (
       <p className="rounded-xl bg-white p-4 text-stone-700 shadow-sm">
         No hay productos activos para registrar un ingreso.
@@ -98,23 +99,12 @@ export function LotForm({ products, onSubmit }: Props) {
       </p>
 
       <form className="mt-4 space-y-4" onSubmit={handleSubmit} noValidate>
-        <div>
-          <label htmlFor="lot-form-product" className="block text-sm font-medium text-stone-800">
-            Producto
-          </label>
-          <select
-            id="lot-form-product"
-            className={fieldClasses}
-            value={productId}
-            onChange={(event) => setChosenProductId(event.target.value)}
-          >
-            {activeProducts.map((product) => (
-              <option key={product.id} value={product.id}>
-                {product.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <LotFormProduct
+          selectedProduct={selectedProduct}
+          activeProducts={activeProducts}
+          productId={productId}
+          onChange={setChosenProductId}
+        />
 
         <div>
           <label htmlFor="lot-form-quantity" className="block text-sm font-medium text-stone-800">
@@ -181,6 +171,49 @@ export function LotForm({ products, onSubmit }: Props) {
         </button>
       </form>
     </section>
+  )
+}
+
+function shouldShowNoProductsMessage(
+  activeProductCount: number,
+  selectedProduct: ProductView | undefined,
+): boolean {
+  return activeProductCount === 0 && selectedProduct === undefined
+}
+
+function LotFormProduct({
+  selectedProduct,
+  activeProducts,
+  productId,
+  onChange,
+}: {
+  selectedProduct: ProductView | undefined
+  activeProducts: ProductView[]
+  productId: Id
+  onChange: (productId: Id) => void
+}) {
+  if (selectedProduct) {
+    return <p className="text-sm font-medium text-stone-800">Producto: {selectedProduct.name}</p>
+  }
+
+  return (
+    <div>
+      <label htmlFor="lot-form-product" className="block text-sm font-medium text-stone-800">
+        Producto
+      </label>
+      <select
+        id="lot-form-product"
+        className={fieldClasses}
+        value={productId}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {activeProducts.map((product) => (
+          <option key={product.id} value={product.id}>
+            {product.name}
+          </option>
+        ))}
+      </select>
+    </div>
   )
 }
 

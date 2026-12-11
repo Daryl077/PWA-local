@@ -1,13 +1,18 @@
 import { useId } from 'react'
 import type { Id, IsoDate } from '../../../contracts/common'
-import type { Supplier } from '../../../contracts/entities'
+import type { ProductPresentation, Supplier } from '../../../contracts/entities'
 import type { ProductView } from '../../../contracts/services'
-import { formatBs } from './format'
+import { calculatePackagePricing } from '../domain/package-pricing'
+import { formatBs, parseBsToCents } from './format'
 
 export type NewPurchaseLineState = {
   productId: Id
+  /** Vacío significa compra por unidad. */
+  presentationId: string
   quantity: number
   unitCostBs: string
+  packageQuantity: number
+  packagePriceBs: string
   expiryDate: IsoDate
   acceptExpired?: boolean
 }
@@ -25,6 +30,7 @@ export type PurchaseFormState = {
 export type PurchaseModalProps = {
   suppliers: Supplier[]
   products: ProductView[]
+  presentations: ProductPresentation[]
   form: PurchaseFormState
   formError: string | null
   isSaving: boolean
@@ -41,109 +47,237 @@ function PurchaseLineRow({
   line,
   index,
   products,
+  presentations,
   onUpdate,
   onRemove,
 }: {
   line: NewPurchaseLineState
   index: number
   products: ProductView[]
+  presentations: ProductPresentation[]
   onUpdate: (updates: Partial<NewPurchaseLineState>) => void
   onRemove: () => void
 }) {
+  const productPresentations = presentations.filter(
+    (presentation) => presentation.productId === line.productId && presentation.active,
+  )
+  const selectedPresentation = productPresentations.find(
+    (presentation) => presentation.id === line.presentationId,
+  )
+
+  const packagePriceCents = parseBsToCents(line.packagePriceBs)
+  const pricing =
+    selectedPresentation && packagePriceCents !== null
+      ? calculatePackagePricing({
+          packageQuantity: line.packageQuantity,
+          packagePriceCents,
+          unitsPerPresentation: selectedPresentation.unitsPerPresentation,
+        })
+      : null
+
+  function changeProduct(productId: Id) {
+    onUpdate({
+      productId,
+      presentationId: '',
+      quantity: 1,
+      unitCostBs: '',
+      packageQuantity: 1,
+      packagePriceBs: '',
+    })
+  }
+
+  function changePresentation(presentationId: string) {
+    onUpdate({
+      presentationId,
+      quantity: 1,
+      unitCostBs: '',
+      packageQuantity: 1,
+      packagePriceBs: '',
+    })
+  }
+
   return (
     <div
-      className="grid grid-cols-1 gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-12 sm:items-center"
+      className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3"
       data-testid={`purchase-line-${index}`}
     >
-      <div className="sm:col-span-4">
-        <label
-          htmlFor={`line-prod-${index}`}
-          className="block text-[10px] font-semibold uppercase text-stone-500"
-        >
-          Producto
-        </label>
-        <select
-          id={`line-prod-${index}`}
-          value={line.productId}
-          onChange={(e) => onUpdate({ productId: e.target.value })}
-          className="min-h-[44px] w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
-          data-testid={`select-line-product-${index}`}
-        >
-          {products.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-end">
+        <div className="sm:col-span-5">
+          <label
+            htmlFor={`line-prod-${index}`}
+            className="block text-[10px] font-semibold uppercase text-stone-500"
+          >
+            Producto
+          </label>
+          <select
+            id={`line-prod-${index}`}
+            value={line.productId}
+            onChange={(e) => changeProduct(e.target.value)}
+            className="min-h-[44px] w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
+            data-testid={`select-line-product-${index}`}
+          >
+            {products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="sm:col-span-5">
+          <label
+            htmlFor={`line-presentation-${index}`}
+            className="block text-[10px] font-semibold uppercase text-stone-500"
+          >
+            Compra por
+          </label>
+          <select
+            id={`line-presentation-${index}`}
+            value={line.presentationId}
+            onChange={(e) => changePresentation(e.target.value)}
+            className="min-h-[44px] w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
+            data-testid={`select-line-presentation-${index}`}
+          >
+            <option value="">Unidad</option>
+            {productPresentations.map((presentation) => (
+              <option key={presentation.id} value={presentation.id}>
+                {presentation.name} x{presentation.unitsPerPresentation}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-center justify-end sm:col-span-2">
+          <button
+            type="button"
+            onClick={onRemove}
+            className="min-h-[44px] text-xs font-bold text-red-600 hover:text-red-800"
+            data-testid={`btn-remove-line-${index}`}
+          >
+            ✕
+          </button>
+        </div>
       </div>
 
-      <div className="sm:col-span-2">
-        <label
-          htmlFor={`line-qty-${index}`}
-          className="block text-[10px] font-semibold uppercase text-stone-500"
-        >
-          Cantidad
-        </label>
-        <input
-          id={`line-qty-${index}`}
-          type="number"
-          min="1"
-          required
-          value={line.quantity}
-          onChange={(e) => onUpdate({ quantity: Number.parseInt(e.target.value) || 1 })}
-          className="min-h-[44px] w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
-          data-testid={`input-line-qty-${index}`}
-        />
+      {productPresentations.length === 0 && (
+        <p className="text-[11px] text-stone-500" data-testid={`line-no-presentations-${index}`}>
+          Crea una presentación del producto para comprar por paquete.
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-end">
+        {selectedPresentation ? (
+          <>
+            <div className="sm:col-span-3">
+              <label
+                htmlFor={`line-packages-${index}`}
+                className="block text-[10px] font-semibold uppercase text-stone-500"
+              >
+                Paquetes
+              </label>
+              <input
+                id={`line-packages-${index}`}
+                type="number"
+                min="1"
+                required
+                value={line.packageQuantity}
+                onChange={(e) =>
+                  onUpdate({ packageQuantity: Number.parseInt(e.target.value) || 1 })
+                }
+                className="min-h-[44px] w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
+                data-testid={`input-line-packages-${index}`}
+              />
+            </div>
+
+            <div className="sm:col-span-3">
+              <label
+                htmlFor={`line-package-price-${index}`}
+                className="block text-[10px] font-semibold uppercase text-stone-500"
+              >
+                Precio por paquete (Bs)
+              </label>
+              <input
+                id={`line-package-price-${index}`}
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                required
+                value={line.packagePriceBs}
+                onChange={(e) => onUpdate({ packagePriceBs: e.target.value })}
+                className="min-h-[44px] w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
+                data-testid={`input-line-package-price-${index}`}
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="sm:col-span-3">
+              <label
+                htmlFor={`line-qty-${index}`}
+                className="block text-[10px] font-semibold uppercase text-stone-500"
+              >
+                Cantidad
+              </label>
+              <input
+                id={`line-qty-${index}`}
+                type="number"
+                min="1"
+                required
+                value={line.quantity}
+                onChange={(e) => onUpdate({ quantity: Number.parseInt(e.target.value) || 1 })}
+                className="min-h-[44px] w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
+                data-testid={`input-line-qty-${index}`}
+              />
+            </div>
+
+            <div className="sm:col-span-3">
+              <label
+                htmlFor={`line-cost-${index}`}
+                className="block text-[10px] font-semibold uppercase text-stone-500"
+              >
+                Costo (Bs)
+              </label>
+              <input
+                id={`line-cost-${index}`}
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                required
+                value={line.unitCostBs}
+                onChange={(e) => onUpdate({ unitCostBs: e.target.value })}
+                className="min-h-[44px] w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
+                data-testid={`input-line-cost-${index}`}
+              />
+            </div>
+          </>
+        )}
+
+        <div className={selectedPresentation ? 'sm:col-span-6' : 'sm:col-span-6'}>
+          <label
+            htmlFor={`line-expiry-${index}`}
+            className="block text-[10px] font-semibold uppercase text-stone-500"
+          >
+            Vence Lote
+          </label>
+          <input
+            id={`line-expiry-${index}`}
+            type="date"
+            required
+            value={line.expiryDate}
+            onChange={(e) => onUpdate({ expiryDate: e.target.value })}
+            className="min-h-[44px] w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
+            data-testid={`input-line-expiry-${index}`}
+          />
+        </div>
       </div>
 
-      <div className="sm:col-span-2">
-        <label
-          htmlFor={`line-cost-${index}`}
-          className="block text-[10px] font-semibold uppercase text-stone-500"
-        >
-          Costo (Bs)
-        </label>
-        <input
-          id={`line-cost-${index}`}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          required
-          value={line.unitCostBs}
-          onChange={(e) => onUpdate({ unitCostBs: e.target.value })}
-          className="min-h-[44px] w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
-          data-testid={`input-line-cost-${index}`}
-        />
-      </div>
-
-      <div className="sm:col-span-3">
-        <label
-          htmlFor={`line-expiry-${index}`}
-          className="block text-[10px] font-semibold uppercase text-stone-500"
-        >
-          Vence Lote
-        </label>
-        <input
-          id={`line-expiry-${index}`}
-          type="date"
-          required
-          value={line.expiryDate}
-          onChange={(e) => onUpdate({ expiryDate: e.target.value })}
-          className="min-h-[44px] w-full rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs"
-          data-testid={`input-line-expiry-${index}`}
-        />
-      </div>
-
-      <div className="flex items-center justify-end sm:col-span-1">
-        <button
-          type="button"
-          onClick={onRemove}
-          className="min-h-[44px] text-xs font-bold text-red-600 hover:text-red-800"
-          data-testid={`btn-remove-line-${index}`}
-        >
-          ✕
-        </button>
-      </div>
+      {selectedPresentation && (
+        <p className="text-[11px] font-medium text-emerald-800" data-testid={`line-package-summary-${index}`}>
+          {pricing?.ok
+            ? `Ingresan ${pricing.value.quantity} unidades · ${formatBs(pricing.value.unitCostCents)} por unidad · Total ${formatBs(pricing.value.lineTotalCents)}`
+            : 'Ingresa la cantidad de paquetes y su precio para ver las unidades que ingresan.'}
+        </p>
+      )}
     </div>
   )
 }
@@ -151,6 +285,7 @@ function PurchaseLineRow({
 export function PurchaseModal({
   suppliers,
   products,
+  presentations,
   form,
   formError,
   isSaving,
@@ -288,6 +423,7 @@ export function PurchaseModal({
                   line={line}
                   index={idx}
                   products={products}
+                  presentations={presentations}
                   onUpdate={(updates) => onUpdateLine(idx, updates)}
                   onRemove={() => onRemoveLine(idx)}
                 />

@@ -11,6 +11,7 @@ const ALL_ACTIONS: readonly Action[] = [
   'view_costs',
   'edit_prices',
   'adjust_stock',
+  'edit_lots',
   'manage_sellers',
   'view_reports',
   'make_backup',
@@ -46,6 +47,11 @@ describe('can', () => {
     expect(can('seller', 'view_costs')).toBe(false)
     expect(can('seller', 'manage_sellers')).toBe(false)
     expect(can('seller', 'view_reports')).toBe(false)
+  })
+
+  it('solo el Dueño puede corregir el costo o vencimiento de un lote (RF-INV-10)', () => {
+    expect(can('owner', 'edit_lots')).toBe(true)
+    expect(can('seller', 'edit_lots')).toBe(false)
   })
 
   it('niega acciones desconocidas en tiempo de ejecución', () => {

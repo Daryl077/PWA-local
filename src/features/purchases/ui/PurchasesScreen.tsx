@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AppError, Cents, Id, IsoDate } from '../../../contracts/common'
-import type { Purchase, Supplier, SupplierPayment } from '../../../contracts/entities'
-import type { AuthService, InventoryService, ProductView, PurchasesService } from '../../../contracts/services'
+import type { ProductPresentation, Purchase, Supplier, SupplierPayment } from '../../../contracts/entities'
+import type { AuthService, InventoryService, NewPurchaseLine, ProductView, PurchasesService } from '../../../contracts/services'
 import { todayInLaPaz } from '../../../shared/dates'
 import {
   analyzeCreditPurchases,
   type CreditAlertsSummary,
   type CreditPurchaseSummary,
 } from '../domain/credit-alerts'
+import { calculatePackagePricing } from '../domain/package-pricing'
 import { CreditKpiCards } from './CreditKpiCards'
 import { CreditsTab } from './CreditsTab'
 import { formatBs, parseBsToCents } from './format'
@@ -62,18 +63,38 @@ function UnauthorizedCard({ onBack }: { onBack?: () => void }) {
 
 function parsePurchaseLines(lines: NewPurchaseLineState[]): {
   error: string | null
-  parsedLines: Array<{
-    productId: Id
-    quantity: number
-    expiryDate: IsoDate
-    unitCostCents: Cents
-    acceptExpired?: boolean
-  }>
+  parsedLines: NewPurchaseLine[]
 } {
-  const parsedLines = []
+  const parsedLines: NewPurchaseLine[] = []
   let index = 0
   for (const l of lines) {
     index += 1
+    if (!l.expiryDate) {
+      return { error: `Ingresa la fecha de vencimiento en la fila ${index}.`, parsedLines: [] }
+    }
+    const base = {
+      productId: l.productId,
+      expiryDate: l.expiryDate,
+      acceptExpired: l.acceptExpired,
+    }
+
+    if (l.presentationId) {
+      if (!Number.isInteger(l.packageQuantity) || l.packageQuantity <= 0) {
+        return { error: `La cantidad de paquetes en la fila ${index} debe ser mayor a 0.`, parsedLines: [] }
+      }
+      const packagePriceCents = parseBsToCents(l.packagePriceBs)
+      if (packagePriceCents === null) {
+        return { error: `El precio por paquete en la fila ${index} no es válido.`, parsedLines: [] }
+      }
+      parsedLines.push({
+        ...base,
+        presentationId: l.presentationId,
+        packageQuantity: l.packageQuantity,
+        packagePriceCents,
+      })
+      continue
+    }
+
     const unitCostCents = parseBsToCents(l.unitCostBs)
     if (unitCostCents === null) {
       return { error: `El costo en la fila ${index} no es válido.`, parsedLines: [] }
@@ -81,15 +102,10 @@ function parsePurchaseLines(lines: NewPurchaseLineState[]): {
     if (l.quantity <= 0) {
       return { error: `La cantidad en la fila ${index} debe ser mayor a 0.`, parsedLines: [] }
     }
-    if (!l.expiryDate) {
-      return { error: `Ingresa la fecha de vencimiento en la fila ${index}.`, parsedLines: [] }
-    }
     parsedLines.push({
-      productId: l.productId,
+      ...base,
       quantity: l.quantity,
-      expiryDate: l.expiryDate,
       unitCostCents,
-      acceptExpired: l.acceptExpired,
     })
   }
   return { error: null, parsedLines }
@@ -98,13 +114,7 @@ function parsePurchaseLines(lines: NewPurchaseLineState[]): {
 function validatePurchaseSubmission(form: PurchaseFormState): {
   error: string | null
   initialPaidCents?: Cents
-  parsedLines: Array<{
-    productId: Id
-    quantity: number
-    expiryDate: IsoDate
-    unitCostCents: Cents
-    acceptExpired?: boolean
-  }>
+  parsedLines: NewPurchaseLine[]
 } {
   if (!form.supplierId) {
     return { error: 'Selecciona un proveedor válido.', parsedLines: [] }
@@ -300,6 +310,7 @@ function ModalsHost({
   purchaseTotalCents,
   suppliers,
   products,
+  presentations,
   today,
   paymentAmountBs,
   paymentNote,
@@ -326,6 +337,7 @@ function ModalsHost({
   purchaseTotalCents: number
   suppliers: Supplier[]
   products: ProductView[]
+  presentations: ProductPresentation[]
   today: string
   paymentAmountBs: string
   paymentNote: string
@@ -359,6 +371,7 @@ function ModalsHost({
         <PurchaseModal
           suppliers={suppliers}
           products={products}
+          presentations={presentations}
           form={purchaseForm}
           formError={formError}
           isSaving={isSavingPurchase}
@@ -372,8 +385,11 @@ function ModalsHost({
                 ...purchaseForm.lines,
                 {
                   productId: defaultProdId,
+                  presentationId: '',
                   quantity: 1,
                   unitCostBs: '10',
+                  packageQuantity: 1,
+                  packagePriceBs: '',
                   expiryDate: today,
                   acceptExpired: false,
                 },
@@ -432,6 +448,7 @@ export function PurchasesScreen({
   const [purchases, setPurchases] = useState<Purchase[]>([])
   const [allPayments, setAllPayments] = useState<SupplierPayment[]>([])
   const [products, setProducts] = useState<ProductView[]>(initialProducts ?? [])
+  const [presentations, setPresentations] = useState<ProductPresentation[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [screenError, setScreenError] = useState<AppError | null>(null)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
@@ -478,9 +495,14 @@ export function PurchasesScreen({
       setPurchases(loadedPurchases)
       setAllPayments(loadedPayments)
 
-      if (inventoryService && (!initialProducts || initialProducts.length === 0)) {
-        const loadedProds = await inventoryService.listProducts()
-        setProducts(loadedProds)
+      if (inventoryService) {
+        const loadedPresentations = await inventoryService.listPresentations()
+        setPresentations(loadedPresentations)
+
+        if (!initialProducts || initialProducts.length === 0) {
+          const loadedProds = await inventoryService.listProducts()
+          setProducts(loadedProds)
+        }
       }
     } catch {
       setScreenError({
@@ -588,8 +610,11 @@ export function PurchasesScreen({
         ? [
             {
               productId: defaultProdId,
+              presentationId: '',
               quantity: 1,
               unitCostBs: '10',
+              packageQuantity: 1,
+              packagePriceBs: '',
               expiryDate: today,
               acceptExpired: false,
             },
@@ -601,6 +626,20 @@ export function PurchasesScreen({
   }
 
   const purchaseTotalCents = purchaseForm.lines.reduce((sum, line) => {
+    if (line.presentationId) {
+      const presentation = presentations.find(
+        (item) => item.id === line.presentationId && item.productId === line.productId,
+      )
+      const packagePriceCents = parseBsToCents(line.packagePriceBs)
+      if (!presentation || packagePriceCents === null) return sum
+      const pricing = calculatePackagePricing({
+        packageQuantity: line.packageQuantity,
+        packagePriceCents,
+        unitsPerPresentation: presentation.unitsPerPresentation,
+      })
+      return pricing.ok ? sum + pricing.value.lineTotalCents : sum
+    }
+
     const unitCostCents = parseBsToCents(line.unitCostBs)
     if (unitCostCents === null || line.quantity <= 0) return sum
     return sum + line.quantity * unitCostCents
@@ -759,6 +798,7 @@ export function PurchasesScreen({
         purchaseTotalCents={purchaseTotalCents}
         suppliers={suppliers}
         products={products}
+        presentations={presentations}
         today={today}
         paymentAmountBs={paymentAmountBs}
         paymentNote={paymentNote}

@@ -76,7 +76,12 @@ type Supplier = {
 };
 type PurchasePaymentTerm = 'cash' | 'credit';
 type PurchaseLine = {
-  productId: Id; lotId: Id; quantity: number; unitCostCents: Cents; expiryDate: IsoDate;
+  productId: Id; lotId: Id; quantity: number; unitCostCents: Cents;
+  // Total exacto pagado por la línea. `Purchase.totalCents` es la suma de estos importes.
+  lineTotalCents: Cents; expiryDate: IsoDate;
+  // Instantánea de la presentación cuando la línea se compró por paquete (RF-COM-08).
+  presentationId?: Id; presentationName?: string;
+  packageQuantity?: number; unitsPerPresentation?: number;
 };
 type Purchase = {
   id: Id; supplierId: Id; paymentTerm: PurchasePaymentTerm;
@@ -95,7 +100,7 @@ type SupplierPayment = {
 type Action =
   | 'sell' | 'view_stock' | 'open_own_cash'
   | 'view_costs' | 'edit_prices' | 'adjust_stock' | 'manage_sellers'
-  | 'view_reports' | 'make_backup' | 'receive_lot' | 'register_waste'
+  | 'view_reports' | 'make_backup' | 'receive_lot' | 'edit_lots' | 'register_waste'
   | 'manage_categories' | 'manage_products' | 'manage_purchases'
   | 'change_own_password';
 
@@ -162,6 +167,10 @@ interface InventoryService {
   registerWaste(input: { lotId: Id; quantity: number; reason: WasteReason; userId: Id }): Promise<Result<StockMovement>>;
   // acceptExpired confirma explícitamente el ingreso de un lote ya vencido.
   receiveLot(input: { productId: Id; quantity: number; expiryDate: IsoDate; unitCostCents: Cents; userId: Id; acceptExpired?: boolean }): Promise<Result<Lot>>;
+  // Solo el Dueño. Cambia costo y vencimiento, nunca producto ni cantidad. Si el lote viene de una compra, corrige su línea y total en la misma transacción.
+  editLot(input: { lotId: Id; unitCostCents: Cents; expiryDate: IsoDate }): Promise<Result<Lot>>;
+  // Unidades vendidas de este lote por líneas de presentación o combo; no cuenta ventas por unidad.
+  getLotPresentationComboSoldUnits(lotId: Id): Promise<number>;
   adjustStock(input: { lotId: Id; delta: number; reason: string; userId: Id }): Promise<Result<StockMovement>>;
 }
 
@@ -207,8 +216,13 @@ interface BackupService {
 }
 
 type NewPurchaseLine = {
-  productId: Id; quantity: number; expiryDate: IsoDate; unitCostCents: Cents; acceptExpired?: boolean;
-};
+  productId: Id; expiryDate: IsoDate; acceptExpired?: boolean;
+} & (
+  // Compra por unidad.
+  | { presentationId?: undefined; quantity: number; unitCostCents: Cents }
+  // Compra por paquete (RF-COM-08): se resuelve la presentación y las unidades.
+  | { presentationId: Id; packageQuantity: number; packagePriceCents: Cents }
+);
 type NewPurchase = {
   // C-2: el llamador conserva este id entre reintentos; repetirlo devuelve la compra existente.
   id?: Id; supplierId: Id; paymentTerm: PurchasePaymentTerm; dueDate?: IsoDate;
@@ -336,6 +350,7 @@ El esquema se controla con `PRAGMA user_version`. Las migraciones publicadas son
 | v1 | Esquema relacional completo de las entidades de este contrato, incluidas presentaciones, combos, imágenes y tablas hijas de compras y ventas. No contiene tablas de clientes. |
 | v2 | Triggers de inmutabilidad para movimientos de stock, ventas y líneas, gastos de caja y pagos a proveedores. |
 | v3 | Columna `normal_unit_price_cents` en `sale_line_components`, expuesta por el contrato como `normalUnitPriceCents`, para conservar el precio normal de cada componente de combo al vender. En filas antiguas puede ser `NULL`. |
+| v4 | Columnas `line_total_cents`, `presentation_id`, `presentation_name`, `package_quantity` y `units_per_presentation` en `purchase_lines`. La migración rellena `line_total_cents = quantity × unit_cost_cents` en las filas antiguas. `presentation_id` es una instantánea histórica, sin clave foránea. |
 
 `ProductPresentation` guarda nombre, producto, unidades por presentación (entero ≥ 2), precio en centavos y estado activo. `Combo` guarda un precio propio y componentes con producto y cantidad en unidades; una venta solo procede si todos tienen stock. Las líneas de venta son una unión discriminada (`product`, `presentation` o `combo`), conservan el precio vigente y enlazan los movimientos de stock generados. La venta por presentación o combo descuenta componentes por PEPS dentro de una sola transacción.
 
