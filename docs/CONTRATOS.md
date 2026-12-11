@@ -141,6 +141,8 @@ interface InventoryService {
   listCombos(): Promise<Combo[]>;
   createCombo(input: Omit<Combo, 'id' | 'active'>): Promise<Result<Combo>>;
   updateCombo(input: { id: Id; name?: string; priceCents?: Cents; components?: ComboComponent[]; active?: boolean }): Promise<Result<Combo>>;
+  // Solo si el combo nunca se vendió.
+  deleteCombo(id: Id): Promise<Result<void>>;
   getComboAvailability(comboId: Id, today: IsoDate): Promise<Result<ComboAvailability>>;
   getProductImage(productId: Id): Promise<ProductImage | null>;
   saveProductImage(input: { productId: Id; dataBase64: string }): Promise<Result<ProductImage>>; // Solo Dueño

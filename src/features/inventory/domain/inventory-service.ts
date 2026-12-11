@@ -365,6 +365,10 @@ export class InventoryServiceImpl extends LotInventoryServiceImpl implements Inv
     return this.catalog.updateCombo(input)
   }
 
+  deleteCombo(id: Id) {
+    return this.catalog.deleteCombo(id)
+  }
+
   async getComboAvailability(comboId: Id, today: IsoDate): Promise<Result<ComboAvailability>> {
     const combo = await this.repositoriesStorage.repositories.combos.get(comboId)
     if (!combo) return { ok: false, error: comboNotFoundError(comboId) }

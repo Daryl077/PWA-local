@@ -82,6 +82,20 @@ function nonNegativeCents(label: string): z.ZodType<Cents> {
     })
 }
 
+/** Monto entero en centavos, sin decimales y mayor que cero. */
+function positiveCents(label: string): z.ZodType<Cents> {
+  return z
+    .number({
+      error: `${label} debe ser un monto entero en centavos. No uses decimales; por ejemplo, 1500 equivale a Bs 15,00.`,
+    })
+    .int({
+      message: `${label} debe ser un monto entero en centavos, sin decimales. Corrige el valor.`,
+    })
+    .positive({
+      message: `${label} debe ser mayor que cero. Usa un precio mayor a Bs 0,00.`,
+    })
+}
+
 /** Entero distinto de cero, para ajustes que suman o restan. */
 function nonZeroInteger(label: string): z.ZodNumber {
   return z
@@ -197,7 +211,7 @@ const comboComponentsSchema = z.array(comboComponentSchema).min(1, {
 
 export const comboInputSchema = z.object({
   name: requiredName('El nombre del combo', 2, 80),
-  priceCents: nonNegativeCents('El precio del combo'),
+  priceCents: positiveCents('El precio del combo'),
   components: comboComponentsSchema,
 }) satisfies z.ZodType<ComboInput>
 

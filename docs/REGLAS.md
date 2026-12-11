@@ -83,6 +83,13 @@ Al restaurar un respaldo, el Dueño que realiza la importación conserva su cont
 
 Ejemplo: después de restaurar, el Dueño entra con su contraseña vigente; una cuenta de Vendedor necesita que el Dueño le asigne una contraseña nueva.
 
+## R-17 Edición y eliminación de combos (RF-POS-07)
+Al crear o editar un combo, su precio debe ser entero y mayor que cero, y solo el Dueño puede gestionarlo (`manage_products`). Al editar un combo (precio, componentes o estado activo/inactivo), las ventas ya registradas conservan su copia histórica intacta (`unitPriceCents` y `components`).
+
+Un combo solo puede eliminarse si nunca se vendió. Si ya aparece en alguna venta, la eliminación se rechaza con el código `COMBO_ALREADY_SOLD` y el mensaje: `"No se puede eliminar porque ya se vendió."` / `"Desactívalo para que no aparezca en Vender."` (tanto en la comprobación previa como si falla la restricción de clave foránea).
+
+Ejemplo: un combo vendido a Bs 90,00 se edita a Bs 99,00 quitando un componente; la venta histórica conserva los Bs 90,00 y los componentes originales. Si se intenta eliminar, se rechaza con ese mensaje y puede desactivarse o reactivarse sin perder el historial.
+
 ## Pendientes por definir con el dueño
 - Valores definitivos de umbral de vencimiento por categoría.
 - Confirmación de regla R-04 (rechazo total ante stock insuficiente).

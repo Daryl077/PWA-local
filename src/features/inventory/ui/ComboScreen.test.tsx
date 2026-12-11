@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { Action, AuthService } from '../../../contracts/services'
@@ -61,5 +61,54 @@ describe('ComboScreen', () => {
     expect(await screen.findByText('Precio: Bs 89,00')).toBeInTheDocument()
     fireEvent.click(within(card).getByRole('button', { name: 'Desactivar combo' }))
     expect(await screen.findByText('Inactivo')).toBeInTheDocument()
+  })
+
+  it('reactiva un combo inactivo (RF-POS-07)', async () => {
+    const storage = new MemoryStorage()
+    await storage.categories.put({ id: 'category-1', name: 'Bebidas', expiryAlertDays: 30 })
+    await storage.products.put({ id: 'ron', name: 'Ron', categoryId: 'category-1', priceCents: 8000, costCents: 6000, minStock: 0, isFavorite: false, active: true })
+    await storage.combos.put({ id: 'combo-1', name: 'Fiesta', priceCents: 9000, active: false, components: [{ productId: 'ron', quantity: 1 }] })
+    const service = new InventoryServiceImpl(storage, createAuth(['manage_products']))
+    render(<ComboScreen inventoryService={service} auth={createAuth(['manage_products'])} today="2026-12-01" />)
+
+    const card = await screen.findByRole('region', { name: 'Fiesta' })
+    expect(within(card).getByText('Inactivo')).toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: 'Activar combo' }))
+
+    await waitFor(() => expect(within(screen.getByRole('region', { name: 'Fiesta' })).queryByText('Inactivo')).not.toBeInTheDocument())
+  })
+
+  it('pide confirmación antes de eliminar y no borra al cancelar (RF-POS-07)', async () => {
+    const storage = new MemoryStorage()
+    await storage.categories.put({ id: 'category-1', name: 'Bebidas', expiryAlertDays: 30 })
+    await storage.products.put({ id: 'ron', name: 'Ron', categoryId: 'category-1', priceCents: 8000, costCents: 6000, minStock: 0, isFavorite: false, active: true })
+    await storage.combos.put({ id: 'combo-1', name: 'Fiesta', priceCents: 9000, active: true, components: [{ productId: 'ron', quantity: 1 }] })
+    const service = new InventoryServiceImpl(storage, createAuth(['manage_products']))
+    render(<ComboScreen inventoryService={service} auth={createAuth(['manage_products'])} today="2026-12-01" />)
+
+    const card = await screen.findByRole('region', { name: 'Fiesta' })
+    fireEvent.click(within(card).getByRole('button', { name: 'Eliminar combo' }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByText('¿Eliminar el combo Fiesta?')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+
+    expect(screen.getByRole('region', { name: 'Fiesta' })).toBeInTheDocument()
+    await expect(storage.combos.get('combo-1')).resolves.toBeDefined()
+  })
+
+  it('elimina el combo al confirmar el diálogo (RF-POS-07)', async () => {
+    const storage = new MemoryStorage()
+    await storage.categories.put({ id: 'category-1', name: 'Bebidas', expiryAlertDays: 30 })
+    await storage.products.put({ id: 'ron', name: 'Ron', categoryId: 'category-1', priceCents: 8000, costCents: 6000, minStock: 0, isFavorite: false, active: true })
+    await storage.combos.put({ id: 'combo-1', name: 'Fiesta', priceCents: 9000, active: true, components: [{ productId: 'ron', quantity: 1 }] })
+    const service = new InventoryServiceImpl(storage, createAuth(['manage_products']))
+    render(<ComboScreen inventoryService={service} auth={createAuth(['manage_products'])} today="2026-12-01" />)
+
+    const card = await screen.findByRole('region', { name: 'Fiesta' })
+    fireEvent.click(within(card).getByRole('button', { name: 'Eliminar combo' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Eliminar combo' }))
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Fiesta' })).not.toBeInTheDocument())
+    await expect(storage.combos.get('combo-1')).resolves.toBeUndefined()
   })
 })

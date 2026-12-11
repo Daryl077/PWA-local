@@ -118,6 +118,16 @@ describe('BackupService: exportar', () => {
     await expect(storage.repositories.productImages.list()).resolves.toEqual(payload.productImages)
   })
 
+  it('importa un respaldo viejo con un combo de precio 0', async () => {
+    const payload = JSON.parse(await (await backup.exportBackup()).text())
+    payload.combos = [{ id: 'combo-1', name: 'Combo', priceCents: 0, active: true, components: [{ productId: 'prod-1', quantity: 1 }] }]
+
+    const result = await backup.importBackup(new File([JSON.stringify(payload)], 'respaldo.json', { type: 'application/json' }))
+
+    expect(result.ok).toBe(true)
+    await expect(storage.repositories.combos.list()).resolves.toEqual(payload.combos)
+  })
+
   it.each([
     { mimeType: 'image/png', dataBase64: '/9j/4AAQSkZJRg==' },
     { mimeType: 'image/jpeg', dataBase64: 'no es base64' },
