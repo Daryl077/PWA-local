@@ -308,9 +308,10 @@ export function validateBackupIntegrity(backup: BackupData): string[] {
 
 function duplicateIdIssues(backup: BackupData): string[] {
   const issues: string[] = []
-  const seen = new Set<string>()
   for (const values of Object.values(backup)) {
     if (!Array.isArray(values)) continue
+    // Cada colección corresponde a una tabla SQLite independiente; la unicidad es por colección.
+    const seen = new Set<string>()
     for (const value of values) {
       if (!value || typeof value !== 'object' || !('id' in value)) continue
       const id = value.id
