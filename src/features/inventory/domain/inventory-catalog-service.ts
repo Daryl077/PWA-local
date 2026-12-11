@@ -56,6 +56,7 @@ export class InventoryServiceImpl implements Pick<
   | 'listCombos'
   | 'createCombo'
   | 'updateCombo'
+  | 'deleteCombo'
 > {
   constructor(
     private readonly storage: Storage,
@@ -274,6 +275,35 @@ export class InventoryServiceImpl implements Pick<
       await repos.combos.put(updated)
       return { ok: true, value: updated }
     })
+  }
+
+  async deleteCombo(id: Id): Promise<Result<void>> {
+    if (!this.auth.can('manage_products')) return { ok: false, error: comboNotAuthorizedError() }
+
+    try {
+      return await this.storage.transaction(async (repos): Promise<Result<void>> => {
+        const existing = await repos.combos.get(id)
+        if (!existing) return { ok: false, error: comboNotFoundError() }
+
+        const sales = await repos.sales.list()
+        const alreadySold = sales.some((sale) =>
+          sale.lines.some((line) => line.type === 'combo' && line.comboId === id),
+        )
+        if (alreadySold) return { ok: false, error: comboAlreadySoldError() }
+
+        try {
+          await repos.combos.delete(id)
+        } catch (error) {
+          if (isForeignKeyError(error)) return { ok: false, error: comboAlreadySoldError() }
+          throw error
+        }
+
+        return { ok: true, value: undefined }
+      })
+    } catch (error) {
+      if (isForeignKeyError(error)) return { ok: false, error: comboAlreadySoldError() }
+      throw error
+    }
   }
 
   async createProduct(input: ProductInput): Promise<Result<Product>> {
@@ -550,6 +580,21 @@ function comboNotFoundError(): AppError {
     why: 'El combo que intentas cambiar ya no existe en este dispositivo.',
     how: 'Actualiza la lista de combos y vuelve a intentarlo.',
   }
+}
+
+function comboAlreadySoldError(): AppError {
+  return {
+    code: 'COMBO_ALREADY_SOLD',
+    what: 'No se puede eliminar porque ya se vendió.',
+    why: 'Existen ventas registradas que referencian este combo.',
+    how: 'Desactívalo para que no aparezca en Vender.',
+  }
+}
+
+function isForeignKeyError(error: unknown): boolean {
+  if (error instanceof Error && 'code' in error && Number(error.code) === 787) return true
+  const message = error instanceof Error ? error.message : String(error)
+  return /FOREIGN KEY constraint failed|SQLITE_CONSTRAINT_FOREIGNKEY|tiene datos relacionados/i.test(message)
 }
 
 function comboProductNotFoundError(productId: Id): AppError {

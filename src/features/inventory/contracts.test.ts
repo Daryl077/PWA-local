@@ -44,6 +44,7 @@ describe('contrato de InventoryService', () => {
       | 'listCombos'
       | 'createCombo'
       | 'updateCombo'
+      | 'deleteCombo'
       | 'getComboAvailability'
       | 'getProductImage'
       | 'saveProductImage'

@@ -110,6 +110,8 @@ export interface InventoryService {
     components?: ComboComponent[]
     active?: boolean
   }): Promise<Result<Combo>>
+  /** Solo si el combo nunca se vendió. */
+  deleteCombo(id: Id): Promise<Result<void>>
   getComboAvailability(comboId: Id, today: IsoDate): Promise<Result<ComboAvailability>>
   /** Vendedor y Dueño pueden leer la imagen de un producto. */
   getProductImage(productId: Id): Promise<ProductImage | null>

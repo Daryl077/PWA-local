@@ -113,6 +113,13 @@ Ejemplos:
 
 El valor del lote (`60 × Bs 8,33 = Bs 499,80`) puede diferir en centavos del total pagado (Bs 500,00). Esa diferencia no se pierde: la deuda con el proveedor usa el total exacto de la compra. La ganancia de las ventas usa el costo unitario redondeado guardado en el lote. Al corregir el costo de un lote de compra por paquete se aplica R-15 sobre el total de la línea y de la compra.
 
+## R-17 Edición y eliminación de combos (RF-POS-07)
+Al crear o editar un combo, su precio debe ser entero y mayor que cero, y solo el Dueño puede gestionarlo (`manage_products`). Al editar un combo (precio, componentes o estado activo/inactivo), las ventas ya registradas conservan su copia histórica intacta (`unitPriceCents` y `components`).
+
+Un combo solo puede eliminarse si nunca se vendió. Si ya aparece en alguna venta, la eliminación se rechaza con el código `COMBO_ALREADY_SOLD` y el mensaje: `"No se puede eliminar porque ya se vendió."` / `"Desactívalo para que no aparezca en Vender."` (tanto en la comprobación previa como si falla la restricción de clave foránea).
+
+Ejemplo: un combo vendido a Bs 90,00 se edita a Bs 99,00 quitando un componente; la venta histórica conserva los Bs 90,00 y los componentes originales. Si se intenta eliminar, se rechaza con ese mensaje y puede desactivarse o reactivarse sin perder el historial.
+
 ## Pendientes por definir con el dueño
 - Valores definitivos de umbral de vencimiento por categoría.
 - Confirmación de regla R-04 (rechazo total ante stock insuficiente).
